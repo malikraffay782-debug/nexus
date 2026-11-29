@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
 import '../files/workspace_paths.dart';
 import 'scene_model.dart';
+import 'scene_play_state.dart';
 
 /// Read/write scene JSON under the project's scenes/ folder only.
 class SceneService {
@@ -78,6 +80,57 @@ class SceneService {
       } catch (_) {}
       throw WorkspaceException('Scene save failed: ${e.message}');
     }
+  }
+
+
+  /// Runtime play checkpoint (not part of authored scene JSON).
+  static const String playCheckpointRel = 'scenes/_play_checkpoint.json';
+
+  /// Load last persisted checkpoint for [sceneFile], or null.
+  Future<PlayCheckpoint?> loadPlayCheckpoint(String sceneFile) async {
+    final scene = _validatedName(sceneFile);
+    try {
+      final abs = paths.resolve(playCheckpointRel);
+      final file = File(abs);
+      if (!await file.exists()) return null;
+      final len = await file.length();
+      if (len <= 0 || len > 4096) return null;
+      final map = jsonDecode(await file.readAsString());
+      if (map is! Map) return null;
+      final data = Map<String, dynamic>.from(map);
+      final savedScene = data['scene'] as String?;
+      if (savedScene != scene) return null;
+      final x = (data['x'] as num?)?.toDouble();
+      final y = (data['y'] as num?)?.toDouble();
+      final z = (data['z'] as num?)?.toDouble();
+      if (x == null || y == null || z == null) return null;
+      if (!x.isFinite || !y.isFinite || !z.isFinite) return null;
+      return PlayCheckpoint(sceneFile: scene, x: x, y: y, z: z);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Atomic write of play checkpoint (2 GB-safe, tiny JSON).
+  Future<void> savePlayCheckpoint(PlayCheckpoint ckpt) async {
+    final scene = _validatedName(ckpt.sceneFile);
+    final abs = paths.resolve(playCheckpointRel);
+    final payload = jsonEncode({
+      'scene': scene,
+      'x': ckpt.x,
+      'y': ckpt.y,
+      'z': ckpt.z,
+    });
+    await File(abs).parent.create(recursive: true);
+    await _atomicWrite(abs, payload);
+  }
+
+  Future<void> clearPlayCheckpoint() async {
+    try {
+      final abs = paths.resolve(playCheckpointRel);
+      final file = File(abs);
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
   }
 
   /// Creates a new empty scene. Returns the file name (e.g. "level1.json").

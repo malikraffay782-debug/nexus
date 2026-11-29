@@ -150,9 +150,21 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     if (rebuild && was && mounted) setState(() {});
   }
 
-  void _togglePlay() {
+  Future<void> _togglePlay() async {
     if (_doc == null) return;
-    final nowPlaying = _play.toggle(_doc);
+    if (_play.playing) {
+      _play.toggle();
+      if (mounted) setState(() {});
+      return;
+    }
+    final sel = _selected;
+    _play.bindCheckpointStore(_service, sel);
+    PlayCheckpoint? ckpt;
+    if (sel != null && sel.isNotEmpty) {
+      ckpt = await _service.loadPlayCheckpoint(sel);
+    }
+    if (!mounted) return;
+    final nowPlaying = _play.toggle(_doc, ckpt);
     setState(() {
       if (nowPlaying) _editPointIndex = null;
     });

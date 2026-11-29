@@ -4,6 +4,21 @@ import 'package:flutter/material.dart';
 
 import 'scene_model.dart';
 
+/// Persisted Player pose for a scene (disk + runtime).
+class PlayCheckpoint {
+  const PlayCheckpoint({
+    required this.sceneFile,
+    required this.x,
+    required this.y,
+    required this.z,
+  });
+
+  final String sceneFile;
+  final double x;
+  final double y;
+  final double z;
+}
+
 /// One enter/exit of a Trigger* volume during play.
 enum SceneTriggerKind { enter, exit }
 
@@ -130,6 +145,31 @@ class ScenePlayState {
     if (id == null) return;
     _checkpointPos = _positions[id];
     _checkpointZ = _playerZ;
+  }
+
+  /// Apply disk checkpoint as current pose + in-memory checkpoint.
+  void applyPersistedCheckpoint(PlayCheckpoint ckpt) {
+    final id = playerId;
+    if (id == null) return;
+    final pos = Offset(ckpt.x, ckpt.y);
+    _positions[id] = pos;
+    _playerZ = ckpt.z.clamp(zMin, zMax);
+    _velocities[id] = Offset.zero;
+    _playerZVel = 0;
+    _checkpointPos = pos;
+    _checkpointZ = _playerZ;
+  }
+
+  PlayCheckpoint? toPlayCheckpoint(String sceneFile) {
+    final id = playerId;
+    final cp = _checkpointPos;
+    if (id == null || cp == null) return null;
+    return PlayCheckpoint(
+      sceneFile: sceneFile,
+      x: cp.dx,
+      y: cp.dy,
+      z: _checkpointZ ?? _playerZ,
+    );
   }
 
   void restoreCheckpoint() {

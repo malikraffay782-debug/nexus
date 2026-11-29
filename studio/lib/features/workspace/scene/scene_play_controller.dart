@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'scene_model.dart';
 import 'scene_play_state.dart';
 import 'scene_project.dart';
+import 'scene_service.dart';
 
 /// Play-preview loop for the scene stage (Flutter ticker — not proot).
 ///
@@ -50,6 +51,14 @@ class ScenePlayController extends ChangeNotifier {
   bool get playWon => _playWon;
 
   bool get hasCheckpoint => _playState?.hasCheckpoint ?? false;
+
+  SceneService? _ckptService;
+  String? _ckptScene;
+
+  void bindCheckpointStore(SceneService? service, String? sceneFile) {
+    _ckptService = service;
+    _ckptScene = sceneFile;
+  }
 
   final Set<LogicalKeyboardKey> _keys = {};
   Ticker? _ticker;
@@ -157,7 +166,7 @@ class ScenePlayController extends ChangeNotifier {
 
   /// Start or stop. Pass [doc] when starting so runtime state can snapshot.
   /// Returns whether play is active after the call.
-  bool toggle([SceneDoc? doc]) {
+  bool toggle([SceneDoc? doc, PlayCheckpoint? checkpoint]) {
     if (_playing) {
       stop();
       return false;
@@ -172,6 +181,9 @@ class ScenePlayController extends ChangeNotifier {
     _lastElapsed = Duration.zero;
     _playDoc = doc;
     _playState = ScenePlayState.fromDoc(doc);
+    if (checkpoint != null) {
+      _playState!.applyPersistedCheckpoint(checkpoint);
+    }
     _ticker = _vsync.createTicker((elapsed) {
       if (_disposed || !_playing) return;
       final rawDt =
@@ -222,6 +234,7 @@ class ScenePlayController extends ChangeNotifier {
         _playWon = true;
       } else if (lower.startsWith('triggercheckpoint')) {
         ps.saveCheckpoint();
+        _persistCheckpoint(ps);
       } else if (lower.startsWith('triggerrespawn')) {
         ps.restoreCheckpoint();
       }

@@ -254,4 +254,18 @@ void main() {
     expect(state.insideTriggers.contains('t1'), isFalse);
     expect(state.exitedTriggers.contains('t1'), isTrue);
   });
+
+  test('applyPersistedCheckpoint restores pose', () {
+    final doc = docWithPlayer();
+    final state = ScenePlayState.fromDoc(doc);
+    state.applyPersistedCheckpoint(
+      const PlayCheckpoint(sceneFile: 'main.json', x: 220, y: 330, z: 40),
+    );
+    expect(state.positionOf('p1'), const Offset(220, 330));
+    expect(state.playerZ, 40);
+    expect(state.hasCheckpoint, isTrue);
+    state.update(0.1, const Offset(1, 0));
+    state.restoreCheckpoint();
+    expect(state.positionOf('p1'), const Offset(220, 330));
+  });
 }
