@@ -1,0 +1,257 @@
+import 'package:flutter/material.dart';
+
+import '../scene/scene_model.dart';
+import '../scene/scene_play_controller.dart';
+import '../scene/scene_play_state.dart';
+import '../scene/scene_renderer.dart';
+import '../scene/scene_sprite_cache.dart';
+import 'play_touch_stick.dart';
+import 'play_touch_z_pad.dart';
+import 'scene_node_chrome.dart';
+
+/// Sized stage box: painter, edit chrome, play sticks, trigger HUD.
+///
+/// Parent owns layout math (w/h/scale) and all scene mutation; this widget
+/// only composites the interactive stage surface. Kept separate so
+/// [WorkspaceSceneTab] stays maintainable on low-end devices.
+class SceneStageCanvas extends StatelessWidget {
+  const SceneStageCanvas({
+    super.key,
+    required this.doc,
+    required this.width,
+    required this.height,
+    required this.scaleX,
+    required this.scaleY,
+    required this.scheme,
+    required this.playing,
+    required this.play,
+    required this.sprites,
+    required this.selectedNodeId,
+    required this.editPointIndex,
+    required this.poseDrag,
+    required this.onSelect,
+    required this.onMove,
+    required this.onResize,
+    required this.onSpinDegrees,
+    required this.onBeginPoseDrag,
+    required this.onEndPoseDrag,
+    required this.onSelectPoint,
+    required this.onMovePoint,
+    required this.onAddPoint,
+    required this.resolveNode,
+  });
+
+  final SceneDoc doc;
+  final double width;
+  final double height;
+  final double scaleX;
+  final double scaleY;
+  final ColorScheme scheme;
+  final bool playing;
+  final ScenePlayController play;
+  final SceneSpriteCache sprites;
+  final String? selectedNodeId;
+  final int? editPointIndex;
+  final bool poseDrag;
+
+  final ValueChanged<String> onSelect;
+  final void Function(String id, double x, double y) onMove;
+  final void Function(
+    String id, {
+    required double w,
+    required double h,
+    double? x,
+    double? y,
+    bool lockCenter,
+  }) onResize;
+  final void Function(String id, double degrees) onSpinDegrees;
+  final VoidCallback onBeginPoseDrag;
+  final VoidCallback onEndPoseDrag;
+  final ValueChanged<int> onSelectPoint;
+  final void Function(String id, int index, double sceneX, double sceneY)
+      onMovePoint;
+  final VoidCallback onAddPoint;
+  final SceneNode? Function(String id) resolveNode;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: const Color(0xFF1A1A22),
+        border: Border.all(color: scheme.outlineVariant),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      clipBehavior: Clip.hardEdge,
+      child: Focus(
+        focusNode: play.focusNode,
+        autofocus: playing,
+        canRequestFocus: playing,
+        onKeyEvent: play.onKey,
+        child: Stack(
+          children: [
+            // Graphical 2D stage (play ticker only rebuilds this layer).
+            Positioned.fill(
+              child: ListenableBuilder(
+                listenable: Listenable.merge([play, play.playTime]),
+                builder: (context, _) {
+                  return CustomPaint(
+                    painter: SceneStagePainter(
+                      doc: doc,
+                      selectedId: playing ? null : selectedNodeId,
+                      editPointIndex: playing ? null : editPointIndex,
+                      showGrid: doc.showGrid,
+                      playTime: playing ? play.playTime.value : 0.0,
+                      projectMode: play.projectMode,
+                      playState: playing ? play.playState : null,
+                      spriteCache: sprites,
+                    ),
+                  );
+                },
+              ),
+            ),
+            if (doc.nodes.isEmpty)
+              Center(
+                child: Text(
+                  'Dark void — add sprites, cameras, meshes as you build',
+                  style: TextStyle(color: scheme.outline),
+                ),
+              ),
+            // Interactive edit handles only when not in play loop.
+            if (!playing)
+              for (final n in doc.nodes)
+                SceneNodeChrome(
+                  node: n,
+                  selected: n.id == selectedNodeId,
+                  editPointIndex: editPointIndex,
+                  poseDrag: poseDrag,
+                  scaleX: scaleX,
+                  scaleY: scaleY,
+                  stageW: width,
+                  stageH: height,
+                  scheme: scheme,
+                  resolveNode: () => resolveNode(n.id),
+                  onSelect: onSelect,
+                  onMove: onMove,
+                  onResize: onResize,
+                  onSpinDegrees: onSpinDegrees,
+                  onBeginPoseDrag: onBeginPoseDrag,
+                  onEndPoseDrag: onEndPoseDrag,
+                  onSelectPoint: onSelectPoint,
+                  onMovePoint: onMovePoint,
+                  onAddPoint: onAddPoint,
+                  paintBody: false,
+                ),
+            // Mobile sample control: virtual stick → Player steer.
+            if (playing)
+              Positioned(
+                left: 10,
+                bottom: 10,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    PlayTouchStick(
+                      scheme: scheme,
+                      onSteer: (o) {
+                        if (!playing) return;
+                        play.setSteer(o);
+                      },
+                    ),
+                    const SizedBox(width: 10),
+                    PlayTouchZPad(
+                      scheme: scheme,
+                      onSteerZ: (z) {
+                        if (!playing) return;
+                        play.setSteerZ(z);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            // Trigger feedback: edge event + Stay-style Inside (low-end).
+            if (playing)
+              Positioned(
+                right: 10,
+                top: 10,
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([play, play.playTime]),
+                  builder: (context, _) {
+                    final ps = play.playState;
+                    final inside = ps?.insideTriggers ?? const {};
+                    final events = play.lastTriggerEvents;
+
+                    String nameOf(String id) {
+                      for (final n in doc.nodes) {
+                        if (n.id == id) return n.name;
+                      }
+                      return id;
+                    }
+
+                    final chips = <Widget>[];
+                    if (play.playWon) {
+                      chips.add(_triggerChip('WIN', Colors.green.shade700));
+                    }
+                    if (play.hasCheckpoint) {
+                      chips.add(
+                        _triggerChip('CKPT', Colors.indigo.shade600),
+                      );
+                    }
+                    if (inside.isNotEmpty) {
+                      final names = inside.map(nameOf).join(', ');
+                      chips.add(_triggerChip(
+                        'Inside $names',
+                        Colors.amber.shade800,
+                      ));
+                    }
+                    if (events.isNotEmpty) {
+                      final e = events.last;
+                      final enter = e.kind == SceneTriggerKind.enter;
+                      chips.add(_triggerChip(
+                        enter ? 'Enter ${e.name}' : 'Exit ${e.name}',
+                        enter ? Colors.teal : Colors.blueGrey,
+                      ));
+                    }
+                    if (chips.isEmpty) {
+                      return const SizedBox.shrink();
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var i = 0; i < chips.length; i++) ...[
+                          if (i > 0) const SizedBox(height: 4),
+                          chips[i],
+                        ],
+                      ],
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static Widget _triggerChip(String label, Color color) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: Text(
+          label,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+}

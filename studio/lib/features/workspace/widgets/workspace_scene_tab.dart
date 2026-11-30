@@ -6,17 +6,16 @@ import '../files/workspace_paths.dart';
 import '../files/workspace_file_service.dart';
 import '../scene/scene_model.dart';
 import '../scene/scene_play_controller.dart';
-import '../scene/scene_play_state.dart';
 import '../scene/scene_project.dart';
-import '../scene/scene_renderer.dart';
 import '../scene/scene_service.dart';
 import '../scene/scene_sprite_cache.dart';
-import 'play_touch_stick.dart';
-import 'play_touch_z_pad.dart';
+import 'scene_file_strip.dart';
 import 'scene_phone_inspector.dart';
 import 'scene_points_pad.dart';
 import 'scene_node_list.dart';
-import 'scene_node_chrome.dart';
+import 'scene_node_properties.dart';
+import 'scene_stage_canvas.dart';
+import 'scene_stage_toolbar.dart';
 
 /// Scene tab: list/create scenes + sized nodes (drag, rename, resize).
 class WorkspaceSceneTab extends StatefulWidget {
@@ -98,26 +97,6 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     for (final n in doc.nodes) {
       if (n.sprite.isNotEmpty) _sprites.prefer(n.sprite);
     }
-  }
-
-  Widget _triggerChip(String label, Color color) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.85),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        child: Text(
-          label,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-    );
   }
 
   Future<void> _refreshAssetImages() async {
@@ -949,7 +928,27 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
 
     return Column(
       children: [
-        _sceneStrip(scheme),
+        SceneFileStrip(
+          files: _files,
+          selected: _selected,
+          dirty: _dirty,
+          saving: _saving,
+          scheme: scheme,
+          onSelect: _select,
+          onSave: () {
+            if (_dirty && !_saving) _save();
+          },
+          onNew: _createScene,
+          onReload: () async {
+            if (_dirty) {
+              final d = await _confirmDiscard();
+              if (!d || !mounted) return;
+            }
+            await _reload();
+          },
+          onAddSprite: () => _addNode(type: SceneNodeTypes.sprite),
+          onAddCamera: () => _addNode(type: SceneNodeTypes.camera),
+        ),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.all(8),
@@ -1003,131 +1002,6 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
                 ),
         ),
       ],
-    );
-  }
-
-  Widget _sceneStrip(ColorScheme scheme) {
-    return Material(
-      color: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
-      child: SizedBox(
-        height: 42,
-        child: Row(
-          children: [
-            const SizedBox(width: 8),
-            Expanded(
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                itemCount: _files.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 6),
-                itemBuilder: (context, i) {
-                  final name = _files[i];
-                  final selected = name == _selected;
-                  return ChoiceChip(
-                    label: Text(
-                      name.replaceAll('.json', ''),
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    selected: selected,
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    onSelected: (_) => _select(name),
-                  );
-                },
-              ),
-            ),
-            if (_dirty)
-              const Padding(
-                padding: EdgeInsets.only(right: 2),
-                child: Icon(Icons.circle, size: 9, color: Colors.orange),
-              ),
-            // Overflow menu — strip stays free as features grow.
-            PopupMenuButton<String>(
-              tooltip: 'Scene menu',
-              icon: const Icon(Icons.more_vert, size: 22),
-              padding: EdgeInsets.zero,
-              onSelected: (v) async {
-                switch (v) {
-                  case 'save':
-                    if (_dirty && !_saving) await _save();
-                    return;
-                  case 'new':
-                    await _createScene();
-                    return;
-                  case 'reload':
-                    if (_dirty) {
-                      final d = await _confirmDiscard();
-                      if (!d || !mounted) return;
-                    }
-                    await _reload();
-                    return;
-                  case 'add_sprite':
-                    _addNode(type: SceneNodeTypes.sprite);
-                    return;
-                  case 'add_camera':
-                    _addNode(type: SceneNodeTypes.camera);
-                    return;
-                }
-              },
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: 'save',
-                  enabled: _dirty && !_saving,
-                  child: ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: _saving
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.save_outlined, size: 20),
-                    title: const Text('Save scene'),
-                  ),
-                ),
-                const PopupMenuItem(
-                  value: 'new',
-                  child: ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.note_add_outlined, size: 20),
-                    title: Text('New scene'),
-                  ),
-                ),
-                const PopupMenuItem(
-                  value: 'reload',
-                  child: ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.refresh, size: 20),
-                    title: Text('Reload'),
-                  ),
-                ),
-                const PopupMenuDivider(),
-                const PopupMenuItem(
-                  value: 'add_sprite',
-                  child: ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.crop_square, size: 20),
-                    title: Text('Add sprite'),
-                  ),
-                ),
-                const PopupMenuItem(
-                  value: 'add_camera',
-                  child: ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.videocam_outlined, size: 20),
-                    title: Text('Add camera'),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -1319,395 +1193,25 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       }
     }
     if (node == null) return const SizedBox.shrink();
-
-    Widget stepper(String label, int value, VoidCallback onMinus, VoidCallback onPlus) {
-      return Expanded(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(label, style: TextStyle(fontSize: 11, color: scheme.outline)),
-            IconButton(
-              icon: const Icon(Icons.remove, size: 16),
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              onPressed: onMinus,
-            ),
-            Text('$value', style: const TextStyle(fontSize: 12)),
-            IconButton(
-              icon: const Icon(Icons.add, size: 16),
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              onPressed: onPlus,
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 1, 4, 1),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            controller: _nameCtrl,
-            style: const TextStyle(fontSize: 12),
-            decoration: const InputDecoration(
-              isDense: true,
-              labelText: 'Name',
-              border: OutlineInputBorder(),
-              contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            ),
-            textInputAction: TextInputAction.done,
-            onSubmitted: _renameSelected,
-            onChanged: (v) {
-              if (v.trim().isNotEmpty) _renameSelected(v);
-            },
-          ),
-          const SizedBox(height: 2),
-          Row(
-            children: [
-              for (final t in SceneNodeTypes.all)
-                Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: ChoiceChip(
-                    label: Text(t, style: const TextStyle(fontSize: 11)),
-                    selected: node.type == t,
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    onSelected: (_) => _setNodeType(t),
-                  ),
-                ),
-              const Spacer(),
-              IconButton(
-                tooltip: 'Remove node',
-                icon: Icon(Icons.delete_outline, size: 18, color: scheme.error),
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                onPressed: _removeSelectedNode,
-              ),
-            ],
-          ),
-          // Edit points (sprites only)
-          if (node.type != SceneNodeTypes.camera)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 0),
-              child: Row(
-                children: [
-                  Text(
-                    node.hasPoints ? 'Points' : 'Rect',
-                    style: TextStyle(fontSize: 11, color: scheme.outline),
-                  ),
-                  const SizedBox(width: 6),
-                  if (!node.hasPoints)
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        minimumSize: const Size(0, 28),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      onPressed: _enablePointsOnSelected,
-                      child: const Text('Edit points', style: TextStyle(fontSize: 12)),
-                    )
-                  else ...[
-                    Text(
-                      '${node.points!.length} verts',
-                      style: const TextStyle(fontSize: 11),
-                    ),
-                    IconButton(
-                      tooltip: 'Add vertex',
-                      icon: const Icon(Icons.add, size: 18),
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                      onPressed: _addPointOnSelected,
-                    ),
-                    IconButton(
-                      tooltip: 'Remove vertex',
-                      icon: const Icon(Icons.remove, size: 18),
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                      onPressed: node.points!.length > 3
-                          ? _removePointOnSelected
-                          : null,
-                    ),
-                    const Spacer(),
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        minimumSize: const Size(0, 28),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      onPressed: _clearPointsOnSelected,
-                      child: const Text('Back to rect', style: TextStyle(fontSize: 12)),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          // Transform: node X/Y or selected vertex Px/Py (YOKOSO-style point coords)
-          if (node.hasPoints &&
-              _editPointIndex != null &&
-              _editPointIndex! >= 0 &&
-              _editPointIndex! < node.points!.length) ...[
-            Row(
-              children: [
-                Text(
-                  'P${_editPointIndex! + 1}',
-                  style: TextStyle(fontSize: 11, color: scheme.outline),
-                ),
-                const SizedBox(width: 4),
-                stepper(
-                  'X',
-                  node.points![_editPointIndex!].x.round(),
-                  () => _nudgeSelectedPoint(dx: -8),
-                  () => _nudgeSelectedPoint(dx: 8),
-                ),
-                stepper(
-                  'Y',
-                  node.points![_editPointIndex!].y.round(),
-                  () => _nudgeSelectedPoint(dy: -8),
-                  () => _nudgeSelectedPoint(dy: 8),
-                ),
-              ],
-            ),
-          ] else
-            Row(
-              children: [
-                stepper('X', node.x.round(), () => _nudgeSelected(dx: -8), () => _nudgeSelected(dx: 8)),
-                stepper('Y', node.y.round(), () => _nudgeSelected(dy: -8), () => _nudgeSelected(dy: 8)),
-              ],
-            ),
-          // Size: W H (bbox; scales verts when in points mode)
-          Row(
-            children: [
-              stepper('W', node.w.round(), () => _nudgeSelected(dw: -8), () => _nudgeSelected(dw: 8)),
-              stepper('H', node.h.round(), () => _nudgeSelected(dh: -8), () => _nudgeSelected(dh: 8)),
-            ],
-          ),
-          // 3D foundation: Z / zDepth on nodes; FOV / near / far on cameras
-          Row(
-            children: [
-              stepper(
-                'Z',
-                node.z.round(),
-                () => _updateSelectedNode((n) => n.copyWith(z: n.z - 8)),
-                () => _updateSelectedNode((n) => n.copyWith(z: n.z + 8)),
-              ),
-              if (!node.isCamera)
-                stepper(
-                  'Zd',
-                  node.zDepth.round(),
-                  () => _updateSelectedNode(
-                    (n) => n.copyWith(zDepth: (n.zDepth - 8).clamp(0.0, 1e6)),
-                  ),
-                  () => _updateSelectedNode(
-                    (n) => n.copyWith(zDepth: (n.zDepth + 8).clamp(0.0, 1e6)),
-                  ),
-                ),
-              if (node.isCamera)
-                stepper(
-                  'FOV',
-                  node.fov.round(),
-                  () => _updateSelectedNode(
-                    (n) => n.copyWith(fov: (n.fov - 5).clamp(1.0, 179.0)),
-                  ),
-                  () => _updateSelectedNode(
-                    (n) => n.copyWith(fov: (n.fov + 5).clamp(1.0, 179.0)),
-                  ),
-                ),
-            ],
-          ),
-          // Orientation (degrees). Two per row — sidebar is ~200px.
-          Row(
-            children: [
-              stepper(
-                'RX',
-                node.rx.round(),
-                () => _updateSelectedNode((n) => n.copyWith(rx: n.rx - 15)),
-                () => _updateSelectedNode((n) => n.copyWith(rx: n.rx + 15)),
-              ),
-              stepper(
-                'RY',
-                node.ry.round(),
-                () => _updateSelectedNode((n) => n.copyWith(ry: n.ry - 15)),
-                () => _updateSelectedNode((n) => n.copyWith(ry: n.ry + 15)),
-              ),
-            ],
-          ),
-          Row(
-            children: [
-              stepper(
-                'RZ',
-                node.rz.round(),
-                () => _updateSelectedNode((n) => n.copyWith(rz: n.rz - 15)),
-                () => _updateSelectedNode((n) => n.copyWith(rz: n.rz + 15)),
-              ),
-              const Expanded(child: SizedBox.shrink()),
-            ],
-          ),
-          if (node.isCamera)
-            Row(
-              children: [
-                stepper(
-                  'Near',
-                  node.near < 1
-                      ? (node.near * 10).round()
-                      : node.near.round(),
-                  () => _updateSelectedNode((n) {
-                    final v = n.near <= 1
-                        ? (n.near - 0.1).clamp(0.01, n.far - 0.01)
-                        : (n.near - 1).clamp(0.01, n.far - 0.01);
-                    return n.copyWith(near: v);
-                  }),
-                  () => _updateSelectedNode((n) {
-                    final v = n.near < 1
-                        ? (n.near + 0.1).clamp(0.01, n.far - 0.01)
-                        : (n.near + 1).clamp(0.01, n.far - 0.01);
-                    return n.copyWith(near: v);
-                  }),
-                ),
-                stepper(
-                  'Far',
-                  node.far.round(),
-                  () => _updateSelectedNode((n) {
-                    final v = (n.far - 10).clamp(n.near + 0.01, 100000.0);
-                    return n.copyWith(far: v);
-                  }),
-                  () => _updateSelectedNode((n) {
-                    final v = (n.far + 10).clamp(n.near + 0.01, 100000.0);
-                    return n.copyWith(far: v);
-                  }),
-                ),
-              ],
-            ),
-          // Color
-          SizedBox(
-            height: 26,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: ScenePalette.colors.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 5),
-              itemBuilder: (context, i) {
-                final c = ScenePalette.colors[i];
-                final selected = node!.color == c;
-                return GestureDetector(
-                  onTap: () => _setNodeColor(c),
-                  child: Container(
-                    width: 22,
-                    height: 22,
-                    decoration: BoxDecoration(
-                      color: Color(c),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: selected ? scheme.onSurface : scheme.outlineVariant,
-                        width: selected ? 2.2 : 1,
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          // Mesh link (sprites → GameAssets.hpp makers)
-          if (node.type != SceneNodeTypes.camera) ...[
-            const SizedBox(height: 2),
-            SizedBox(
-              height: 28,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  for (final id in SceneMeshes.all)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: ChoiceChip(
-                        label: Text(
-                          SceneMeshes.label(id),
-                          style: const TextStyle(fontSize: 10),
-                        ),
-                        selected: SceneMeshes.normalize(node.mesh) == id,
-                        visualDensity: VisualDensity.compact,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        onSelected: (_) => _updateSelectedNode(
-                          (n) => n.copyWith(mesh: id),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 2),
-            SizedBox(
-              height: 32,
-              child: TextFormField(
-                key: ValueKey('sprite-${node.id}-${node.sprite}'),
-                initialValue: node.sprite,
-                style: const TextStyle(fontSize: 11),
-                decoration: const InputDecoration(
-                  isDense: true,
-                  labelText: 'Sprite (assets/…png)',
-                  border: OutlineInputBorder(),
-                  contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                ),
-                onFieldSubmitted: (v) {
-                  final s = SceneSprites.normalize(v);
-                  _updateSelectedNode((n) => n.copyWith(sprite: s));
-                  if (s.isNotEmpty) _sprites.prefer(s);
-                },
-              ),
-            ),
-            if (_assetImages.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              SizedBox(
-                height: 28,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: ChoiceChip(
-                        label: const Text('None', style: TextStyle(fontSize: 10)),
-                        selected: node.sprite.isEmpty,
-                        visualDensity: VisualDensity.compact,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        onSelected: (_) => _updateSelectedNode(
-                          (n) => n.copyWith(sprite: ''),
-                        ),
-                      ),
-                    ),
-                    for (final path in _assetImages)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 4),
-                        child: ChoiceChip(
-                          label: Text(
-                            path.startsWith('assets/')
-                                ? path.substring(7)
-                                : path,
-                            style: const TextStyle(fontSize: 10),
-                          ),
-                          selected: node.sprite == path,
-                          visualDensity: VisualDensity.compact,
-                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          onSelected: (_) {
-                            _updateSelectedNode((n) => n.copyWith(sprite: path));
-                            _sprites.prefer(path);
-                          },
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        ],
-      ),
+    return SceneNodeProperties(
+      scheme: scheme,
+      node: node,
+      nameCtrl: _nameCtrl,
+      assetImages: _assetImages,
+      onRename: _renameSelected,
+      onSetType: _setNodeType,
+      onSetColor: _setNodeColor,
+      onDelete: _removeSelectedNode,
+      onEnablePoints: _enablePointsOnSelected,
+      onAddPoint: _addPointOnSelected,
+      onRemovePoint: _removePointOnSelected,
+      onClearPoints: _clearPointsOnSelected,
+      onNudge: ({double dx = 0, double dy = 0, double dw = 0, double dh = 0}) =>
+          _nudgeSelected(dx: dx, dy: dy, dw: dw, dh: dh),
+      onNudgePoint: ({double dx = 0, double dy = 0}) =>
+          _nudgeSelectedPoint(dx: dx, dy: dy),
+      onUpdate: _updateSelectedNode,
+      onPreferSprite: _sprites.prefer,
     );
   }
 
@@ -1758,236 +1262,52 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        '${doc.name}  ·  ${doc.width}×${doc.height}  ·  ${doc.nodes.length}'
-                        '${_dirty ? '  ·  unsaved' : ''}',
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                              color: scheme.outline,
-                            ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: _playing ? 'Stop preview' : 'Play 2D preview',
-                      icon: Icon(
-                        _playing ? Icons.stop : Icons.play_arrow,
-                        size: 20,
-                      ),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: _togglePlay,
-                    ),
-                    IconButton(
-                      tooltip: _play.projectMode == SceneProjectMode.soft
-                          ? 'Projection: Soft (tap → NDC)'
-                          : 'Projection: NDC (tap → Soft)',
-                      icon: Icon(
-                        _play.projectMode == SceneProjectMode.soft
-                            ? Icons.view_in_ar_outlined
-                            : Icons.view_in_ar,
-                        size: 18,
-                        color: _play.projectMode == SceneProjectMode.ndc
-                            ? scheme.primary
-                            : null,
-                      ),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () {
-                        setState(() => _play.toggleProjectMode());
-                      },
-                    ),
-                    IconButton(
-                      tooltip: doc.showGrid ? 'Hide grid' : 'Show grid',
-                      icon: Icon(
-                        doc.showGrid ? Icons.grid_on : Icons.grid_off,
-                        size: 18,
-                      ),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: _playing ? null : _toggleGrid,
-                    ),
-                  ],
-                ),
+              SceneStageToolbar(
+                doc: doc,
+                dirty: _dirty,
+                playing: _playing,
+                projectMode: _play.projectMode,
+                scheme: scheme,
+                onTogglePlay: _togglePlay,
+                onToggleProjectMode: () {
+                  setState(() => _play.toggleProjectMode());
+                },
+                onToggleGrid: _toggleGrid,
               ),
-              Container(
+              SceneStageCanvas(
+                doc: doc,
                 width: w,
                 height: h,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1A1A22),
-                  border: Border.all(color: scheme.outlineVariant),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                clipBehavior: Clip.hardEdge,
-                child: Focus(
-                  focusNode: _play.focusNode,
-                  autofocus: _playing,
-                  canRequestFocus: _playing,
-                  onKeyEvent: _play.onKey,
-                  child: Stack(
-                  children: [
-                    // Graphical 2D stage (play ticker only rebuilds this layer).
-                    Positioned.fill(
-                      child: ListenableBuilder(
-                        // playTime for ticks; controller for steer / mode.
-                        listenable: Listenable.merge([_play, _play.playTime]),
-                        builder: (context, _) {
-                          return CustomPaint(
-                            painter: SceneStagePainter(
-                              doc: doc,
-                              selectedId:
-                                  _playing ? null : _selectedNodeId,
-                              editPointIndex:
-                                  _playing ? null : _editPointIndex,
-                              showGrid: doc.showGrid,
-                              playTime: _playing ? _play.playTime.value : 0.0,
-                              projectMode: _play.projectMode,
-                              playState: _playing ? _play.playState : null,
-                              spriteCache: _sprites,
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    if (doc.nodes.isEmpty)
-                      Center(
-                        child: Text(
-                          'Dark void — add sprites, cameras, meshes as you build',
-                          style: TextStyle(color: scheme.outline),
-                        ),
-                      ),
-                    // Interactive edit handles only when not in play loop.
-                    if (!_playing)
-                      for (final n in doc.nodes)
-                        SceneNodeChrome(
-                          node: n,
-                          selected: n.id == _selectedNodeId,
-                          editPointIndex: _editPointIndex,
-                          poseDrag: _poseDrag,
-                          scaleX: scaleX,
-                          scaleY: scaleY,
-                          stageW: w,
-                          stageH: h,
-                          scheme: scheme,
-                          resolveNode: () {
-                            final nodes = _doc?.nodes;
-                            if (nodes == null) return null;
-                            for (final e in nodes) {
-                              if (e.id == n.id) return e;
-                            }
-                            return null;
-                          },
-                          onSelect: _selectNode,
-                          onMove: _moveNode,
-                          onResize: (id, {required w, required h, x, y, lockCenter = false}) =>
-                              _resizeNode(id, w: w, h: h, x: x, y: y, lockCenter: lockCenter),
-                          onSpinDegrees: (id, deg) {
-                            if (_selectedNodeId != id) return;
-                            _updateSelectedNode((node) => node.copyWith(rz: deg));
-                          },
-                          onBeginPoseDrag: _beginPoseDrag,
-                          onEndPoseDrag: _endPoseDrag,
-                          onSelectPoint: (i) => setState(() => _editPointIndex = i),
-                          onMovePoint: _movePoint,
-                          onAddPoint: _addPointOnSelected,
-                          paintBody: false,
-                        ),
-                    // Mobile sample control: virtual stick → Player steer.
-                    if (_playing)
-                      Positioned(
-                        left: 10,
-                        bottom: 10,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            PlayTouchStick(
-                              scheme: scheme,
-                              onSteer: (o) {
-                                if (!mounted || !_playing) return;
-                                _play.setSteer(o);
-                              },
-                            ),
-                            const SizedBox(width: 10),
-                            PlayTouchZPad(
-                              scheme: scheme,
-                              onSteerZ: (z) {
-                                if (!mounted || !_playing) return;
-                                _play.setSteerZ(z);
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-                    // Trigger feedback: edge event + Stay-style Inside (low-end).
-                    if (_playing)
-                      Positioned(
-                        right: 10,
-                        top: 10,
-                        child: ListenableBuilder(
-                          listenable:
-                              Listenable.merge([_play, _play.playTime]),
-                          builder: (context, _) {
-                            final ps = _play.playState;
-                            final inside = ps?.insideTriggers ?? const {};
-                            final events = _play.lastTriggerEvents;
-                            final doc = _doc;
-                            String nameOf(String id) {
-                              if (doc == null) return id;
-                              for (final n in doc.nodes) {
-                                if (n.id == id) return n.name;
-                              }
-                              return id;
-                            }
-
-                            final chips = <Widget>[];
-                            if (_play.playWon) {
-                              chips.add(_triggerChip('WIN', Colors.green.shade700));
-                            }
-                            if (_play.hasCheckpoint) {
-                              chips.add(
-                                _triggerChip('CKPT', Colors.indigo.shade600),
-                              );
-                            }
-                            if (inside.isNotEmpty) {
-                              final names = inside.map(nameOf).join(', ');
-                              chips.add(_triggerChip(
-                                'Inside $names',
-                                Colors.amber.shade800,
-                              ));
-                            }
-                            if (events.isNotEmpty) {
-                              final e = events.last;
-                              final enter =
-                                  e.kind == SceneTriggerKind.enter;
-                              chips.add(_triggerChip(
-                                enter
-                                    ? 'Enter ${e.name}'
-                                    : 'Exit ${e.name}',
-                                enter ? Colors.teal : Colors.blueGrey,
-                              ));
-                            }
-                            if (chips.isEmpty) {
-                              return const SizedBox.shrink();
-                            }
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                for (var i = 0; i < chips.length; i++) ...[
-                                  if (i > 0) const SizedBox(height: 4),
-                                  chips[i],
-                                ],
-                              ],
-                            );
-                          },
-                        ),
-                      ),
-                  ],
-                ), // Stack
-                ), // Focus (play keyboard)
+                scaleX: scaleX,
+                scaleY: scaleY,
+                scheme: scheme,
+                playing: _playing,
+                play: _play,
+                sprites: _sprites,
+                selectedNodeId: _selectedNodeId,
+                editPointIndex: _editPointIndex,
+                poseDrag: _poseDrag,
+                onSelect: _selectNode,
+                onMove: _moveNode,
+                onResize: (id, {required w, required h, x, y, lockCenter = false}) =>
+                    _resizeNode(id, w: w, h: h, x: x, y: y, lockCenter: lockCenter),
+                onSpinDegrees: (id, deg) {
+                  if (_selectedNodeId != id) return;
+                  _updateSelectedNode((node) => node.copyWith(rz: deg));
+                },
+                onBeginPoseDrag: _beginPoseDrag,
+                onEndPoseDrag: _endPoseDrag,
+                onSelectPoint: (i) => setState(() => _editPointIndex = i),
+                onMovePoint: _movePoint,
+                onAddPoint: _addPointOnSelected,
+                resolveNode: (id) {
+                  final nodes = _doc?.nodes;
+                  if (nodes == null) return null;
+                  for (final e in nodes) {
+                    if (e.id == id) return e;
+                  }
+                  return null;
+                },
               ),
             ],
           ),
