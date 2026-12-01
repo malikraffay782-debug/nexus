@@ -126,7 +126,7 @@ void main() {
       await t.enterText(find.byKey(const Key('node_id')), 'c' * 64);
       await t.tap(find.byKey(const Key('save_node')));
       await t.pumpAndSettle();
-      expect(find.textContaining('host:port'), findsOneWidget);
+      expect(t.widget<Text>(find.byKey(const Key('wallet_error'))).data, contains('host:port'));
       expect(s.node, isNull);
 
       await t.enterText(find.byKey(const Key('node_addr')), '127.0.0.1:7001');
