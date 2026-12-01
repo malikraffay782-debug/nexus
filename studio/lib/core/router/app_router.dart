@@ -5,6 +5,7 @@ import '../../features/projects/presentation/create_project_screen.dart';
 import '../../features/projects/presentation/projects_screen.dart';
 import '../../features/runtime_debug/runtime_debug_screen.dart';
 import '../../features/settings/settings_screen.dart';
+import '../../features/wallet/wallet_screen.dart';
 import '../../features/workspace/presentation/workspace_screen.dart';
 import '../shell/app_shell.dart';
 
@@ -42,6 +43,11 @@ final GoRouter appRouter = GoRouter(
           ),
         ]),
       ],
+    ),
+    GoRoute(
+      path: '/wallet',
+      parentNavigatorKey: _rootKey,
+      builder: (_, __) => const WalletScreen(),
     ),
     GoRoute(
       path: '/workspace/:id',

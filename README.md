@@ -221,6 +221,25 @@ Bootstrap asset must exist for runtime Initialize (CI downloads it for workflow 
 
 ---
 
+## 6b. Wallet (Nexus Coin)
+Settings → **Wallet** opens a real wallet: address, balance, and sending NXC. It is a *light client*: the phone never mines
+or stores a chain; it talks to **one node you trust** (your own server), over an encrypted connection, with the node's key pinned
+(a node with any other key is refused). Transfers are signed on the device; the secret key never leaves it.
+
+- Code: `studio/lib/features/wallet/` (screen + backend), `studio/lib/services/nxc_ffi.dart` (dart:ffi bindings, no packages).
+  `nxc_ffi.dart` is a verbatim copy of the file that is tested against the real library and a real node in the nexus-coin project's CI.
+- The native library **`libnexus_coin.so` is not committed** (like libproot). Without it the screen says so and everything else works.
+  To enable it: take `jniLibs/arm64-v8a/libnexus_coin.so` from the nexus-coin project's "Android" workflow artifact
+  (`nexus-coin-android`) and run `scripts/install-nxc-lib.sh <path>`; then build the app as usual (APK workflow unchanged).
+- Safety: no transfer without a confirmation dialog that shows recipient, amount and node; whole coins only, 1…10^12; recipient must be
+  64 lowercase hex characters (a typo cannot burn coins); your own address is refused; sending is blocked until a node is saved.
+  Every library call runs in its own short-lived isolate, so an unreachable node cannot freeze the UI.
+- The wallet file lives in the app's private storage and is **not backed up** (`allowBackup=false`): losing the phone loses the coins.
+  An export/backup flow is a separate step.
+- Tests: `studio/test/nxc_wallet_test.dart` (validators + screen behaviour with a fake backend; the real library is covered in nexus-coin).
+- Not done: showing a transfer as "confirmed" (the node only says "accepted"), a transaction history, wallet backup/export, games
+  (Python in the runtime) using the wallet.
+
 ## 7. Device smoke
 
 1. Install debug APK (uninstall older signed builds if needed).  

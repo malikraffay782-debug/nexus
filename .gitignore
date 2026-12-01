@@ -40,3 +40,4 @@ flutter_*.png
 .env
 secrets/
 studio/assets/runtime/__pycache__/
+**/jniLibs/**/libnexus_coin*.so
