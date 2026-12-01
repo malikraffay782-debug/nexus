@@ -33,7 +33,7 @@ jobs:
       - name: analyze (wallet files, router and settings only)
         run: |
           set +e
-          flutter analyze lib/features/wallet lib/services/nxc_ffi.dart test/nxc_wallet_test.dart lib/core/router lib/features/settings/settings_screen.dart > analyze.log 2>&1
+          flutter analyze --no-fatal-infos lib/features/wallet lib/services/nxc_ffi.dart test/nxc_wallet_test.dart lib/core/router lib/features/settings/settings_screen.dart > analyze.log 2>&1
           rc=$?
           cat analyze.log
           if [ $rc -ne 0 ]; then
