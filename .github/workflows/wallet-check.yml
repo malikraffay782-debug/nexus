@@ -1,0 +1,53 @@
+name: Wallet check
+
+# Checks only the wallet code (analyze + its tests), so it stays meaningful even while other parts of the app are broken.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'studio/lib/features/wallet/**'
+      - 'studio/lib/services/nxc_ffi.dart'
+      - 'studio/test/nxc_wallet_test.dart'
+      - '.github/workflows/wallet-check.yml'
+
+jobs:
+  wallet:
+    name: wallet analyze + test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: studio
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: pub get
+        run: flutter pub get
+
+      - name: analyze (wallet files, router and settings only)
+        run: |
+          set +e
+          flutter analyze lib/features/wallet lib/services/nxc_ffi.dart test/nxc_wallet_test.dart lib/core/router lib/features/settings/settings_screen.dart > analyze.log 2>&1
+          rc=$?
+          cat analyze.log
+          if [ $rc -ne 0 ]; then
+            echo "::error title=wallet analyze failed::$(grep -E '^ *(error|warning|info) ' analyze.log | head -25 | sed 's/^ *//' | tr '\n' '|' | cut -c1-3500)"
+          fi
+          exit $rc
+
+      - name: test (wallet only)
+        run: |
+          set +e
+          flutter test test/nxc_wallet_test.dart > test.log 2>&1
+          rc=$?
+          tail -60 test.log
+          if [ $rc -ne 0 ]; then
+            echo "::error title=wallet test failed::$(grep -E 'Some tests failed|\[E\]|Expected|Actual|Error|error' test.log | head -25 | tr '\n' '|' | cut -c1-3500)"
+          fi
+          exit $rc
