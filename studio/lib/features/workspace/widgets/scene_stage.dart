@@ -1,0 +1,145 @@
+import 'package:flutter/material.dart';
+
+import '../scene/scene_model.dart';
+import '../scene/scene_play_controller.dart';
+import '../scene/scene_project.dart';
+import '../scene/scene_sprite_cache.dart';
+import 'scene_stage_canvas.dart';
+import 'scene_stage_toolbar.dart';
+
+/// Stage surface: aspect-fit sizing, toolbar, and interactive canvas.
+///
+/// Parent owns scene mutation and play state; this widget only lays out
+/// and composites the visual stage. Extracted so [WorkspaceSceneTab]
+/// stays under the low-end maintainability budget.
+class SceneStage extends StatelessWidget {
+  const SceneStage({
+    super.key,
+    required this.doc,
+    required this.dirty,
+    required this.playing,
+    required this.projectMode,
+    required this.play,
+    required this.sprites,
+    required this.selectedNodeId,
+    required this.editPointIndex,
+    required this.poseDrag,
+    required this.scheme,
+    required this.onTogglePlay,
+    required this.onToggleProjectMode,
+    required this.onToggleGrid,
+    required this.onSelect,
+    required this.onMove,
+    required this.onResize,
+    required this.onSpinDegrees,
+    required this.onBeginPoseDrag,
+    required this.onEndPoseDrag,
+    required this.onSelectPoint,
+    required this.onMovePoint,
+    required this.onAddPoint,
+    required this.resolveNode,
+  });
+
+  final SceneDoc doc;
+  final bool dirty;
+  final bool playing;
+  final SceneProjectMode projectMode;
+  final ScenePlayController play;
+  final SceneSpriteCache sprites;
+  final String? selectedNodeId;
+  final int? editPointIndex;
+  final bool poseDrag;
+  final ColorScheme scheme;
+
+  final VoidCallback onTogglePlay;
+  final VoidCallback onToggleProjectMode;
+  final VoidCallback onToggleGrid;
+  final ValueChanged<String> onSelect;
+  final void Function(String id, double x, double y) onMove;
+  final void Function(
+    String id, {
+    required double w,
+    required double h,
+    double? x,
+    double? y,
+    bool lockCenter,
+  }) onResize;
+  final void Function(String id, double degrees) onSpinDegrees;
+  final VoidCallback onBeginPoseDrag;
+  final VoidCallback onEndPoseDrag;
+  final ValueChanged<int> onSelectPoint;
+  final void Function(String id, int index, double sceneX, double sceneY)
+      onMovePoint;
+  final VoidCallback onAddPoint;
+  final SceneNode? Function(String id) resolveNode;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const pad = 12.0;
+        final maxW =
+            (constraints.maxWidth - pad * 2).clamp(40.0, double.infinity);
+        final maxH =
+            (constraints.maxHeight - pad * 2 - 24).clamp(40.0, double.infinity);
+        // Corrupt / zero scene size must not produce NaN layout or infinite scale.
+        final docW = doc.width <= 0 ? 1.0 : doc.width.toDouble();
+        final docH = doc.height <= 0 ? 1.0 : doc.height.toDouble();
+        final aspect = docW / docH;
+        double w = maxW;
+        double h = w / aspect;
+        if (h > maxH) {
+          h = maxH;
+          w = h * aspect;
+        }
+        if (w <= 0 || h <= 0 || !w.isFinite || !h.isFinite) {
+          return const SizedBox.shrink();
+        }
+        final scaleX = w / docW;
+        final scaleY = h / docH;
+
+        return Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SceneStageToolbar(
+                doc: doc,
+                dirty: dirty,
+                playing: playing,
+                projectMode: projectMode,
+                scheme: scheme,
+                onTogglePlay: onTogglePlay,
+                onToggleProjectMode: onToggleProjectMode,
+                onToggleGrid: onToggleGrid,
+              ),
+              SceneStageCanvas(
+                doc: doc,
+                width: w,
+                height: h,
+                scaleX: scaleX,
+                scaleY: scaleY,
+                scheme: scheme,
+                playing: playing,
+                play: play,
+                sprites: sprites,
+                selectedNodeId: selectedNodeId,
+                editPointIndex: editPointIndex,
+                poseDrag: poseDrag,
+                onSelect: onSelect,
+                onMove: onMove,
+                onResize: onResize,
+                onSpinDegrees: onSpinDegrees,
+                onBeginPoseDrag: onBeginPoseDrag,
+                onEndPoseDrag: onEndPoseDrag,
+                onSelectPoint: onSelectPoint,
+                onMovePoint: onMovePoint,
+                onAddPoint: onAddPoint,
+                resolveNode: resolveNode,
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

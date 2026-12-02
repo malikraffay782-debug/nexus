@@ -245,10 +245,10 @@ Bootstrap asset must exist for runtime Initialize (CI downloads it for workflow 
 
 ## 9. Suggested next steps (priority order)
 
-1. **Finish scene-tab split** — canvas + gesture handles still in `workspace_scene_tab.dart` (~1.8k lines)  
-2. **Deeper Dart↔Python golden** — full soft/NDC numeric vectors, not only visibility  
-3. **Stick dead-zone + feel polish** on low-end (dt path already real)  
-4. ~~**Assets** pipeline~~ **DONE** (sprite path + 256KB/512px cache)
+1. ~~**Finish scene-tab split**~~ **DONE** — stage sizing/toolbar/canvas → `scene_stage.dart`; tab ~1280 lines  
+2. **Extract node mutation helpers** — move `_moveNode` / `_resizeNode` / point edit into a small controller or mixin so the tab State is mostly layout + wiring  
+3. **Deeper Dart↔Python golden** — full soft/NDC numeric vectors, not only visibility  
+4. **Stick dead-zone + feel polish** on low-end (dt path already real)  
 5. Optional languages on demand / real mesh loader later  
 
 ---

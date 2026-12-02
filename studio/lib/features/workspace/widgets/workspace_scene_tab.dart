@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../files/workspace_paths.dart';
 import '../files/workspace_file_service.dart';
@@ -14,8 +15,7 @@ import 'scene_phone_inspector.dart';
 import 'scene_points_pad.dart';
 import 'scene_node_list.dart';
 import 'scene_node_properties.dart';
-import 'scene_stage_canvas.dart';
-import 'scene_stage_toolbar.dart';
+import 'scene_stage.dart';
 
 /// Scene tab: list/create scenes + sized nodes (drag, rename, resize).
 class WorkspaceSceneTab extends StatefulWidget {
@@ -977,7 +977,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
                           Expanded(
                             child: Column(
                               children: [
-                                Expanded(child: _buildCanvas(scheme)),
+                                Expanded(child: _stage(scheme)),
                                 if (pointsPad) _pointsControlPad(scheme),
                               ],
                             ),
@@ -991,7 +991,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
                       children: [
                         _phoneNodesBar(scheme),
                         const Divider(height: 1),
-                        Expanded(child: _buildCanvas(scheme)),
+                        Expanded(child: _stage(scheme)),
                         if (pointsPad)
                           _pointsControlPad(scheme)
                         else if (selected)
@@ -1235,83 +1235,45 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     );
   }
 
-  Widget _buildCanvas(ColorScheme scheme) {
+  /// Aspect-fit stage (toolbar + canvas). Layout lives in [SceneStage].
+  Widget _stage(ColorScheme scheme) {
     final doc = _doc!;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        const pad = 12.0;
-        final maxW = (constraints.maxWidth - pad * 2).clamp(40.0, double.infinity);
-        final maxH = (constraints.maxHeight - pad * 2 - 24).clamp(40.0, double.infinity);
-        // Corrupt / zero scene size must not produce NaN layout or infinite scale.
-        final docW = doc.width <= 0 ? 1.0 : doc.width.toDouble();
-        final docH = doc.height <= 0 ? 1.0 : doc.height.toDouble();
-        final aspect = docW / docH;
-        double w = maxW;
-        double h = w / aspect;
-        if (h > maxH) {
-          h = maxH;
-          w = h * aspect;
+    return SceneStage(
+      doc: doc,
+      dirty: _dirty,
+      playing: _playing,
+      projectMode: _play.projectMode,
+      play: _play,
+      sprites: _sprites,
+      selectedNodeId: _selectedNodeId,
+      editPointIndex: _editPointIndex,
+      poseDrag: _poseDrag,
+      scheme: scheme,
+      onTogglePlay: _togglePlay,
+      onToggleProjectMode: () {
+        setState(() => _play.toggleProjectMode());
+      },
+      onToggleGrid: _toggleGrid,
+      onSelect: _selectNode,
+      onMove: _moveNode,
+      onResize: (id, {required w, required h, x, y, lockCenter = false}) =>
+          _resizeNode(id, w: w, h: h, x: x, y: y, lockCenter: lockCenter),
+      onSpinDegrees: (id, deg) {
+        if (_selectedNodeId != id) return;
+        _updateSelectedNode((node) => node.copyWith(rz: deg));
+      },
+      onBeginPoseDrag: _beginPoseDrag,
+      onEndPoseDrag: _endPoseDrag,
+      onSelectPoint: (i) => setState(() => _editPointIndex = i),
+      onMovePoint: _movePoint,
+      onAddPoint: _addPointOnSelected,
+      resolveNode: (id) {
+        final nodes = _doc?.nodes;
+        if (nodes == null) return null;
+        for (final e in nodes) {
+          if (e.id == id) return e;
         }
-        if (w <= 0 || h <= 0 || !w.isFinite || !h.isFinite) {
-          return const SizedBox.shrink();
-        }
-        final scaleX = w / docW;
-        final scaleY = h / docH;
-
-        return Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SceneStageToolbar(
-                doc: doc,
-                dirty: _dirty,
-                playing: _playing,
-                projectMode: _play.projectMode,
-                scheme: scheme,
-                onTogglePlay: _togglePlay,
-                onToggleProjectMode: () {
-                  setState(() => _play.toggleProjectMode());
-                },
-                onToggleGrid: _toggleGrid,
-              ),
-              SceneStageCanvas(
-                doc: doc,
-                width: w,
-                height: h,
-                scaleX: scaleX,
-                scaleY: scaleY,
-                scheme: scheme,
-                playing: _playing,
-                play: _play,
-                sprites: _sprites,
-                selectedNodeId: _selectedNodeId,
-                editPointIndex: _editPointIndex,
-                poseDrag: _poseDrag,
-                onSelect: _selectNode,
-                onMove: _moveNode,
-                onResize: (id, {required w, required h, x, y, lockCenter = false}) =>
-                    _resizeNode(id, w: w, h: h, x: x, y: y, lockCenter: lockCenter),
-                onSpinDegrees: (id, deg) {
-                  if (_selectedNodeId != id) return;
-                  _updateSelectedNode((node) => node.copyWith(rz: deg));
-                },
-                onBeginPoseDrag: _beginPoseDrag,
-                onEndPoseDrag: _endPoseDrag,
-                onSelectPoint: (i) => setState(() => _editPointIndex = i),
-                onMovePoint: _movePoint,
-                onAddPoint: _addPointOnSelected,
-                resolveNode: (id) {
-                  final nodes = _doc?.nodes;
-                  if (nodes == null) return null;
-                  for (final e in nodes) {
-                    if (e.id == id) return e;
-                  }
-                  return null;
-                },
-              ),
-            ],
-          ),
-        );
+        return null;
       },
     );
   }
