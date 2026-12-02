@@ -250,10 +250,14 @@ class SceneStagePainter extends CustomPainter {
     final stroke = selected ? Colors.white : fill;
 
     // Play/NDC: project mesh wires in stage space (box = 8-corner volume;
-    // sword/chest = planar unit edges on node Z).
+    // sword/chest/custom = planar unit edges on node Z).
+    // Custom mesh still loading (empty edges) must not hide the node — fall through.
     final meshIdCam = SceneMeshes.normalize(n.mesh);
     if (!isCamera && cam != null && !n.hasPoints && meshIdCam.isNotEmpty) {
-      if (SceneMeshWire.isBoxMesh(meshIdCam)) {
+      final box = SceneMeshWire.isBoxMesh(meshIdCam);
+      final planarReady =
+          !box && SceneMeshWire.edges(meshIdCam).isNotEmpty;
+      if (box) {
         _paintProjectedBox(
           canvas,
           midX: midX,
@@ -269,7 +273,9 @@ class SceneStagePainter extends CustomPainter {
           selected: selected,
           brace: meshIdCam == SceneMeshes.metalcase,
         );
-      } else {
+        return;
+      }
+      if (planarReady) {
         _paintProjectedPlanarMesh(
           canvas,
           meshId: meshIdCam,
@@ -284,8 +290,9 @@ class SceneStagePainter extends CustomPainter {
           fill: fill,
           selected: selected,
         );
+        return;
       }
-      return;
+      // else: mesh id set but no edges yet — soft rect path below
     }
 
     if (n.hasPoints) {
@@ -324,9 +331,12 @@ class SceneStagePainter extends CustomPainter {
       height: drawH * scaleY,
     );
     final meshId = isCamera ? SceneMeshes.none : SceneMeshes.normalize(n.mesh);
-    final hasMesh = meshId.isNotEmpty;
+    // Drawable = actual wire edges present (built-in always; custom after load).
+    final hasDrawableMesh =
+        meshId.isNotEmpty && SceneMeshWire.edges(meshId).isNotEmpty;
 
-    if (isCamera || !hasMesh) {
+    // Base body: always for camera / no-mesh; also while custom mesh is loading.
+    if (isCamera || !hasDrawableMesh) {
       final rrect = RRect.fromRectAndRadius(
         rect,
         Radius.circular(isCamera ? 20 : 6),
@@ -377,7 +387,7 @@ class SceneStagePainter extends CustomPainter {
       return;
     }
 
-    if (hasMesh) {
+    if (hasDrawableMesh) {
       // Optional sprite under the wire (texture + silhouette).
       final spr = spriteCache?.get(n.sprite);
       if (spr != null) {
@@ -403,13 +413,14 @@ class SceneStagePainter extends CustomPainter {
         fill,
         selected,
       );
-    } else {
+    } else if (meshId.isEmpty) {
       final g = 10.0 * pScale;
       canvas.drawRect(
         Rect.fromCenter(center: Offset.zero, width: g, height: g),
         glyph,
       );
     }
+    // meshId set but not drawable yet: base rect already drawn above.
     if (showPose) {
       final axis = math.max(12.0, math.min(rect.width, rect.height) * 0.35);
       _paintLocalAxes(canvas, axis);
