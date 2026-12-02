@@ -60,6 +60,18 @@ class ScenePlayController extends ChangeNotifier {
     _ckptScene = sceneFile;
   }
 
+  /// Persist in-memory checkpoint to disk (best-effort; play loop must not block).
+  void _persistCheckpoint(ScenePlayState ps) {
+    final service = _ckptService;
+    final scene = _ckptScene;
+    if (service == null || scene == null || scene.isEmpty) return;
+    final ckpt = ps.toPlayCheckpoint(scene);
+    if (ckpt == null) return;
+    // Fire-and-forget — play tick must stay allocation-light.
+    // ignore: unawaited_futures
+    service.savePlayCheckpoint(ckpt);
+  }
+
   final Set<LogicalKeyboardKey> _keys = {};
   Ticker? _ticker;
   Duration _lastElapsed = Duration.zero;

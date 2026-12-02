@@ -614,6 +614,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       node: node,
       nameCtrl: _edit.nameCtrl,
       assetImages: _assetImages,
+      editPointIndex: _edit.editPointIndex,
       onRename: _edit.renameSelected,
       onSetType: _edit.setNodeType,
       onSetColor: _edit.setNodeColor,

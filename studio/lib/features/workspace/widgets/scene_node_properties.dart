@@ -12,6 +12,7 @@ class SceneNodeProperties extends StatelessWidget {
     required this.node,
     required this.nameCtrl,
     required this.assetImages,
+    this.editPointIndex,
     required this.onRename,
     required this.onSetType,
     required this.onSetColor,
@@ -30,6 +31,8 @@ class SceneNodeProperties extends StatelessWidget {
   final SceneNode node;
   final TextEditingController nameCtrl;
   final List<String> assetImages;
+  /// Active vertex when [node] is in points mode (null = whole-node transform).
+  final int? editPointIndex;
   final ValueChanged<String> onRename;
   final ValueChanged<String> onSetType;
   final ValueChanged<int> onSetColor;

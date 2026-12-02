@@ -83,7 +83,7 @@ class SceneSprites {
 
   /// Allow only `assets/...` with simple segments (no `..`, no absolute).
   static String normalize(String? raw) {
-    final t = (raw ?? '').trim().replaceAll('\', '/');
+    final t = (raw ?? '').trim().replaceAll('\\', '/');
     if (t.isEmpty) return none;
     if (t.startsWith('/') || t.contains('..')) return none;
     if (!t.startsWith('assets/')) return none;

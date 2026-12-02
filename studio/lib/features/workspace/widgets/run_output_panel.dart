@@ -66,8 +66,7 @@ class RunOutputPanel extends StatelessWidget {
     const panelMaxChars = 32000;
     final displayBody = body.length <= panelMaxChars
         ? body
-        : '…[earlier output truncated]
-' + body.substring(body.length - panelMaxChars);
+        : '…[earlier output truncated]\n${body.substring(body.length - panelMaxChars)}';
 
     final panelH = heightFor(context);
     final compact = panelH <= 140;
