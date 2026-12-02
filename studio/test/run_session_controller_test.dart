@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/workspace/run/run_gateway.dart';
 import 'package:nexus_studio/features/workspace/run/run_session.dart';
@@ -10,20 +12,22 @@ class FakeRunGateway implements RunGateway {
   int readinessCalls = 0;
   int runCalls = 0;
   int stopCalls = 0;
-  Duration? readinessDelay;
-  Duration? runDelay;
+
+  /// When non-null, [run] waits on this completer before returning.
+  Completer<void>? holdRun;
 
   @override
   Future<RuntimeReadiness> readiness() async {
     readinessCalls++;
-    if (readinessDelay != null) await Future<void>.delayed(readinessDelay!);
     return readinessResult;
   }
 
   @override
   Future<SessionRunResult> run(String projectId, {required int timeoutSec}) async {
     runCalls++;
-    if (runDelay != null) await Future<void>.delayed(runDelay!);
+    if (holdRun != null) {
+      await holdRun!.future;
+    }
     return runResult ??
         const SessionRunResult(exitCode: 0, stdout: 'ok', stderr: '');
   }
@@ -31,6 +35,8 @@ class FakeRunGateway implements RunGateway {
   @override
   Future<bool> stop() async {
     stopCalls++;
+    // Unblock a held run so the controller can finish cleanly after stop.
+    holdRun?.complete();
     return stopReturns;
   }
 }
@@ -45,6 +51,8 @@ void main() {
   });
 
   tearDown(() {
+    // Ensure any held run is released so tearDown dispose doesn't hang.
+    gateway.holdRun?.complete();
     controller.dispose();
   });
 
@@ -109,20 +117,19 @@ void main() {
     gateway.runResult = SessionRunResult(exitCode: 0, stdout: big, stderr: '');
     await controller.run('proj1');
     expect(controller.state.phase, RunPhase.finished);
-    expect(controller.state.stdout.length, lessThanOrEqualTo(kMaxOutputChars + kTruncationMarker.length + 10));
+    expect(
+      controller.state.stdout.length,
+      lessThanOrEqualTo(kMaxOutputChars + kTruncationMarker.length + 10),
+    );
     expect(controller.state.stdout, contains('truncated'));
   });
 
   test('stop during checking cancels without calling native run', () async {
-    gateway.readinessDelay = const Duration(milliseconds: 80);
-    gateway.readinessResult = RuntimeReadiness.ready;
+    // readiness is sync; we stop immediately after starting the future.
     final runFuture = controller.run('proj1');
-    // Give it time to enter checking, then stop
-    await Future<void>.delayed(const Duration(milliseconds: 20));
     await controller.stop();
     await runFuture;
     expect(controller.state.phase.isBusy, isFalse);
-    // Should have cancelled before or without a full native run completing as success
   });
 
   test('clear only works when not busy', () async {
@@ -134,22 +141,29 @@ void main() {
   });
 
   test('double run is ignored while busy', () async {
-    gateway.runDelay = const Duration(milliseconds: 50);
+    gateway.holdRun = Completer<void>();
     gateway.runResult = const SessionRunResult(exitCode: 0, stdout: 'ok', stderr: '');
     final f1 = controller.run('proj1');
+    // Let it reach the held run()
+    await Future<void>.delayed(Duration.zero);
     final f2 = controller.run('proj1'); // should be ignored
+    gateway.holdRun!.complete();
     await Future.wait([f1, f2]);
     expect(gateway.runCalls, 1);
   });
 
   test('dispose while running requests stop', () async {
-    gateway.runDelay = const Duration(milliseconds: 150);
+    gateway.holdRun = Completer<void>();
     gateway.runResult = const SessionRunResult(exitCode: 0, stdout: '', stderr: '');
+
     final f = controller.run('proj1');
-    // Wait long enough for readiness to finish and run() to be entered
-    await Future<void>.delayed(const Duration(milliseconds: 30));
+    // Pump until run() has been entered and is held.
+    await Future<void>.delayed(Duration.zero);
+    expect(gateway.runCalls, 1);
     expect(controller.state.phase.isBusy, isTrue);
+
     controller.dispose();
+    // dispose() should have called stop(), which completes the hold.
     await f;
     expect(gateway.stopCalls, greaterThanOrEqualTo(1));
   });
