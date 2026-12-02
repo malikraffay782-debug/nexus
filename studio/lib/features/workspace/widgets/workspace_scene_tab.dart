@@ -44,6 +44,8 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   late SceneSpriteCache _sprites;
   late SceneMeshCache _meshes;
   List<String> _assetImages = const [];
+  /// Custom mesh ids from `assets/meshes/{id}.json` (not built-ins).
+  List<String> _assetMeshes = const [];
 
   bool get _playing => _play.playing;
   SceneDoc? get _doc => _edit.doc;
@@ -126,6 +128,18 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     }
   }
 
+  Future<void> _refreshAssetMeshes() async {
+    try {
+      final files = WorkspaceFileService(widget.projectPath);
+      final list = await files.listAssetMeshes();
+      if (!mounted) return;
+      setState(() => _assetMeshes = list);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _assetMeshes = const []);
+    }
+  }
+
   @override
   void dispose() {
     _edit.removeListener(_onEdit);
@@ -198,6 +212,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       _preferSprites(doc);
       _preferMeshes(doc);
       _refreshAssetImages();
+      _refreshAssetMeshes();
       _play.playTime.value = 0;
     } catch (e) {
       if (!mounted) return;
@@ -508,8 +523,10 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       onDelete: _edit.removeSelectedNode,
       onSetType: _edit.setNodeType,
       onSetColor: _edit.setNodeColor,
+      customMeshIds: _assetMeshes,
       onSetMesh: (id) {
         _edit.updateSelectedNode((n) => n.copyWith(mesh: id));
+        if (id.isNotEmpty) _meshes.prefer(id);
       },
       onNudgeSize: ({required double dw, required double dh}) =>
           _edit.nudgeSelected(dw: dw, dh: dh),

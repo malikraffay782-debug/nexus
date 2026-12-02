@@ -66,6 +66,7 @@ class ScenePhoneInspector extends StatelessWidget {
     required this.onSetType,
     required this.onSetColor,
     required this.onSetMesh,
+    this.customMeshIds = const [],
     required this.onNudgeSize,
     required this.onRotateDelta,
     required this.onUpdate,
@@ -81,6 +82,8 @@ class ScenePhoneInspector extends StatelessWidget {
   final ValueChanged<int> onSetColor;
   /// Mesh id from [SceneMeshes] (empty string = none). Sprites only.
   final ValueChanged<String> onSetMesh;
+  /// Extra ids from `assets/meshes/{id}.json` (project-local).
+  final List<String> customMeshIds;
   final void Function({required double dw, required double dh}) onNudgeSize;
   final void Function(String axis, double delta) onRotateDelta;
   /// Generic node mutation (Z / zDepth / FOV on phone 3D strip).
@@ -229,7 +232,7 @@ class ScenePhoneInspector extends StatelessWidget {
                   child: ListView(
                     scrollDirection: Axis.horizontal,
                     children: [
-                      // Mesh chips (sprites only) — same ids as desktop properties.
+                      // Mesh chips (sprites only) — built-ins + assets/meshes/*.json.
                       if (n.type != SceneNodeTypes.camera) ...[
                         for (final id in SceneMeshes.all)
                           Padding(
@@ -244,6 +247,23 @@ class ScenePhoneInspector extends StatelessWidget {
                               materialTapTargetSize:
                                   MaterialTapTargetSize.shrinkWrap,
                               onSelected: (_) => onSetMesh(id),
+                            ),
+                          ),
+                        for (final id in customMeshIds)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: FilterChip(
+                              label: Text(
+                                id,
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                              selected: SceneMeshes.normalize(n.mesh) == id,
+                              visualDensity: VisualDensity.compact,
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                              onSelected: (_) {
+                                onSetMesh(id);
+                              },
                             ),
                           ),
                         const SizedBox(width: 8),

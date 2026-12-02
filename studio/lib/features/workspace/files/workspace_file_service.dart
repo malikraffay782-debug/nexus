@@ -166,6 +166,41 @@ class WorkspaceFileService {
     return out;
   }
 
+  /// Custom mesh wire ids under `assets/meshes/{id}.json` (capped).
+  /// Returns only the id token (no path / extension) for [SceneMeshes.normalize].
+  Future<List<String>> listAssetMeshes({int max = 24}) async {
+    final out = <String>[];
+    final dirAbs = '${paths.root}/assets/meshes';
+    if (WorkspacePaths.typeOf(dirAbs) != FileSystemEntityType.directory) {
+      return out;
+    }
+    try {
+      await for (final e in Directory(dirAbs).list(followLinks: false)) {
+        if (out.length >= max) break;
+        if (e is! File) continue;
+        final name = e.path.substring(e.path.lastIndexOf('/') + 1);
+        if (!WorkspacePaths.isValidSegment(name)) continue;
+        final lower = name.toLowerCase();
+        if (!lower.endsWith('.json')) continue;
+        final id = lower.substring(0, lower.length - 5); // strip .json
+        // Skip built-in mesh tokens (sword/crate/chest/metalcase).
+        if (id.isEmpty ||
+            id == 'sword' ||
+            id == 'crate' ||
+            id == 'chest' ||
+            id == 'metalcase') {
+          continue;
+        }
+        if (!RegExp(r'^[a-z][a-z0-9_]{0,31}$').hasMatch(id)) continue;
+        out.add(id);
+      }
+    } on FileSystemException {
+      return out;
+    }
+    out.sort();
+    return out;
+  }
+
   Future<String> readText(String rel) async {
     final abs = paths.resolve(rel);
     if (WorkspacePaths.typeOf(abs) != FileSystemEntityType.file) {
