@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'scene_mesh_cache.dart';
 import 'scene_mesh_wire.dart';
 import 'scene_model.dart';
 import 'scene_play_state.dart';
@@ -31,6 +32,7 @@ class SceneStagePainter extends CustomPainter {
     this.projectMode = SceneProjectMode.soft,
     this.playState,
     this.spriteCache,
+    this.meshCache,
   });
 
   final SceneDoc doc;
@@ -44,6 +46,8 @@ class SceneStagePainter extends CustomPainter {
   final ScenePlayState? playState;
   /// Optional project sprite decode cache (2 GB capped).
   final SceneSpriteCache? spriteCache;
+  /// Optional custom mesh JSON cache (no global static).
+  final SceneMeshCache? meshCache;
 
   // Reused paints — avoid per-frame Paint() on low-end (B11).
   static final Paint _bgPaint = Paint()..color = const Color(0xFF1A1A22);
@@ -55,6 +59,9 @@ class SceneStagePainter extends CustomPainter {
   SceneCamFrame? _cam;
   /// Cached P×V for NDC mode (once per paint).
   SceneMat4? _viewProjection;
+
+  List<MeshEdge> _edgesFor(String meshId) =>
+      SceneMeshWire.resolveEdges(meshId, custom: meshCache?.edges);
 
   /// Runtime offset from [playState] (no simulation here).
   Offset _previewOffset(SceneNode n) {
@@ -256,7 +263,7 @@ class SceneStagePainter extends CustomPainter {
     if (!isCamera && cam != null && !n.hasPoints && meshIdCam.isNotEmpty) {
       final box = SceneMeshWire.isBoxMesh(meshIdCam);
       final planarReady =
-          !box && SceneMeshWire.edges(meshIdCam).isNotEmpty;
+          !box && _edgesFor(meshIdCam).isNotEmpty;
       if (box) {
         _paintProjectedBox(
           canvas,
@@ -333,7 +340,7 @@ class SceneStagePainter extends CustomPainter {
     final meshId = isCamera ? SceneMeshes.none : SceneMeshes.normalize(n.mesh);
     // Drawable = actual wire edges present (built-in always; custom after load).
     final hasDrawableMesh =
-        meshId.isNotEmpty && SceneMeshWire.edges(meshId).isNotEmpty;
+        meshId.isNotEmpty && _edgesFor(meshId).isNotEmpty;
 
     // Base body: always for camera / no-mesh; also while custom mesh is loading.
     if (isCamera || !hasDrawableMesh) {
@@ -516,7 +523,7 @@ class SceneStagePainter extends CustomPainter {
       }
     }
 
-    drawEdges(SceneMeshWire.edges(meshId));
+    drawEdges(_edgesFor(meshId));
     drawEdges(SceneMeshWire.extraEdges(meshId));
   }
 
@@ -650,7 +657,7 @@ class SceneStagePainter extends CustomPainter {
       }
     }
 
-    drawEdges(SceneMeshWire.edges(meshId));
+    drawEdges(_edgesFor(meshId));
     drawEdges(SceneMeshWire.extraEdges(meshId));
   }
 
@@ -788,7 +795,8 @@ class SceneStagePainter extends CustomPainter {
         old.showGrid != showGrid ||
         old.projectMode != projectMode ||
         old.playState != playState ||
-        old.spriteCache?.epoch != spriteCache?.epoch) {
+        old.spriteCache?.epoch != spriteCache?.epoch ||
+        old.meshCache?.epoch != meshCache?.epoch) {
       return true;
     }
     // ~120 Hz threshold: skip repaint if time delta is tiny (duplicate ticks).

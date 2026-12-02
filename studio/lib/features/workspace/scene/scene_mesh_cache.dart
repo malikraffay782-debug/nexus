@@ -24,6 +24,10 @@ class SceneMeshCache extends ChangeNotifier {
   final Map<String, List<MeshEdge>> _edges = {};
   final Set<String> _loading = {};
   final Set<String> _failed = {};
+  int _epoch = 0;
+
+  /// Bumps when a mesh finishes loading — painters can compare.
+  int get epoch => _epoch;
 
   /// Safe custom mesh id (not a built-in). Empty if invalid / built-in.
   static String customId(String? raw) {
@@ -80,6 +84,7 @@ class SceneMeshCache extends ChangeNotifier {
         _edges.remove(_edges.keys.first);
       }
       _edges[id] = parsed;
+      _epoch++;
       notifyListeners();
     } catch (_) {
       _failed.add(id);

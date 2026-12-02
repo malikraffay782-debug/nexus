@@ -4,6 +4,7 @@ import '../scene/scene_model.dart';
 import '../scene/scene_play_controller.dart';
 import '../scene/scene_play_state.dart';
 import '../scene/scene_renderer.dart';
+import '../scene/scene_mesh_cache.dart';
 import '../scene/scene_sprite_cache.dart';
 import 'play_touch_stick.dart';
 import 'play_touch_z_pad.dart';
@@ -26,6 +27,7 @@ class SceneStageCanvas extends StatelessWidget {
     required this.playing,
     required this.play,
     required this.sprites,
+    required this.meshes,
     required this.selectedNodeId,
     required this.editPointIndex,
     required this.poseDrag,
@@ -50,6 +52,7 @@ class SceneStageCanvas extends StatelessWidget {
   final bool playing;
   final ScenePlayController play;
   final SceneSpriteCache sprites;
+  final SceneMeshCache meshes;
   final String? selectedNodeId;
   final int? editPointIndex;
   final bool poseDrag;
@@ -106,6 +109,7 @@ class SceneStageCanvas extends StatelessWidget {
                       projectMode: play.projectMode,
                       playState: playing ? play.playState : null,
                       spriteCache: sprites,
+                      meshCache: meshes,
                     ),
                   );
                 },

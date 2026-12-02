@@ -17,13 +17,9 @@ class MeshEdge {
 
 /// Built-in wire topology for [SceneMeshes] ids.
 ///
-/// Custom meshes: set [customEdges] from a [SceneMeshCache] so loaded JSON
-/// wires resolve when [meshId] is not a built-in.
+/// Custom meshes: use [resolveEdges] with a per-painter lookup (no global static).
 class SceneMeshWire {
   SceneMeshWire._();
-
-  /// Optional lookup for custom mesh ids (project JSON). Null = built-ins only.
-  static List<MeshEdge>? Function(String id)? customEdges;
 
   /// Crate / metalcase use a true projected AABB when a camera is active.
   static bool isBoxMesh(String meshId) {
@@ -39,7 +35,7 @@ class SceneMeshWire {
     (0, 4), (1, 5), (2, 6), (3, 7), // sides
   ];
 
-  /// Edges in unit space for [meshId], or empty if none/unknown.
+  /// Built-in edges only (unit space). Empty for custom / unknown ids.
   static List<MeshEdge> edges(String meshId) {
     final id = SceneMeshes.normalize(meshId);
     switch (id) {
@@ -50,13 +46,21 @@ class SceneMeshWire {
         return _chest;
       case SceneMeshes.sword:
         return _sword;
-      case SceneMeshes.none:
-        return const [];
       default:
-        // Custom id — optional cache.
-        final custom = customEdges?.call(id);
-        return custom ?? const [];
+        return const [];
     }
+  }
+
+  /// Built-in first; [custom] supplies `assets/meshes/{id}.json` edges.
+  static List<MeshEdge> resolveEdges(
+    String meshId, {
+    List<MeshEdge>? Function(String id)? custom,
+  }) {
+    final builtIn = edges(meshId);
+    if (builtIn.isNotEmpty) return builtIn;
+    final id = SceneMeshes.normalize(meshId);
+    if (id.isEmpty) return const [];
+    return custom?.call(id) ?? const [];
   }
 
   /// Optional closed fill path (unit space) for a soft body under the wire.

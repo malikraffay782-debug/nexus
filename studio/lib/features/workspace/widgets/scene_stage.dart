@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../scene/scene_model.dart';
 import '../scene/scene_play_controller.dart';
 import '../scene/scene_project.dart';
+import '../scene/scene_mesh_cache.dart';
 import '../scene/scene_sprite_cache.dart';
 import 'scene_stage_canvas.dart';
 import 'scene_stage_toolbar.dart';
@@ -21,6 +22,7 @@ class SceneStage extends StatelessWidget {
     required this.projectMode,
     required this.play,
     required this.sprites,
+    required this.meshes,
     required this.selectedNodeId,
     required this.editPointIndex,
     required this.poseDrag,
@@ -46,6 +48,7 @@ class SceneStage extends StatelessWidget {
   final SceneProjectMode projectMode;
   final ScenePlayController play;
   final SceneSpriteCache sprites;
+  final SceneMeshCache meshes;
   final String? selectedNodeId;
   final int? editPointIndex;
   final bool poseDrag;
@@ -122,6 +125,7 @@ class SceneStage extends StatelessWidget {
                 playing: playing,
                 play: play,
                 sprites: sprites,
+                meshes: meshes,
                 selectedNodeId: selectedNodeId,
                 editPointIndex: editPointIndex,
                 poseDrag: poseDrag,

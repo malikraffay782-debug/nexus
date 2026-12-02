@@ -53,7 +53,6 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
 
   void _bindMeshCache(SceneMeshCache meshes) {
     _meshes = meshes;
-    SceneMeshWire.customEdges = (id) => meshes.edges(id);
   }
 
   @override
@@ -148,7 +147,6 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     _sprites.dispose();
     _meshes.removeListener(_onMeshes);
     _meshes.disposeCache();
-    SceneMeshWire.customEdges = null;
     _play.dispose();
     super.dispose();
   }
@@ -682,6 +680,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       projectMode: _play.projectMode,
       play: _play,
       sprites: _sprites,
+      meshes: _meshes,
       selectedNodeId: _edit.selectedNodeId,
       editPointIndex: _edit.editPointIndex,
       poseDrag: _edit.poseDrag,
