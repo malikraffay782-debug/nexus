@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../services/embedded_runtime.dart';
 import '../../services/nxc_bridge.dart';
@@ -228,6 +229,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ),
             ),
+          ListTile(
+            leading: const Icon(Icons.account_balance_wallet_outlined),
+            title: const Text('Wallet'),
+            subtitle: const Text('Send and receive NXC · needs the wallet library'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push('/wallet'),
+          ),
           const Divider(),
           const ListTile(
             leading: Icon(Icons.info_outline),
