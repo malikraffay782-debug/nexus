@@ -268,7 +268,7 @@ class ScenePhoneInspector extends StatelessWidget {
                             ),
                           ),
                         ),
-                      if (n.isCamera)
+                      if (n.isCamera) ...[
                         SceneRotAxisStep(
                           scheme: scheme,
                           label: 'FOV',
@@ -279,6 +279,36 @@ class ScenePhoneInspector extends StatelessWidget {
                             ),
                           ),
                         ),
+                        // Near: fine 0.1 steps below 1, else 1 (desktop parity).
+                        SceneRotAxisStep(
+                          scheme: scheme,
+                          label: 'N',
+                          degrees: n.near < 1 ? n.near * 10 : n.near,
+                          onDelta: (d) {
+                            final sign = d >= 0 ? 1.0 : -1.0;
+                            onUpdate((node) {
+                              final step = node.near < 1 ? 0.1 * sign : 1.0 * sign;
+                              final v = (node.near + step)
+                                  .clamp(0.01, node.far - 0.01);
+                              return node.copyWith(near: v);
+                            });
+                          },
+                        ),
+                        // Far: ±10 per tap (desktop parity).
+                        SceneRotAxisStep(
+                          scheme: scheme,
+                          label: 'F',
+                          degrees: n.far,
+                          onDelta: (d) {
+                            final sign = d >= 0 ? 1.0 : -1.0;
+                            onUpdate((node) {
+                              final v = (node.far + 10.0 * sign)
+                                  .clamp(node.near + 0.01, 100000.0);
+                              return node.copyWith(far: v);
+                            });
+                          },
+                        ),
+                      ],
                       SceneRotAxisStep(
                         scheme: scheme,
                         label: 'RX',
