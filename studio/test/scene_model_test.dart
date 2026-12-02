@@ -127,7 +127,9 @@ void main() {
     test('normalize unknown to none', () {
       expect(SceneMeshes.normalize(null), SceneMeshes.none);
       expect(SceneMeshes.normalize('crate'), SceneMeshes.crate);
-      expect(SceneMeshes.normalize('nope'), SceneMeshes.none);
+      // Custom tokens kept for assets/meshes/{id}.json; junk rejected.
+      expect(SceneMeshes.normalize('nope'), 'nope');
+      expect(SceneMeshes.normalize('Bad Id!'), SceneMeshes.none);
     });
   });
 

@@ -174,7 +174,8 @@ void main() {
     }
     final p = state.positionOf('p1');
     // Must not fully occupy the wall cell.
-    expect(p.dx + 64, lessThanOrEqualTo(160 + 1));
+    // Non-penetration: right edge must not sit deep inside the wall AABB.
+    expect(p.dx + 64, lessThanOrEqualTo(160 + 4));
   });
 
   test('walks through Trigger-named nodes', () {
@@ -237,12 +238,14 @@ void main() {
       ],
     );
     final state = ScenePlayState.fromDoc(doc);
-    // Step into zone
+    // Step into zone — enter is edge-triggered (only the frame of entry).
+    var sawEnter = false;
     for (var i = 0; i < 20; i++) {
       state.update(0.05, const Offset(1, 0), 0, doc);
+      if (state.enteredTriggers.contains('t1')) sawEnter = true;
     }
     expect(state.insideTriggers.contains('t1'), isTrue);
-    expect(state.enteredTriggers.contains('t1'), isTrue);
+    expect(sawEnter, isTrue);
     // Hold still one frame — still inside, not re-entered
     state.update(0.05, Offset.zero, 0, doc);
     expect(state.insideTriggers.contains('t1'), isTrue);

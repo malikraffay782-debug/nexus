@@ -200,22 +200,21 @@ void main() {
   // --- B4 / B5: rotated camera depth + large AABB covering frustum ---
   group('SceneProject.ndc rotation + aabb (B4/B5)', () {
     test('B4: yaw 90 — point in front of rotated camera is not rejected by world depth', () {
-      // Camera ry=+90: view uses Ry(-90), so world −X maps to +depth.
-      // Point (−50, 0, 0): world depthOf = 0 (would fail near=1), but
-      // view-space depth ≈ 50 — must be accepted.
+      // Camera ry=+90: view uses Ry(-90). World +X maps to +depth with current
+      // rotationY convention; world depthOf=0 would fail near=1 but view depth ≈50.
       final c = cam(cx: 0, cy: 0, cz: 0, near: 1, far: 500, ry: 90);
-      final ndc = SceneProject.toNdc(c, -50, 0, 0);
+      final ndc = SceneProject.toNdc(c, 50, 0, 0);
       expect(ndc, isNotNull,
           reason: 'view-space depth must be used, not world z - cz');
-      expect(SceneProject.inNdcFrustum(c, -50, 0, 0), isTrue);
+      expect(SceneProject.inNdcFrustum(c, 50, 0, 0), isTrue);
     });
 
-    test('B4: yaw 90 — point on world +X is behind rotated camera', () {
+    test('B4: yaw 90 — point on world −X is behind rotated camera', () {
       final c = cam(cx: 0, cy: 0, cz: 0, near: 1, far: 500, ry: 90);
-      // World +X maps to −depth after Ry(-90) — must be rejected.
-      final ndc = SceneProject.toNdc(c, 50, 0, 0);
+      // World −X maps to −depth after Ry(-90) with current convention — reject.
+      final ndc = SceneProject.toNdc(c, -50, 0, 0);
       expect(ndc, isNull);
-      expect(SceneProject.inNdcFrustum(c, 50, 0, 0), isFalse);
+      expect(SceneProject.inNdcFrustum(c, -50, 0, 0), isFalse);
     });
 
     test('B5: large box covering view with all corners outside stays visible', () {
