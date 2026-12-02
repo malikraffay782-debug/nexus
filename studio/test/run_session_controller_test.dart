@@ -36,8 +36,18 @@ class FakeRunGateway implements RunGateway {
   Future<bool> stop() async {
     stopCalls++;
     // Unblock a held run so the controller can finish cleanly after stop.
-    holdRun?.complete();
+    if (holdRun != null && !holdRun!.isCompleted) {
+      holdRun!.complete();
+    }
     return stopReturns;
+  }
+}
+
+/// Wait until [condition] is true or [timeoutMs] elapses.
+Future<void> waitUntil(bool Function() condition, {int timeoutMs = 800}) async {
+  final sw = Stopwatch()..start();
+  while (!condition() && sw.elapsedMilliseconds < timeoutMs) {
+    await Future<void>.delayed(const Duration(milliseconds: 2));
   }
 }
 
@@ -51,8 +61,9 @@ void main() {
   });
 
   tearDown(() {
-    // Ensure any held run is released so tearDown dispose doesn't hang.
-    gateway.holdRun?.complete();
+    if (gateway.holdRun != null && !gateway.holdRun!.isCompleted) {
+      gateway.holdRun!.complete();
+    }
     controller.dispose();
   });
 
@@ -125,7 +136,6 @@ void main() {
   });
 
   test('stop during checking cancels without calling native run', () async {
-    // readiness is sync; we stop immediately after starting the future.
     final runFuture = controller.run('proj1');
     await controller.stop();
     await runFuture;
@@ -143,10 +153,13 @@ void main() {
   test('double run is ignored while busy', () async {
     gateway.holdRun = Completer<void>();
     gateway.runResult = const SessionRunResult(exitCode: 0, stdout: 'ok', stderr: '');
+
     final f1 = controller.run('proj1');
-    // Let it reach the held run()
-    await Future<void>.delayed(Duration.zero);
-    final f2 = controller.run('proj1'); // should be ignored
+    await waitUntil(() => gateway.runCalls >= 1);
+    expect(gateway.runCalls, 1);
+    expect(controller.state.phase.isBusy, isTrue);
+
+    final f2 = controller.run('proj1'); // must be ignored
     gateway.holdRun!.complete();
     await Future.wait([f1, f2]);
     expect(gateway.runCalls, 1);
@@ -157,13 +170,11 @@ void main() {
     gateway.runResult = const SessionRunResult(exitCode: 0, stdout: '', stderr: '');
 
     final f = controller.run('proj1');
-    // Pump until run() has been entered and is held.
-    await Future<void>.delayed(Duration.zero);
+    await waitUntil(() => gateway.runCalls >= 1);
     expect(gateway.runCalls, 1);
     expect(controller.state.phase.isBusy, isTrue);
 
     controller.dispose();
-    // dispose() should have called stop(), which completes the hold.
     await f;
     expect(gateway.stopCalls, greaterThanOrEqualTo(1));
   });
