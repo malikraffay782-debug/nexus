@@ -479,6 +479,9 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       onDelete: _edit.removeSelectedNode,
       onSetType: _edit.setNodeType,
       onSetColor: _edit.setNodeColor,
+      onSetMesh: (id) {
+        _edit.updateSelectedNode((n) => n.copyWith(mesh: id));
+      },
       onNudgeSize: ({required double dw, required double dh}) =>
           _edit.nudgeSelected(dw: dw, dh: dh),
       onRotateDelta: (axis, d) {

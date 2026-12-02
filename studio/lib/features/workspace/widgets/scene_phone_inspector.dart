@@ -65,6 +65,7 @@ class ScenePhoneInspector extends StatelessWidget {
     required this.onDelete,
     required this.onSetType,
     required this.onSetColor,
+    required this.onSetMesh,
     required this.onNudgeSize,
     required this.onRotateDelta,
   });
@@ -77,6 +78,8 @@ class ScenePhoneInspector extends StatelessWidget {
   final VoidCallback onDelete;
   final ValueChanged<String> onSetType;
   final ValueChanged<int> onSetColor;
+  /// Mesh id from [SceneMeshes] (empty string = none). Sprites only.
+  final ValueChanged<String> onSetMesh;
   final void Function({required double dw, required double dh}) onNudgeSize;
   final void Function(String axis, double delta) onRotateDelta;
 
@@ -223,6 +226,25 @@ class ScenePhoneInspector extends StatelessWidget {
                   child: ListView(
                     scrollDirection: Axis.horizontal,
                     children: [
+                      // Mesh chips (sprites only) — same ids as desktop properties.
+                      if (n.type != SceneNodeTypes.camera) ...[
+                        for (final id in SceneMeshes.all)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: FilterChip(
+                              label: Text(
+                                SceneMeshes.label(id),
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                              selected: SceneMeshes.normalize(n.mesh) == id,
+                              visualDensity: VisualDensity.compact,
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                              onSelected: (_) => onSetMesh(id),
+                            ),
+                          ),
+                        const SizedBox(width: 8),
+                      ],
                       SceneRotAxisStep(
                         scheme: scheme,
                         label: 'RX',
