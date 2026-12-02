@@ -245,8 +245,8 @@ class ScenePlayState {
     final sy = steer.dy.clamp(-1.0, 1.0);
     final mag = math.sqrt(sx * sx + sy * sy);
 
-    // Dead-zone 0.05; above it, magnitude shapes speed (partial stick = slower).
-    const dead = 0.05;
+    // Dead-zone 0.08 (touch rest + noise); above it, magnitude shapes speed.
+    const dead = 0.08;
     if (mag > dead) {
       final shaped = ((mag - dead) / (1.0 - dead)).clamp(0.0, 1.0);
       final inv = 1.0 / mag;
