@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 # Bump when projection / camera contract changes (templates can detect).
-SCENE_DRAW_VERSION = 2
+SCENE_DRAW_VERSION = 3
 
 import json
 import math
@@ -111,6 +111,23 @@ def _depth_scale(
     return ref / (ref + d * fov_k)
 
 
+def _perspective_scale(
+    depth: float,
+    fov: float,
+    width: float,
+    height: float,
+) -> float:
+    """NDC size scale — mirrors SceneProject.perspectiveScale (1/depth × FOV)."""
+    ref = max(width, height) * 0.35
+    d = depth if depth > 1e-9 else 100.0
+    f = 1.0 / math.tan(math.radians(fov) * 0.5)
+    f60 = 1.7320508075688772
+    s = (f / f60) * (ref / d)
+    if not math.isfinite(s):
+        return 1.0
+    return max(0.05, min(8.0, s))
+
+
 def _to_ndc(
     x: float,
     y: float,
@@ -191,33 +208,35 @@ def _project_xy(
     mode: str = "soft",
     *,
     skip_cull: bool = False,
-) -> tuple[float, float, bool]:
+) -> tuple[float, float, bool, float]:
     """Project stage point — mirrors SceneProject.project (soft | ndc).
 
-    Returns (sx, sy, visible).
+    Returns (sx, sy, visible, scale). Callers that only need position may
+    unpack the first two or three values; scale is always the 4th element.
     """
     if params is None:
-        return x, y, True
+        return x, y, True, 1.0
     cx, cy, cz, fov, near, far = params
     depth = _camera_space_depth(z, cz)
 
     if mode == "ndc":
         ndc = _to_ndc(x, y, z, width, height, params)
         if ndc is None:
-            return x, y, False
+            return x, y, False, 1.0
         nx, ny, _nz = ndc
         if not skip_cull and not _in_ndc_lateral(nx, ny):
-            return x, y, False
+            return x, y, False, 1.0
         sx, sy = _ndc_to_stage(nx, ny, width, height)
-        return sx, sy, True
+        s = _perspective_scale(depth, fov, width, height)
+        return sx, sy, True, s
 
     # soft (default)
     if not skip_cull and not _in_soft_depth(depth, far):
-        return x, y, False
+        return x, y, False, 1.0
     s = _depth_scale(depth, near, fov, width, height)
     sx = cx + (x - cx) * s
     sy = cy + (y - cy) * s
-    return sx, sy, True
+    return sx, sy, True, s
 
 
 def draw_scene(scene: dict) -> None:
@@ -276,7 +295,7 @@ def draw_scene(scene: dict) -> None:
                     continue
                 px = float(pt.get("x") or 0)
                 py = float(pt.get("y") or 0)
-                sx, sy, _vis = _project_xy(
+                sx, sy, _vis, _s = _project_xy(
                     px, py, z, width, height, params, proj, skip_cull=True
                 )
                 coords.append(to_cell(sx, sy))

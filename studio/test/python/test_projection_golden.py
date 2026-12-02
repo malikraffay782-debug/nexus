@@ -1,8 +1,7 @@
-"""Golden checks for soft/NDC visibility helpers (shared with Dart tests)."""
+"""Golden checks for soft/NDC projection vectors (shared with Dart tests)."""
 from __future__ import annotations
 
 import json
-import math
 import unittest
 from pathlib import Path
 
@@ -23,9 +22,44 @@ class ProjectionGoldenTest(unittest.TestCase):
         assert spec.loader is not None
         spec.loader.exec_module(mod)
         cls.sd = mod
-        assert getattr(mod, "SCENE_DRAW_VERSION", 0) >= 2
+        assert getattr(mod, "SCENE_DRAW_VERSION", 0) >= 3
 
-    def test_cases(self):
+    def test_visibility_and_vectors(self):
+        cam = self.data["camera"]
+        stage = self.data["stage"]
+        eps = float(self.data.get("epsilon", 1e-4))
+        params = (
+            float(cam["cx"]),
+            float(cam["cy"]),
+            float(cam["cz"]),
+            float(cam["fov"]),
+            float(cam["near"]),
+            float(cam["far"]),
+        )
+        w = float(stage["width"])
+        h = float(stage["height"])
+        for case in self.data["cases"]:
+            with self.subTest(case["name"]):
+                sx, sy, vis, scale = self.sd._project_xy(
+                    float(case["x"]),
+                    float(case["y"]),
+                    float(case["z"]),
+                    w,
+                    h,
+                    params,
+                    case["mode"],
+                )
+                self.assertEqual(vis, case["expect_visible"], case["name"])
+                if not case["expect_visible"]:
+                    continue
+                self.assertAlmostEqual(sx, float(case["expect_sx"]), delta=eps)
+                self.assertAlmostEqual(sy, float(case["expect_sy"]), delta=eps)
+                self.assertAlmostEqual(
+                    scale, float(case["expect_scale"]), delta=eps
+                )
+
+    def test_visible_node_still_matches(self):
+        """Legacy center-sample visibility helper stays consistent."""
         cam = self.data["camera"]
         stage = self.data["stage"]
         params = (

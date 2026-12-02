@@ -247,7 +247,7 @@ Bootstrap asset must exist for runtime Initialize (CI downloads it for workflow 
 
 1. ~~**Finish scene-tab split**~~ **DONE** — stage sizing/toolbar/canvas → `scene_stage.dart`  
 2. ~~**Extract node mutation helpers**~~ **DONE** — `SceneEditController`; tab ~657 lines (layout + wiring only)  
-3. **Deeper Dart↔Python golden** — full soft/NDC numeric vectors, not only visibility  
+3. ~~**Deeper Dart↔Python golden**~~ **DONE** — soft/NDC sx/sy/scale vectors in `projection.json` v2 + both test harnesses  
 4. **Stick dead-zone + feel polish** on low-end (dt path already real)  
 5. Optional languages on demand / real mesh loader later  
 

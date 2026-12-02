@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "stage": { "width": 720, "height": 1280 },
   "camera": {
     "cx": 360,
@@ -9,6 +9,7 @@
     "near": 1,
     "far": 2000
   },
+  "epsilon": 1e-4,
   "cases": [
     {
       "name": "center_depth_240_soft",
@@ -16,7 +17,10 @@
       "x": 360,
       "y": 640,
       "z": 0,
-      "expect_visible": true
+      "expect_visible": true,
+      "expect_sx": 360.0,
+      "expect_sy": 640.0,
+      "expect_scale": 0.6511627906976745
     },
     {
       "name": "far_behind_soft",
@@ -32,7 +36,10 @@
       "x": 360,
       "y": 640,
       "z": 0,
-      "expect_visible": true
+      "expect_visible": true,
+      "expect_sx": 360.0,
+      "expect_sy": 640.0,
+      "expect_scale": 1.866666666666667
     },
     {
       "name": "behind_camera_ndc",
@@ -41,6 +48,94 @@
       "y": 640,
       "z": -400,
       "expect_visible": false
+    },
+    {
+      "name": "offset_in_fov_soft",
+      "mode": "soft",
+      "x": 410,
+      "y": 690,
+      "z": 0,
+      "expect_visible": true,
+      "expect_sx": 392.5581395348837,
+      "expect_sy": 672.5581395348837,
+      "expect_scale": 0.6511627906976745
+    },
+    {
+      "name": "offset_in_fov_ndc",
+      "mode": "ndc",
+      "x": 410,
+      "y": 690,
+      "z": 0,
+      "expect_visible": true,
+      "expect_sx": 590.9401076758504,
+      "expect_sy": 870.9401076758503,
+      "expect_scale": 1.866666666666667
+    },
+    {
+      "name": "offset_edge_soft",
+      "mode": "soft",
+      "x": 430,
+      "y": 640,
+      "z": 0,
+      "expect_visible": true,
+      "expect_sx": 405.5813953488372,
+      "expect_sy": 640.0,
+      "expect_scale": 0.6511627906976745
+    },
+    {
+      "name": "offset_edge_ndc",
+      "mode": "ndc",
+      "x": 430,
+      "y": 640,
+      "z": 0,
+      "expect_visible": true,
+      "expect_sx": 683.3161507461905,
+      "expect_sy": 640.0,
+      "expect_scale": 1.866666666666667
+    },
+    {
+      "name": "near_sprite_soft",
+      "mode": "soft",
+      "x": 360,
+      "y": 640,
+      "z": -238,
+      "expect_visible": true,
+      "expect_sx": 360.0,
+      "expect_sy": 640.0,
+      "expect_scale": 0.9955555555555555
+    },
+    {
+      "name": "near_sprite_ndc",
+      "mode": "ndc",
+      "x": 360,
+      "y": 640,
+      "z": -238,
+      "expect_visible": true,
+      "expect_sx": 360.0,
+      "expect_sy": 640.0,
+      "expect_scale": 8.0
+    },
+    {
+      "name": "mid_depth_soft",
+      "mode": "soft",
+      "x": 360,
+      "y": 640,
+      "z": 200,
+      "expect_visible": true,
+      "expect_sx": 360.0,
+      "expect_sy": 640.0,
+      "expect_scale": 0.5045045045045045
+    },
+    {
+      "name": "mid_depth_ndc",
+      "mode": "ndc",
+      "x": 360,
+      "y": 640,
+      "z": 200,
+      "expect_visible": true,
+      "expect_sx": 360.0,
+      "expect_sy": 640.0,
+      "expect_scale": 1.018181818181818
     }
   ]
 }
