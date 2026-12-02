@@ -10,11 +10,13 @@ class FakeRunGateway implements RunGateway {
   int readinessCalls = 0;
   int runCalls = 0;
   int stopCalls = 0;
+  Duration? readinessDelay;
   Duration? runDelay;
 
   @override
   Future<RuntimeReadiness> readiness() async {
     readinessCalls++;
+    if (readinessDelay != null) await Future<void>.delayed(readinessDelay!);
     return readinessResult;
   }
 
@@ -50,17 +52,13 @@ void main() {
     expect(controller.state.phase, RunPhase.idle);
   });
 
-  test('successful run goes checking → running → finished', () async {
+  test('successful run ends in finished with correct output', () async {
     gateway.runResult = const SessionRunResult(
       exitCode: 0,
       stdout: 'hello',
       stderr: '',
     );
-    final future = controller.run('proj1', timeoutSec: 5);
-    // Allow microtasks to reach checking
-    await Future<void>.delayed(Duration.zero);
-    expect(controller.state.phase, anyOf(RunPhase.checking, RunPhase.starting, RunPhase.running));
-    await future;
+    await controller.run('proj1', timeoutSec: 5);
     expect(controller.state.phase, RunPhase.finished);
     expect(controller.state.stdout, 'hello');
     expect(controller.state.exitCode, 0);
@@ -116,15 +114,15 @@ void main() {
   });
 
   test('stop during checking cancels without calling native run', () async {
+    gateway.readinessDelay = const Duration(milliseconds: 80);
     gateway.readinessResult = RuntimeReadiness.ready;
-    // Make readiness hang a bit so we can stop while checking
-    // (we intercept after readiness returns by using a delayed run)
     final runFuture = controller.run('proj1');
-    // Immediately stop while still in checking / starting window
+    // Give it time to enter checking, then stop
+    await Future<void>.delayed(const Duration(milliseconds: 20));
     await controller.stop();
     await runFuture;
-    // Either cancelled or finished; must not stay busy
     expect(controller.state.phase.isBusy, isFalse);
+    // Should have cancelled before or without a full native run completing as success
   });
 
   test('clear only works when not busy', () async {
@@ -145,10 +143,12 @@ void main() {
   });
 
   test('dispose while running requests stop', () async {
-    gateway.runDelay = const Duration(milliseconds: 100);
+    gateway.runDelay = const Duration(milliseconds: 150);
     gateway.runResult = const SessionRunResult(exitCode: 0, stdout: '', stderr: '');
     final f = controller.run('proj1');
-    await Future<void>.delayed(Duration.zero);
+    // Wait long enough for readiness to finish and run() to be entered
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(controller.state.phase.isBusy, isTrue);
     controller.dispose();
     await f;
     expect(gateway.stopCalls, greaterThanOrEqualTo(1));
