@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../files/workspace_paths.dart';
 import '../files/workspace_file_service.dart';
 import '../scene/scene_edit_controller.dart';
+import '../scene/scene_mesh_cache.dart';
+import '../scene/scene_mesh_wire.dart';
 import '../scene/scene_model.dart';
 import '../scene/scene_play_controller.dart';
 import '../scene/scene_play_state.dart';
@@ -40,11 +42,17 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   /// Play preview (ticker / steer / Soft↔NDC) — see [ScenePlayController].
   late final ScenePlayController _play;
   late SceneSpriteCache _sprites;
+  late SceneMeshCache _meshes;
   List<String> _assetImages = const [];
 
   bool get _playing => _play.playing;
   SceneDoc? get _doc => _edit.doc;
   bool get _dirty => _edit.dirty;
+
+  void _bindMeshCache(SceneMeshCache meshes) {
+    _meshes = meshes;
+    SceneMeshWire.customEdges = (id) => meshes.edges(id);
+  }
 
   @override
   void initState() {
@@ -53,6 +61,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     _play = ScenePlayController(this);
     _sprites = SceneSpriteCache(widget.projectPath);
     _sprites.addListener(_onSprites);
+    _bindMeshCache(SceneMeshCache(widget.projectPath)..addListener(_onMeshes));
     _service = SceneService(widget.projectPath);
     _reload();
   }
@@ -65,6 +74,9 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       _sprites.dispose();
       _sprites = SceneSpriteCache(widget.projectPath);
       _sprites.addListener(_onSprites);
+      _meshes.removeListener(_onMeshes);
+      _meshes.disposeCache();
+      _bindMeshCache(SceneMeshCache(widget.projectPath)..addListener(_onMeshes));
       // Project switched without disposing this State — rebind service + reload.
       _play.stop();
       _service = SceneService(widget.projectPath);
@@ -82,11 +94,23 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     if (mounted) setState(() {});
   }
 
+  void _onMeshes() {
+    if (mounted) setState(() {});
+  }
+
   /// Kick off size-capped decodes for every sprite path in [doc].
   void _preferSprites(SceneDoc? doc) {
     if (doc == null) return;
     for (final n in doc.nodes) {
       if (n.sprite.isNotEmpty) _sprites.prefer(n.sprite);
+    }
+  }
+
+  /// Prefetch custom mesh JSON wires referenced by the scene.
+  void _preferMeshes(SceneDoc? doc) {
+    if (doc == null) return;
+    for (final n in doc.nodes) {
+      if (n.mesh.isNotEmpty) _meshes.prefer(n.mesh);
     }
   }
 
@@ -108,6 +132,9 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     _edit.dispose();
     _sprites.removeListener(_onSprites);
     _sprites.dispose();
+    _meshes.removeListener(_onMeshes);
+    _meshes.disposeCache();
+    SceneMeshWire.customEdges = null;
     _play.dispose();
     super.dispose();
   }
@@ -169,6 +196,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       });
       _edit.bindDoc(doc);
       _preferSprites(doc);
+      _preferMeshes(doc);
       _refreshAssetImages();
       _play.playTime.value = 0;
     } catch (e) {
@@ -200,6 +228,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       });
       _edit.bindDoc(doc);
       _preferSprites(doc);
+      _preferMeshes(doc);
     } catch (e) {
       if (!mounted) return;
       setState(() {

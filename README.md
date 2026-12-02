@@ -250,7 +250,8 @@ Bootstrap asset must exist for runtime Initialize (CI downloads it for workflow 
 3. ~~**Deeper Dart↔Python golden**~~ **DONE** — soft/NDC sx/sy/scale vectors in `projection.json` v2 + both test harnesses  
 4. ~~**Stick dead-zone + feel polish**~~ **DONE** — radial dead-zone + curve on touch stick; play-state dead 0.08  
 5. **Phone mesh assign** — DONE (mesh chips on phone inspector; desktop already had them)  
-6. Optional languages on demand / real mesh geometry load later  
+6. ~~**Custom mesh JSON load**~~ **DONE** — `SceneMeshCache` + `assets/meshes/{id}.json` (≤64 edges, 16KB)  
+7. Optional languages on demand / heavier mesh formats later  
 
 ---
 

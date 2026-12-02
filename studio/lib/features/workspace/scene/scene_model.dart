@@ -31,7 +31,8 @@ class ScenePalette {
 }
 
 /// Built-in mesh ids that map to samples/cpp GameAssets.hpp makers.
-/// Empty / unknown = no mesh (rect/poly only).
+/// Custom ids (`^[a-z][a-z0-9_]{0,31}$`) resolve via [SceneMeshCache]
+/// from `assets/meshes/{id}.json`. Empty / invalid = no mesh.
 class SceneMeshes {
   static const none = '';
   static const sword = 'sword';
@@ -41,9 +42,18 @@ class SceneMeshes {
 
   static const List<String> all = [none, sword, crate, chest, metalcase];
 
+  /// Built-in ids only (excludes [none]).
+  static const Set<String> builtin = {sword, crate, chest, metalcase};
+
+  static final RegExp _customId = RegExp(r'^[a-z][a-z0-9_]{0,31}$');
+
   static String normalize(String? raw) {
     final t = (raw ?? '').trim().toLowerCase();
-    return all.contains(t) ? t : none;
+    if (t.isEmpty) return none;
+    if (all.contains(t)) return t;
+    // Custom mesh token — loader decides if file exists.
+    if (_customId.hasMatch(t)) return t;
+    return none;
   }
 
   static String label(String id) {
@@ -56,8 +66,11 @@ class SceneMeshes {
         return 'Chest';
       case metalcase:
         return 'Metal case';
-      default:
+      case none:
         return 'None';
+      default:
+        // Custom id — show token as-is.
+        return id;
     }
   }
 }
