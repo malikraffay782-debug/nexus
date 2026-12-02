@@ -632,6 +632,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       node: node,
       nameCtrl: _edit.nameCtrl,
       assetImages: _assetImages,
+      customMeshIds: _assetMeshes,
       editPointIndex: _edit.editPointIndex,
       onRename: _edit.renameSelected,
       onSetType: _edit.setNodeType,
@@ -647,6 +648,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
           _edit.nudgeSelectedPoint(dx: dx, dy: dy),
       onUpdate: _edit.updateSelectedNode,
       onPreferSprite: _sprites.prefer,
+      onPreferMesh: _meshes.prefer,
     );
   }
 

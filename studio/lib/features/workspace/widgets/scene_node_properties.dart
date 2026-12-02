@@ -12,6 +12,7 @@ class SceneNodeProperties extends StatelessWidget {
     required this.node,
     required this.nameCtrl,
     required this.assetImages,
+    this.customMeshIds = const [],
     this.editPointIndex,
     required this.onRename,
     required this.onSetType,
@@ -25,12 +26,15 @@ class SceneNodeProperties extends StatelessWidget {
     required this.onNudgePoint,
     required this.onUpdate,
     required this.onPreferSprite,
+    this.onPreferMesh,
   });
 
   final ColorScheme scheme;
   final SceneNode node;
   final TextEditingController nameCtrl;
   final List<String> assetImages;
+  /// Custom ids from `assets/meshes/{id}.json` (project-local).
+  final List<String> customMeshIds;
   /// Active vertex when [node] is in points mode (null = whole-node transform).
   final int? editPointIndex;
   final ValueChanged<String> onRename;
@@ -45,6 +49,8 @@ class SceneNodeProperties extends StatelessWidget {
   final void Function({double dx, double dy}) onNudgePoint;
   final void Function(SceneNode Function(SceneNode)) onUpdate;
   final ValueChanged<String> onPreferSprite;
+  /// Prefetch custom mesh JSON when user picks a non-built-in id.
+  final ValueChanged<String>? onPreferMesh;
 
   @override
   Widget build(BuildContext context) {
@@ -344,7 +350,7 @@ class SceneNodeProperties extends StatelessWidget {
               },
             ),
           ),
-          // Mesh link (sprites → GameAssets.hpp makers)
+          // Mesh link — built-ins + assets/meshes/*.json customs
           if (node.type != SceneNodeTypes.camera) ...[
             const SizedBox(height: 2),
             SizedBox(
@@ -366,6 +372,23 @@ class SceneNodeProperties extends StatelessWidget {
                         onSelected: (_) => onUpdate(
                           (n) => n.copyWith(mesh: id),
                         ),
+                      ),
+                    ),
+                  for (final id in customMeshIds)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: ChoiceChip(
+                        label: Text(
+                          id,
+                          style: const TextStyle(fontSize: 10),
+                        ),
+                        selected: SceneMeshes.normalize(node.mesh) == id,
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        onSelected: (_) {
+                          onUpdate((n) => n.copyWith(mesh: id));
+                          onPreferMesh?.call(id);
+                        },
                       ),
                     ),
                 ],
