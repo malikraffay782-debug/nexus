@@ -193,6 +193,7 @@ class ProjectRepository {
     if (dir == null) {
       throw StateError('Could not allocate unique project id');
     }
+    final projectDir = dir;
 
     // Build fully under a hidden temp name, then rename into final id
     final staging = Directory(p.join(root.path, '.$id.staging'));
@@ -241,7 +242,7 @@ class ProjectRepository {
         name: name.trim(),
         type: type,
         createdAt: DateTime.now(),
-        path: dir!.path, // final path after rename
+        path: projectDir.path, // final path after rename
       );
 
       final manifest = File(p.join(staging.path, _manifest));
@@ -251,11 +252,11 @@ class ProjectRepository {
       );
 
       // Refuse clobber if another process created final path
-      if (await dir!.exists()) {
+      if (await projectDir.exists()) {
         throw StateError('Project id collision at publish time');
       }
-      await staging.rename(dir.path);
-      return project.copyWithPath(dir.path);
+      await staging.rename(projectDir.path);
+      return project.copyWithPath(projectDir.path);
     } catch (e) {
       // Only clean our staging dir. Never delete [dir] — on a publish race
       // it may belong to another concurrent create for the same id.

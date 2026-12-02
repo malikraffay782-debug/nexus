@@ -110,10 +110,7 @@ class SceneStagePainter extends CustomPainter {
         ? _cam!.viewProjectionMatrix()
         : null;
 
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..color = const Color(0xFF1A1A22),
-    );
+    canvas.drawRect(Offset.zero & size, _bgPaint);
 
     // Grid is static; skip during play to cut drawLine cost on low-end GPUs.
     if (showGrid && playTime <= 0) {
