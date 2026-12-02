@@ -4,7 +4,6 @@ import '../files/workspace_paths.dart';
 import '../files/workspace_file_service.dart';
 import '../scene/scene_edit_controller.dart';
 import '../scene/scene_mesh_cache.dart';
-import '../scene/scene_mesh_wire.dart';
 import '../scene/scene_model.dart';
 import '../scene/scene_play_controller.dart';
 import '../scene/scene_play_state.dart';
