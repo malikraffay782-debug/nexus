@@ -1,0 +1,649 @@
+import 'dart:math' as math;
+
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
+
+import 'scene_model.dart';
+
+/// Edit-time scene mutations (select, move, resize, points, reorder).
+///
+/// Owns [doc], selection, dirty flag, and pose-drag latch. UI listens via
+/// [ChangeNotifier]; file IO / play loop stay in the tab.
+class SceneEditController extends ChangeNotifier {
+  SceneDoc? _doc;
+  SceneDoc? get doc => _doc;
+
+  String? selectedNodeId;
+  int? editPointIndex;
+  bool dirty = false;
+
+  /// True while a corner or the rotate handle owns the pointer.
+  /// Stops the body-drag recognizer from also translating the node.
+  bool poseDrag = false;
+
+  final TextEditingController nameCtrl = TextEditingController();
+  String? _nameEditNodeId;
+
+  double _pendingNudgeDx = 0;
+  double _pendingNudgeDy = 0;
+  bool _nudgeFrameScheduled = false;
+
+  /// Replace the working document (load / select / create).
+  /// When [resetSelection] is true, clears selection and point edit.
+  void bindDoc(SceneDoc? doc, {bool resetSelection = true}) {
+    _doc = doc;
+    if (resetSelection) {
+      selectedNodeId = null;
+      editPointIndex = null;
+      _nameEditNodeId = null;
+      nameCtrl.clear();
+    }
+    dirty = false;
+    notifyListeners();
+  }
+
+  /// Mark clean after a successful save (doc unchanged).
+  void markClean() {
+    if (!dirty) return;
+    dirty = false;
+    notifyListeners();
+  }
+
+  void beginPoseDrag() {
+    poseDrag = true;
+  }
+
+  void endPoseDrag() {
+    poseDrag = false;
+  }
+
+  /// Set active vertex index (or null to hide the points pad).
+  void setEditPointIndex(int? index) {
+    if (editPointIndex == index) return;
+    editPointIndex = index;
+    notifyListeners();
+  }
+
+  // ---- node list / selection ------------------------------------------------
+
+  void addNode({String type = SceneNodeTypes.sprite}) {
+    final doc = _doc;
+    if (doc == null) return;
+    final n = doc.nodes.length;
+    final col = n % 4;
+    final row = n ~/ 4;
+    final t = SceneNodeTypes.normalize(type);
+    final isCam = t == SceneNodeTypes.camera;
+    final node = SceneNode(
+      id: 'n_${DateTime.now().microsecondsSinceEpoch}',
+      type: t,
+      name: isCam ? 'Camera ${n + 1}' : 'Sprite ${n + 1}',
+      x: 80.0 + col * 120,
+      y: 80.0 + row * 120,
+      // Cameras sit behind the stage (negative z) so sprites at z≈0 have
+      // depth > near and show up in NDC mode without hand-tuning.
+      z: isCam ? -240 : 0,
+      w: isCam ? 48 : 64,
+      h: isCam ? 48 : 64,
+      color: ScenePalette.forType(t),
+      fov: isCam ? SceneNode.defaultFov : SceneNode.defaultFov,
+      near: isCam ? SceneNode.defaultNear : SceneNode.defaultNear,
+      far: isCam ? SceneNode.defaultFar : SceneNode.defaultFar,
+    );
+    _doc = doc.withNodeAdded(node);
+    selectedNodeId = node.id;
+    _syncNameField(node);
+    dirty = true;
+    notifyListeners();
+  }
+
+  void setNodeType(String type) {
+    final t = SceneNodeTypes.normalize(type);
+    final doc = _doc;
+    final id = selectedNodeId;
+    if (doc == null || id == null) return;
+    SceneNode? current;
+    for (final n in doc.nodes) {
+      if (n.id == id) {
+        current = n;
+        break;
+      }
+    }
+    if (current == null) return;
+    // Keep color unless switching to camera and still on a sprite default.
+    final color = t == SceneNodeTypes.camera &&
+            current.color == ScenePalette.forType(SceneNodeTypes.sprite)
+        ? ScenePalette.forType(t)
+        : current.color;
+    // Cameras stay axis-aligned rects — drop polygon verts.
+    final updated = t == SceneNodeTypes.camera
+        ? current.copyWith(type: t, color: color, clearPoints: true)
+        : current.copyWith(type: t, color: color);
+    _doc = doc.withNodeUpdated(updated);
+    selectedNodeId = id;
+    if (t == SceneNodeTypes.camera) editPointIndex = null;
+    dirty = true;
+    notifyListeners();
+  }
+
+  void setNodeColor(int argb) {
+    updateSelectedNode((n) => n.copyWith(color: argb));
+  }
+
+  void toggleGrid() {
+    final doc = _doc;
+    if (doc == null) return;
+    _doc = doc.copyWith(showGrid: !doc.showGrid);
+    dirty = true;
+    notifyListeners();
+  }
+
+  void removeSelectedNode() {
+    final doc = _doc;
+    final id = selectedNodeId;
+    if (doc == null || id == null) return;
+    _doc = doc.withNodeRemoved(id);
+    selectedNodeId = null;
+    editPointIndex = null;
+    _nameEditNodeId = null;
+    nameCtrl.clear();
+    dirty = true;
+    notifyListeners();
+  }
+
+  /// delta -1 = send backward (earlier paint), +1 = bring forward (later paint).
+  void reorderNode(String id, int delta) {
+    final doc = _doc;
+    if (doc == null || delta == 0) return;
+    final list = List<SceneNode>.from(doc.nodes);
+    final i = list.indexWhere((n) => n.id == id);
+    if (i < 0) return;
+    final j = (i + delta).clamp(0, list.length - 1);
+    if (j == i) return;
+    final node = list.removeAt(i);
+    list.insert(j, node);
+    _doc = doc.copyWith(nodes: list);
+    selectedNodeId = id;
+    dirty = true;
+    notifyListeners();
+  }
+
+  void _syncNameField(SceneNode? node) {
+    if (node == null) {
+      _nameEditNodeId = null;
+      nameCtrl.clear();
+      return;
+    }
+    if (_nameEditNodeId != node.id) {
+      _nameEditNodeId = node.id;
+      nameCtrl.text = node.name;
+    }
+  }
+
+  void selectNode(String id) {
+    final doc = _doc;
+    if (doc == null) return;
+    SceneNode? node;
+    for (final n in doc.nodes) {
+      if (n.id == id) {
+        node = n;
+        break;
+      }
+    }
+    final same = selectedNodeId == id;
+    selectedNodeId = id;
+    // Re-tapping the same polygon must not wipe the active vertex —
+    // that was dropping pad control mid-edit.
+    if (!same) {
+      editPointIndex = (node != null && node.hasPoints) ? 0 : null;
+    } else if (node != null &&
+        node.hasPoints &&
+        editPointIndex != null &&
+        (editPointIndex! < 0 || editPointIndex! >= node.points!.length)) {
+      editPointIndex = 0;
+    }
+    _syncNameField(node);
+    notifyListeners();
+  }
+
+  void updateSelectedNode(SceneNode Function(SceneNode) fn) {
+    final doc = _doc;
+    final id = selectedNodeId;
+    if (doc == null || id == null) return;
+    SceneNode? current;
+    for (final n in doc.nodes) {
+      if (n.id == id) {
+        current = n;
+        break;
+      }
+    }
+    if (current == null) return;
+    final updated = fn(current);
+    _doc = doc.withNodeUpdated(updated);
+    selectedNodeId = id;
+    if (_nameEditNodeId == id && updated.name != nameCtrl.text) {
+      nameCtrl.text = updated.name;
+    }
+    dirty = true;
+    notifyListeners();
+  }
+
+  void renameSelected(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    updateSelectedNode((n) => n.copyWith(name: trimmed));
+  }
+
+  // ---- transform ------------------------------------------------------------
+
+  void resizeSelected(double delta) {
+    // Prefer vertex-aware path so points mode bbox stays in sync.
+    nudgeSelected(dw: delta, dh: delta);
+  }
+
+  /// Nudge position or size by small steps (bottom transform strip).
+  void nudgeSelected({
+    double dx = 0,
+    double dy = 0,
+    double dw = 0,
+    double dh = 0,
+  }) {
+    final doc = _doc;
+    final id = selectedNodeId;
+    if (doc == null || id == null) return;
+    SceneNode? current;
+    for (final n in doc.nodes) {
+      if (n.id == id) {
+        current = n;
+        break;
+      }
+    }
+    if (current == null) return;
+
+    // Points mode: shift or scale vertices, then refresh bounds.
+    if (current.hasPoints) {
+      var pts = List<ScenePoint>.from(current.points!);
+      if (dx != 0 || dy != 0) {
+        pts = pts
+            .map((p) => ScenePoint(p.x + dx, p.y + dy))
+            .toList();
+      }
+      if (dw != 0 || dh != 0) {
+        final b = SceneNode.boundsOf(pts);
+        final ox = b.$1;
+        final oy = b.$2;
+        final ow = b.$3 <= 0 ? 1.0 : b.$3;
+        final oh = b.$4 <= 0 ? 1.0 : b.$4;
+        final nw = (ow + dw).clamp(24.0, 512.0);
+        final nh = (oh + dh).clamp(24.0, 512.0);
+        final sx = nw / ow;
+        final sy = nh / oh;
+        pts = pts
+            .map(
+              (p) => ScenePoint(
+                ox + (p.x - ox) * sx,
+                oy + (p.y - oy) * sy,
+              ),
+            )
+            .toList();
+      }
+      // Keep inside stage after nudge (apply X/Y independently; no overwrite).
+      final b2 = SceneNode.boundsOf(pts);
+      var shiftX = 0.0;
+      var shiftY = 0.0;
+      if (b2.$1 < 0) {
+        shiftX = -b2.$1;
+      } else if (b2.$1 + b2.$3 > doc.width) {
+        shiftX = doc.width - (b2.$1 + b2.$3);
+      }
+      if (b2.$2 < 0) {
+        shiftY = -b2.$2;
+      } else if (b2.$2 + b2.$4 > doc.height) {
+        shiftY = doc.height - (b2.$2 + b2.$4);
+      }
+      if (shiftX != 0 || shiftY != 0) {
+        pts = pts
+            .map((p) => ScenePoint(p.x + shiftX, p.y + shiftY))
+            .toList();
+      }
+      final b3 = SceneNode.boundsOf(pts);
+      _doc = doc.withNodeUpdated(
+        current.copyWith(
+          x: b3.$1,
+          y: b3.$2,
+          w: b3.$3,
+          h: b3.$4,
+          points: pts,
+        ),
+      );
+      selectedNodeId = id;
+      dirty = true;
+      notifyListeners();
+      return;
+    }
+
+    var nx = current.x + dx;
+    var ny = current.y + dy;
+    var nw = current.w + dw;
+    var nh = current.h + dh;
+    if (nw < 24) nw = 24;
+    if (nh < 24) nh = 24;
+    if (nx < 0) nx = 0;
+    if (ny < 0) ny = 0;
+    if (nx + nw > doc.width) {
+      if (dw != 0) {
+        nw = doc.width - nx;
+      } else {
+        nx = doc.width - nw;
+      }
+    }
+    if (ny + nh > doc.height) {
+      if (dh != 0) {
+        nh = doc.height - ny;
+      } else {
+        ny = doc.height - nh;
+      }
+    }
+    nw = nw.clamp(24.0, 512.0);
+    nh = nh.clamp(24.0, 512.0);
+    _doc = doc.withNodeUpdated(
+      current.copyWith(x: nx, y: ny, w: nw, h: nh),
+    );
+    selectedNodeId = id;
+    dirty = true;
+    notifyListeners();
+  }
+
+  void moveNode(String id, double x, double y) {
+    final doc = _doc;
+    if (doc == null) return;
+    final nodes = doc.nodes.map((n) {
+      if (n.id != id) return n;
+      final maxX = (doc.width - n.w).clamp(0, doc.width.toDouble()).toDouble();
+      final maxY = (doc.height - n.h).clamp(0, doc.height.toDouble()).toDouble();
+      final nx = x.clamp(0, maxX).toDouble();
+      final ny = y.clamp(0, maxY).toDouble();
+      final dx = nx - n.x;
+      final dy = ny - n.y;
+      if (n.hasPoints) {
+        final shifted = n.points!
+            .map((p) => ScenePoint(p.x + dx, p.y + dy))
+            .toList();
+        final b = SceneNode.boundsOf(shifted);
+        return n.copyWith(
+          x: b.$1,
+          y: b.$2,
+          w: b.$3,
+          h: b.$4,
+          points: shifted,
+        );
+      }
+      return n.copyWith(x: nx, y: ny);
+    }).toList();
+    _doc = doc.copyWith(nodes: nodes);
+    selectedNodeId = id;
+    dirty = true;
+    notifyListeners();
+  }
+
+  /// Resize with optional origin shift (for non-BR corners). Clamps inside stage.
+  void resizeNode(
+    String id, {
+    required double w,
+    required double h,
+    double? x,
+    double? y,
+    bool lockCenter = false,
+  }) {
+    final doc = _doc;
+    if (doc == null) return;
+    final nodes = doc.nodes.map((n) {
+      if (n.id != id) return n;
+      if (lockCenter) {
+        // Rotation is around the center — keep that pivot while scaling.
+        var nw = w.clamp(24.0, 512.0);
+        var nh = h.clamp(24.0, 512.0);
+        if (nw > doc.width) nw = doc.width.toDouble();
+        if (nh > doc.height) nh = doc.height.toDouble();
+        final cx = n.x + n.w / 2;
+        final cy = n.y + n.h / 2;
+        final maxX = math.max(0.0, doc.width - nw);
+        final maxY = math.max(0.0, doc.height - nh);
+        final nx = (cx - nw / 2).clamp(0.0, maxX);
+        final ny = (cy - nh / 2).clamp(0.0, maxY);
+        return n.copyWith(x: nx, y: ny, w: nw, h: nh);
+      }
+      var nx = x ?? n.x;
+      var ny = y ?? n.y;
+      var nw = w;
+      var nh = h;
+      // Min size (origin shift for non-BR corners).
+      if (nw < 24) {
+        if (x != null) nx = n.x + n.w - 24;
+        nw = 24;
+      }
+      if (nh < 24) {
+        if (y != null) ny = n.y + n.h - 24;
+        nh = 24;
+      }
+      // Keep inside stage.
+      if (nx < 0) {
+        nw += nx;
+        nx = 0;
+      }
+      if (ny < 0) {
+        nh += ny;
+        ny = 0;
+      }
+      if (nx + nw > doc.width) nw = doc.width - nx;
+      if (ny + nh > doc.height) nh = doc.height - ny;
+      // Prefer >=24 only when stage has room; never overflow after min clamp.
+      final maxW = (doc.width - nx).clamp(0.0, 512.0);
+      final maxH = (doc.height - ny).clamp(0.0, 512.0);
+      final minW = maxW >= 24 ? 24.0 : maxW;
+      final minH = maxH >= 24 ? 24.0 : maxH;
+      nw = nw.clamp(minW, maxW);
+      nh = nh.clamp(minH, maxH);
+      return n.copyWith(x: nx, y: ny, w: nw, h: nh);
+    }).toList();
+    _doc = doc.copyWith(nodes: nodes);
+    selectedNodeId = id;
+    dirty = true;
+    notifyListeners();
+  }
+
+  // ---- points / polygon mode ------------------------------------------------
+
+  /// Selected node that is in freeform points mode (for control pad).
+  SceneNode? get pointsEditNode {
+    final doc = _doc;
+    final id = selectedNodeId;
+    if (doc == null || id == null) return null;
+    for (final n in doc.nodes) {
+      if (n.id == id && n.hasPoints) return n;
+    }
+    return null;
+  }
+
+  void enablePointsOnSelected() {
+    final doc = _doc;
+    final id = selectedNodeId;
+    if (doc == null || id == null) return;
+    SceneNode? cur;
+    for (final n in doc.nodes) {
+      if (n.id == id) {
+        cur = n;
+        break;
+      }
+    }
+    if (cur == null || cur.hasPoints) return;
+    // Cameras stay rect for now.
+    if (cur.type == SceneNodeTypes.camera) return;
+    final pts = cur.rectAsPoints();
+    _doc = doc.withNodeUpdated(cur.copyWith(points: pts));
+    selectedNodeId = id;
+    editPointIndex = 0; // start on first vertex for pad control
+    dirty = true;
+    notifyListeners();
+  }
+
+  void clearPointsOnSelected() {
+    final doc = _doc;
+    final id = selectedNodeId;
+    if (doc == null || id == null) return;
+    SceneNode? cur;
+    for (final n in doc.nodes) {
+      if (n.id == id) {
+        cur = n;
+        break;
+      }
+    }
+    if (cur == null || !cur.hasPoints) return;
+    _doc = doc.withNodeUpdated(cur.copyWith(clearPoints: true));
+    selectedNodeId = id;
+    editPointIndex = null;
+    dirty = true;
+    notifyListeners();
+  }
+
+  void movePoint(String id, int index, double sceneX, double sceneY) {
+    final doc = _doc;
+    if (doc == null) return;
+    final nodes = doc.nodes.map((n) {
+      if (n.id != id || !n.hasPoints) return n;
+      if (index < 0 || index >= n.points!.length) return n;
+      final sx = sceneX.clamp(0.0, doc.width.toDouble());
+      final sy = sceneY.clamp(0.0, doc.height.toDouble());
+      final pts = List<ScenePoint>.from(n.points!);
+      pts[index] = ScenePoint(sx, sy);
+      final b = SceneNode.boundsOf(pts);
+      return n.copyWith(x: b.$1, y: b.$2, w: b.$3, h: b.$4, points: pts);
+    }).toList();
+    _doc = doc.copyWith(nodes: nodes);
+    selectedNodeId = id;
+    editPointIndex = index;
+    dirty = true;
+    notifyListeners();
+  }
+
+  /// Nudge the active vertex. Coalesces to one notify per frame.
+  void nudgeSelectedPoint({double dx = 0, double dy = 0}) {
+    if (dx == 0 && dy == 0) return;
+    _pendingNudgeDx += dx;
+    _pendingNudgeDy += dy;
+    if (_nudgeFrameScheduled) return;
+    _nudgeFrameScheduled = true;
+    SchedulerBinding.instance.scheduleFrameCallback((_) {
+      _nudgeFrameScheduled = false;
+      final pdx = _pendingNudgeDx;
+      final pdy = _pendingNudgeDy;
+      _pendingNudgeDx = 0;
+      _pendingNudgeDy = 0;
+      if (pdx == 0 && pdy == 0) return;
+      final id = selectedNodeId;
+      final i = editPointIndex;
+      if (id == null || i == null) return;
+      final nodes = _doc?.nodes;
+      if (nodes == null) return;
+      for (final e in nodes) {
+        if (e.id == id && e.hasPoints && i >= 0 && i < e.points!.length) {
+          final p = e.points![i];
+          movePoint(id, i, p.x + pdx, p.y + pdy);
+          return;
+        }
+      }
+    });
+  }
+
+  /// Insert a vertex after the selected point (or last). Midpoint of that edge.
+  void addPointOnSelected() {
+    final doc = _doc;
+    final id = selectedNodeId;
+    if (doc == null || id == null) return;
+    SceneNode? cur;
+    for (final n in doc.nodes) {
+      if (n.id == id) {
+        cur = n;
+        break;
+      }
+    }
+    if (cur == null || !cur.hasPoints) return;
+    final pts = List<ScenePoint>.from(cur.points!);
+    final n = pts.length;
+    final i = (editPointIndex ?? (n - 1)).clamp(0, n - 1);
+    final a = pts[i];
+    final b = pts[(i + 1) % n];
+    final mid = ScenePoint((a.x + b.x) / 2, (a.y + b.y) / 2);
+    pts.insert(i + 1, mid);
+    final box = SceneNode.boundsOf(pts);
+    _doc = doc.withNodeUpdated(
+      cur.copyWith(
+        x: box.$1,
+        y: box.$2,
+        w: box.$3,
+        h: box.$4,
+        points: pts,
+      ),
+    );
+    selectedNodeId = id;
+    editPointIndex = i + 1;
+    dirty = true;
+    notifyListeners();
+  }
+
+  /// Remove selected vertex; keep at least 3.
+  /// If no vertex is selected, removes the last one.
+  void removePointOnSelected() {
+    final doc = _doc;
+    final id = selectedNodeId;
+    if (doc == null || id == null) return;
+    SceneNode? cur;
+    for (final n in doc.nodes) {
+      if (n.id == id) {
+        cur = n;
+        break;
+      }
+    }
+    if (cur == null || !cur.hasPoints) return;
+    final pts = List<ScenePoint>.from(cur.points!);
+    if (pts.length <= 3) return;
+    var i = editPointIndex;
+    if (i == null || i < 0 || i >= pts.length) {
+      i = pts.length - 1;
+    }
+    pts.removeAt(i);
+    final box = SceneNode.boundsOf(pts);
+    final nextIdx = i >= pts.length ? pts.length - 1 : i;
+    _doc = doc.withNodeUpdated(
+      cur.copyWith(
+        x: box.$1,
+        y: box.$2,
+        w: box.$3,
+        h: box.$4,
+        points: pts,
+      ),
+    );
+    selectedNodeId = id;
+    editPointIndex = nextIdx;
+    dirty = true;
+    notifyListeners();
+  }
+
+  SceneNode? resolveNode(String id) {
+    final nodes = _doc?.nodes;
+    if (nodes == null) return null;
+    for (final e in nodes) {
+      if (e.id == id) return e;
+    }
+    return null;
+  }
+
+  @override
+  void dispose() {
+    _nudgeFrameScheduled = false;
+    _pendingNudgeDx = 0;
+    _pendingNudgeDy = 0;
+    nameCtrl.dispose();
+    super.dispose();
+  }
+}
