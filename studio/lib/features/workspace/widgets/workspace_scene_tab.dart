@@ -523,6 +523,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
           };
         });
       },
+      onUpdate: _edit.updateSelectedNode,
     );
   }
 

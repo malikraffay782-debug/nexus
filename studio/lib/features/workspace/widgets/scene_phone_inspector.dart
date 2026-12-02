@@ -68,6 +68,7 @@ class ScenePhoneInspector extends StatelessWidget {
     required this.onSetMesh,
     required this.onNudgeSize,
     required this.onRotateDelta,
+    required this.onUpdate,
   });
 
   final ColorScheme scheme;
@@ -82,6 +83,8 @@ class ScenePhoneInspector extends StatelessWidget {
   final ValueChanged<String> onSetMesh;
   final void Function({required double dw, required double dh}) onNudgeSize;
   final void Function(String axis, double delta) onRotateDelta;
+  /// Generic node mutation (Z / zDepth / FOV on phone 3D strip).
+  final void Function(SceneNode Function(SceneNode)) onUpdate;
 
   @override
   Widget build(BuildContext context) {
@@ -245,6 +248,37 @@ class ScenePhoneInspector extends StatelessWidget {
                           ),
                         const SizedBox(width: 8),
                       ],
+                      // 3D foundation strip (matches desktop Z / zDepth / FOV).
+                      SceneRotAxisStep(
+                        scheme: scheme,
+                        label: 'Z',
+                        degrees: n.z,
+                        onDelta: (d) => onUpdate(
+                          (node) => node.copyWith(z: node.z + d),
+                        ),
+                      ),
+                      if (!n.isCamera)
+                        SceneRotAxisStep(
+                          scheme: scheme,
+                          label: 'ZD',
+                          degrees: n.zDepth,
+                          onDelta: (d) => onUpdate(
+                            (node) => node.copyWith(
+                              zDepth: (node.zDepth + d).clamp(0.0, 1e6),
+                            ),
+                          ),
+                        ),
+                      if (n.isCamera)
+                        SceneRotAxisStep(
+                          scheme: scheme,
+                          label: 'FOV',
+                          degrees: n.fov,
+                          onDelta: (d) => onUpdate(
+                            (node) => node.copyWith(
+                              fov: (node.fov + d).clamp(1.0, 179.0),
+                            ),
+                          ),
+                        ),
                       SceneRotAxisStep(
                         scheme: scheme,
                         label: 'RX',
