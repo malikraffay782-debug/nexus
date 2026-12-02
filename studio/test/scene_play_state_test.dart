@@ -221,7 +221,8 @@ void main() {
           id: 'p1',
           type: SceneNodeTypes.sprite,
           name: 'Player',
-          x: 100,
+          // Fully left of the zone (no initial overlap).
+          x: 20,
           y: 200,
           w: 64,
           h: 64,
@@ -230,32 +231,37 @@ void main() {
           id: 't1',
           type: SceneNodeTypes.sprite,
           name: 'TriggerZone',
-          x: 160,
+          x: 200,
           y: 200,
-          w: 64,
+          w: 80,
           h: 64,
         ),
       ],
     );
     final state = ScenePlayState.fromDoc(doc);
-    // Step into zone — enter is edge-triggered (only the frame of entry).
+    expect(state.insideTriggers.contains('t1'), isFalse);
+    // Drive right until overlap — enter is edge-triggered one frame.
     var sawEnter = false;
-    for (var i = 0; i < 20; i++) {
+    for (var i = 0; i < 80; i++) {
       state.update(0.05, const Offset(1, 0), 0, doc);
       if (state.enteredTriggers.contains('t1')) sawEnter = true;
+      if (state.insideTriggers.contains('t1')) break;
     }
-    expect(state.insideTriggers.contains('t1'), isTrue);
-    expect(sawEnter, isTrue);
-    // Hold still one frame — still inside, not re-entered
+    expect(state.insideTriggers.contains('t1'), isTrue, reason: 'should reach zone');
+    expect(sawEnter, isTrue, reason: 'should observe enter edge');
+    // Hold still — still inside, no re-enter
     state.update(0.05, Offset.zero, 0, doc);
     expect(state.insideTriggers.contains('t1'), isTrue);
     expect(state.enteredTriggers.contains('t1'), isFalse);
     // Walk left out
-    for (var i = 0; i < 40; i++) {
+    var sawExit = false;
+    for (var i = 0; i < 80; i++) {
       state.update(0.05, const Offset(-1, 0), 0, doc);
+      if (state.exitedTriggers.contains('t1')) sawExit = true;
+      if (!state.insideTriggers.contains('t1')) break;
     }
     expect(state.insideTriggers.contains('t1'), isFalse);
-    expect(state.exitedTriggers.contains('t1'), isTrue);
+    expect(sawExit, isTrue);
   });
 
   test('applyPersistedCheckpoint restores pose', () {
