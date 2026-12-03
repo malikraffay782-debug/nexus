@@ -31,13 +31,14 @@ class RunOutputPanel extends StatelessWidget {
   ///
   /// Landscape phones often have usable height ~360–420 after system bars +
   /// AppBar + TabBar. Keep the panel small enough that Scene/Code still has
-  /// a usable canvas.
+  /// a usable canvas. Extreme short viewports drop to ~96 px.
   static double heightFor(BuildContext context) {
     final h = MediaQuery.sizeOf(context).height;
     final viewInsets = MediaQuery.viewInsetsOf(context).bottom;
     // Prefer the space that remains after keyboard when it is open.
     final available = (h - viewInsets).clamp(0.0, h);
-    if (available < 380) return 110;
+    if (available < 340) return 96;
+    if (available < 400) return 112;
     if (available < 500) return 140;
     if (available < 640) return 170;
     return 200;
@@ -69,7 +70,7 @@ class RunOutputPanel extends StatelessWidget {
         : '…[earlier output truncated]\n${body.substring(body.length - panelMaxChars)}';
 
     final panelH = heightFor(context);
-    final compact = panelH <= 140;
+    final compact = panelH <= 145;
 
     return Material(
       elevation: 6,
