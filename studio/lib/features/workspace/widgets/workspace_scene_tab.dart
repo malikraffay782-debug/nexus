@@ -75,7 +75,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       _sprites = SceneSpriteCache(widget.projectPath);
       _sprites.addListener(_onSprites);
       _meshes.removeListener(_onMeshes);
-      _meshes.disposeCache();
+      _meshes.dispose();
       _bindMeshCache(SceneMeshCache(widget.projectPath)..addListener(_onMeshes));
       // Project switched without disposing this State — rebind service + reload.
       _play.stop();
@@ -145,7 +145,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     _sprites.removeListener(_onSprites);
     _sprites.dispose();
     _meshes.removeListener(_onMeshes);
-    _meshes.disposeCache();
+    _meshes.dispose();
     _play.dispose();
     super.dispose();
   }

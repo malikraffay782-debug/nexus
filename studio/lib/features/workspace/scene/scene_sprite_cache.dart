@@ -22,6 +22,7 @@ class SceneSpriteCache extends ChangeNotifier {
   final Set<String> _loading = {};
   final Set<String> _failed = {};
   int _epoch = 0;
+  bool _disposed = false;
 
   /// Bumps when an image finishes loading — painters can compare.
   int get epoch => _epoch;
@@ -39,6 +40,7 @@ class SceneSpriteCache extends ChangeNotifier {
 
   /// Kick off decode if needed. Safe to call every frame.
   void prefer(String? raw) {
+    if (_disposed) return;
     final key = SceneSprites.normalize(raw);
     if (key.isEmpty) return;
     if (_images.containsKey(key) || _failed.contains(key) || _loading.contains(key)) {
@@ -73,6 +75,10 @@ class SceneSpriteCache extends ChangeNotifier {
         final first = _images.keys.first;
         _images.remove(first)?.dispose();
       }
+      if (_disposed) {
+        image.dispose();
+        return;
+      }
       _images[key] = image;
       _epoch++;
       notifyListeners();
@@ -96,6 +102,7 @@ class SceneSpriteCache extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     clear();
     super.dispose();
   }

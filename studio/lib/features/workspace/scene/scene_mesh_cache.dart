@@ -25,6 +25,7 @@ class SceneMeshCache extends ChangeNotifier {
   final Set<String> _loading = {};
   final Set<String> _failed = {};
   int _epoch = 0;
+  bool _disposed = false;
 
   /// Bumps when a mesh finishes loading — painters can compare.
   int get epoch => _epoch;
@@ -51,6 +52,7 @@ class SceneMeshCache extends ChangeNotifier {
 
   /// Kick off load if needed. Safe to call from scene prefer pass.
   void prefer(String? raw) {
+    if (_disposed) return;
     final id = customId(raw);
     if (id.isEmpty) return;
     if (_edges.containsKey(id) ||
@@ -83,6 +85,7 @@ class SceneMeshCache extends ChangeNotifier {
       while (_edges.length >= maxEntries) {
         _edges.remove(_edges.keys.first);
       }
+      if (_disposed) return;
       _edges[id] = parsed;
       _epoch++;
       notifyListeners();
@@ -128,5 +131,13 @@ class SceneMeshCache extends ChangeNotifier {
     _edges.clear();
     _loading.clear();
     _failed.clear();
+    _epoch++;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    disposeCache();
+    super.dispose();
   }
 }
