@@ -54,6 +54,7 @@ class ScenePlayState {
     required this.playerId,
     required this.playerW,
     required this.playerH,
+    required this.playerHalfZ,
     required double playerZ,
     required double playerZVel,
     required this.playerAuthoredZ,
@@ -70,6 +71,10 @@ class ScenePlayState {
     var playerW = 64.0;
     var playerH = 64.0;
     var playerZ = 0.0;
+    // Half-extent along Z for Player collision slab. Derive from authored
+    // zDepth when set; fall back to 12 so flat (zDepth==0) players still
+    // have a usable thickness against solid slabs.
+    var playerHalfZ = 12.0;
     for (final n in doc.nodes) {
       if (n.isCamera) continue;
       positions[n.id] = Offset(n.x, n.y);
@@ -79,6 +84,9 @@ class ScenePlayState {
         playerW = n.w > 0 ? n.w : 64.0;
         playerH = n.h > 0 ? n.h : 64.0;
         playerZ = n.z;
+        if (n.zDepth.isFinite && n.zDepth > 1e-3) {
+          playerHalfZ = n.zDepth * 0.5;
+        }
       }
     }
     return ScenePlayState._(
@@ -89,6 +97,7 @@ class ScenePlayState {
       playerId: playerId,
       playerW: playerW,
       playerH: playerH,
+      playerHalfZ: playerHalfZ,
       playerZ: playerZ,
       playerZVel: 0,
       playerAuthoredZ: playerZ,
@@ -102,6 +111,9 @@ class ScenePlayState {
   /// Player node footprint at play start (for stage clamp).
   final double playerW;
   final double playerH;
+
+  /// Half Z-thickness of the Player collision slab (from node.zDepth or 12).
+  final double playerHalfZ;
 
   /// Authored Z at play start (runtime offset = currentZ - this).
   final double playerAuthoredZ;
@@ -372,7 +384,6 @@ class ScenePlayState {
   ) {
     if (px + pw <= o.x || o.x + o.w <= px) return false;
     if (py + ph <= o.y || o.y + o.h <= py) return false;
-    const playerHalfZ = 12.0;
     final pZ0 = pz - playerHalfZ;
     final pZ1 = pz + playerHalfZ;
     final half = (o.zDepth.isFinite && o.zDepth > 1e-3) ? o.zDepth * 0.5 : 16.0;
