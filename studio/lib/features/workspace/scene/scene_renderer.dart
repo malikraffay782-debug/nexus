@@ -131,26 +131,30 @@ class SceneStagePainter extends CustomPainter {
     // Depth order: non-cameras far→near; cameras last. Stable on ties.
     // Play uses worldZ (Player Z) + camera depthOf when a cam is active so
     // Q/E depth moves reorder draw (painter's algorithm, low-end safe).
-    final ordered = List<SceneNode>.of(nodes);
-    if (count > 1) {
-      ordered.sort((a, b) {
-        final ac = a.isCamera ? 1 : 0;
-        final bc = b.isCamera ? 1 : 0;
-        if (ac != bc) return ac - bc;
-        final za = playState?.worldZ(a) ?? a.z;
-        final zb = playState?.worldZ(b) ?? b.z;
-        if (cam != null) {
-          // Larger depth = farther; draw far first so near paints on top.
-          final da = cam.depthOf(za);
-          final db = cam.depthOf(zb);
-          final cd = db.compareTo(da);
-          if (cd != 0) return cd;
-        } else {
-          final cz = za.compareTo(zb);
-          if (cz != 0) return cz;
-        }
-        return a.id.compareTo(b.id);
-      });
+    // Avoid List.copy when 0–1 nodes (common empty/edit cases on low-end).
+    final List<SceneNode> ordered;
+    if (count <= 1) {
+      ordered = nodes;
+    } else {
+      ordered = List<SceneNode>.of(nodes)
+        ..sort((a, b) {
+          final ac = a.isCamera ? 1 : 0;
+          final bc = b.isCamera ? 1 : 0;
+          if (ac != bc) return ac - bc;
+          final za = playState?.worldZ(a) ?? a.z;
+          final zb = playState?.worldZ(b) ?? b.z;
+          if (cam != null) {
+            // Larger depth = farther; draw far first so near paints on top.
+            final da = cam.depthOf(za);
+            final db = cam.depthOf(zb);
+            final cd = db.compareTo(da);
+            if (cd != 0) return cd;
+          } else {
+            final cz = za.compareTo(zb);
+            if (cz != 0) return cz;
+          }
+          return a.id.compareTo(b.id);
+        });
     }
 
     for (final n in ordered) {
