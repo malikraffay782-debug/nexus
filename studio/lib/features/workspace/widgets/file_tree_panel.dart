@@ -5,12 +5,16 @@ import '../files/workspace_files_controller.dart';
 import '../files/workspace_paths.dart';
 
 /// Asks whether unsaved changes may be thrown away.
+///
+/// Used for code-editor file switches and workspace leave (code and/or scene).
 Future<bool> confirmDiscardChanges(BuildContext context) async {
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
       title: const Text('Unsaved changes'),
-      content: const Text('Discard your changes to the open file?'),
+      content: const Text(
+        'You have unsaved edits (code and/or scene). Discard them?',
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(false),
