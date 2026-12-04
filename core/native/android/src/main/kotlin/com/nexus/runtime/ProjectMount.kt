@@ -71,6 +71,9 @@ class ProjectMount private constructor(
             return ProjectMount(projectId, canon)
         }
 
+        /** Max size for the project entry script (low-end / DoS guard). */
+        private const val MAX_ENTRY_BYTES = 2L * 1024L * 1024L // 2 MB
+
         private fun checkEntry(projectDir: File) {
             val src = File(projectDir, "src")
             val script = File(src, "main.py")
@@ -79,6 +82,15 @@ class ProjectMount private constructor(
             }
             if (!script.isFile) {
                 throw ProjectMountException("src/main.py not found")
+            }
+            val len = script.length()
+            if (len <= 0L) {
+                throw ProjectMountException("src/main.py is empty")
+            }
+            if (len > MAX_ENTRY_BYTES) {
+                throw ProjectMountException(
+                    "src/main.py is too large (max ${MAX_ENTRY_BYTES / (1024 * 1024)} MB)"
+                )
             }
             val sc = try {
                 script.canonicalFile
