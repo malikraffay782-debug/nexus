@@ -77,27 +77,23 @@ class EmbeddedRuntime {
     }
   }
 
+  /// Hard ceiling — matches native ProotExecutor.MAX_TIMEOUT_SEC (15 min).
+  static const int maxTimeoutSec = 900;
+
   static Future<CommandResult> runCommand(
     String command, {
     String? workingDir,
     int timeoutSec = 60,
   }) async {
-    if (timeoutSec <= 0) {
-      return CommandResult(
-        exitCode: -1,
-        stdout: '',
-        stderr: 'timeoutSec must be > 0',
-        timedOut: false,
-      );
-    }
+    final sec = timeoutSec.clamp(1, maxTimeoutSec);
     try {
       final result = await _channel
           .invokeMethod<Map>('runCommand', {
             'command': command,
             'workingDir': workingDir,
-            'timeoutSec': timeoutSec,
+            'timeoutSec': sec,
           })
-          .timeout(Duration(seconds: timeoutSec + 15));
+          .timeout(Duration(seconds: sec + 15));
 
       if (result == null) {
         return CommandResult(
@@ -162,14 +158,15 @@ class EmbeddedRuntime {
     String projectId, {
     int timeoutSec = 30,
   }) async {
+    final sec = timeoutSec.clamp(1, maxTimeoutSec);
     try {
       final result = await _channel.invokeMethod<Map>(
         'runProject',
         {
           'projectId': projectId,
-          'timeoutSec': timeoutSec,
+          'timeoutSec': sec,
         },
-      ).timeout(Duration(seconds: timeoutSec + 15));
+      ).timeout(Duration(seconds: sec + 15));
       if (result == null) {
         return CommandResult(
           exitCode: -1,
