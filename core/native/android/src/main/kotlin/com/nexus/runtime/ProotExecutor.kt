@@ -25,7 +25,7 @@ class ProotExecutor(
     companion object {
         private const val DEFAULT_TIMEOUT_SEC = 60L
         private const val MAX_OUTPUT_CHARS = 200_000  // match Dart kMaxOutputChars; avoid multi-MB spike on 2 GB
-        private const val MAX_TIMEOUT_SEC = 600L  // 10 min ceiling; default callers still use 30–120s
+        private const val MAX_TIMEOUT_SEC = 900L  // 15 min ceiling for heavy C++/pkg installs; run defaults stay 30–60s
     }
 
     data class CommandResult(

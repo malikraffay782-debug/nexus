@@ -187,9 +187,9 @@ class RuntimePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamHandl
                     return
                 }
                 val workingDir = call.argument<String>("workingDir")
-                // Default 60s; user may raise up to 10 min (big installs). Hard ceiling 600s.
+                // Default 60s; user may raise up to 15 min (heavy toolchain installs). Hard ceiling 900s.
                 val timeoutSec = (call.argument<Number>("timeoutSec")?.toLong() ?: 60L)
-                    .coerceIn(1L, 600L)
+                    .coerceIn(1L, 900L)
 
                 onWorker(result, "runCommand") {
                     val cmdResult = runtime.runCommand(command, workingDir, timeoutSec)
@@ -215,10 +215,10 @@ class RuntimePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamHandl
                 // Prefer timeoutSec. Legacy timeoutMs is always milliseconds.
                 val timeoutSec = run {
                     val secArg = call.argument<Number>("timeoutSec")?.toLong()
-                    if (secArg != null) return@run secArg.coerceIn(1L, 600L)
+                    if (secArg != null) return@run secArg.coerceIn(1L, 900L)
                     val msArg = call.argument<Number>("timeoutMs")?.toLong()
                     if (msArg != null) {
-                        return@run (msArg / 1000L).coerceIn(1L, 600L)
+                        return@run (msArg / 1000L).coerceIn(1L, 900L)
                     }
                     30L
                 }

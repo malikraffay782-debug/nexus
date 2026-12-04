@@ -121,7 +121,7 @@ class NexusRuntime private constructor(context: Context) {
                 executor.runGuest(
                     guestArgv = mount.guestCommand(),
                     extraProotArgs = mount.prootArgs(),
-                    timeoutSec = timeoutSec.coerceIn(1, 600)
+                    timeoutSec = timeoutSec.coerceIn(1, 900)
                 )
             } catch (e: ProjectMountException) {
                 ProotExecutor.CommandResult(-1, "", e.message ?: "Invalid project", false)
