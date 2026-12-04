@@ -20,9 +20,16 @@ import 'scene_stage.dart';
 ///
 /// File IO / play loop live here. Node mutations live in [SceneEditController].
 class WorkspaceSceneTab extends StatefulWidget {
-  const WorkspaceSceneTab({super.key, required this.projectPath});
+  const WorkspaceSceneTab({
+    super.key,
+    required this.projectPath,
+    this.onDirtyChanged,
+  });
 
   final String projectPath;
+
+  /// Notifies parent when scene dirty flag flips (leave-guard / PopScope).
+  final ValueChanged<bool>? onDirtyChanged;
 
   @override
   State<WorkspaceSceneTab> createState() => _WorkspaceSceneTabState();
@@ -87,6 +94,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   }
 
   void _onEdit() {
+    widget.onDirtyChanged?.call(_edit.dirty);
     if (mounted) setState(() {});
   }
 
@@ -140,6 +148,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
 
   @override
   void dispose() {
+    widget.onDirtyChanged?.call(false);
     _edit.removeListener(_onEdit);
     _edit.dispose();
     _sprites.removeListener(_onSprites);

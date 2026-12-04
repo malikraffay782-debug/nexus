@@ -116,6 +116,7 @@ class _WorkspaceView extends ConsumerStatefulWidget {
 
 class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
   late final RunSessionController _runCtrl;
+  bool _sceneDirty = false;
 
   bool get _isGame => widget.project.type == ProjectType.game;
 
@@ -171,15 +172,17 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
       ),
     ];
 
+    final hasUnsaved = files.dirty || _sceneDirty;
     return PopScope(
-      canPop: !files.dirty,
+      canPop: !hasUnsaved,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        if (!files.dirty) return;
+        if (!files.dirty && !_sceneDirty) return;
         final discard = await confirmDiscardChanges(context);
         if (discard && context.mounted) {
-          // Drop dirty buffer so a second back does not re-prompt.
-          files.closeFile();
+          // Drop dirty buffers so a second back does not re-prompt.
+          if (files.dirty) files.closeFile();
+          _sceneDirty = false;
           if (context.mounted) context.pop();
         }
       },
@@ -239,6 +242,10 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
                       WorkspaceSceneTab(
                         key: ValueKey('scene-${project.path}'),
                         projectPath: project.path,
+                        onDirtyChanged: (dirty) {
+                          if (_sceneDirty == dirty) return;
+                          setState(() => _sceneDirty = dirty);
+                        },
                       )
                     else
                       _Placeholder(icon: t.icon, title: t.label, hint: t.hint),
