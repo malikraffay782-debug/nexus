@@ -226,13 +226,22 @@ class WorkspaceFileService {
     if (WorkspacePaths.typeOf(abs) != FileSystemEntityType.file) {
       throw const WorkspaceException('File no longer exists');
     }
+    // Match readText budget so saves cannot create files the editor cannot reopen.
+    final bytes = utf8.encode(content);
+    if (bytes.length > maxEditableBytes) {
+      throw WorkspaceException(
+        'Content is too large to save '
+        '(${(bytes.length / 1024).round()} KB; max '
+        '${maxEditableBytes ~/ 1024} KB)',
+      );
+    }
     final tmpPath = '$abs.${DateTime.now().microsecondsSinceEpoch}.nexus_tmp';
     try {
       if (WorkspacePaths.typeOf(tmpPath) != FileSystemEntityType.notFound) {
         await File(tmpPath).delete();
       }
       final tmp = File(tmpPath);
-      await tmp.writeAsString(content, flush: true);
+      await tmp.writeAsBytes(bytes, flush: true);
       await tmp.rename(abs);
     } on FileSystemException catch (e) {
       try {
