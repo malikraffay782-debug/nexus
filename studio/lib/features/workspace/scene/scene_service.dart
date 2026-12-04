@@ -33,6 +33,8 @@ class SceneService {
           ? e.uri.pathSegments.last
           : e.path.split('/').last;
       if (!name.endsWith('.json')) continue;
+      // Crash leftovers from atomic save — never show as scenes.
+      if (name.contains('.nexus_tmp')) continue;
       if (!WorkspacePaths.isValidSegment(name)) continue;
       names.add(name);
     }
@@ -53,7 +55,16 @@ class SceneService {
       throw const WorkspaceException('Scene file is too large (max 2 MB)');
     }
     final text = await file.readAsString();
-    return SceneDoc.decode(text);
+    try {
+      return SceneDoc.decode(text);
+    } on FormatException catch (e) {
+      throw WorkspaceException(
+        'Scene file is corrupt or invalid JSON: ${e.message}',
+      );
+    } catch (e) {
+      if (e is WorkspaceException) rethrow;
+      throw WorkspaceException('Scene file could not be read: $e');
+    }
   }
 
   Future<void> save(String fileName, SceneDoc doc) async {
