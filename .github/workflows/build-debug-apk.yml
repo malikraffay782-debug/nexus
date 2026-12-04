@@ -13,6 +13,9 @@ concurrency:
   group: nexus-debug-apk-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   apk:
     name: Package arm64 debug APK

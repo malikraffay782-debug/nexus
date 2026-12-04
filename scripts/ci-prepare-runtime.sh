@@ -17,6 +17,7 @@ JNI="studio/android/app/src/main/jniLibs/arm64-v8a"
 BOOTSTRAP_SHA="${BOOTSTRAP_SHA:-5a1429b6c68ee3bdc17b5fd6e47ba42933ec924cd7283fe74992574e1d5badae}"
 PROOT_REL="${PROOT_REL:-v26.10.08-a179d3e}"
 PROOT_URL="${PROOT_URL:-https://github.com/ahmed-alnassif/proot/releases/download/${PROOT_REL}/proot-aarch64.zip}"
+PROOT_SHA="${PROOT_SHA:-d621d71fb68bf07accbada37ffc4208cf4a963eed70916ee68f848cbd9555cc3}"
 
 verify_sha() {
   local file="$1" expect="$2"
@@ -47,6 +48,7 @@ WORKDIR="$(mktemp -d)"
 trap 'rm -rf "$WORKDIR"' EXIT
 cd "$WORKDIR"
 curl -fsSL -L -o proot-aarch64.zip "$PROOT_URL"
+verify_sha proot-aarch64.zip "$PROOT_SHA"
 unzip -o proot-aarch64.zip
 test -f proot
 test -f loader
