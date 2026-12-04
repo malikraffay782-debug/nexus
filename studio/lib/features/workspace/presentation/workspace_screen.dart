@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../projects/application/projects_providers.dart';
 import '../../projects/domain/project.dart';
 import '../widgets/run_guard.dart';
+import '../widgets/file_tree_panel.dart';
 import '../run/run_gateway.dart';
 import '../run/run_session.dart';
 import '../run/run_session_controller.dart';
@@ -170,7 +171,19 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
       ),
     ];
 
-    return DefaultTabController(
+    return PopScope(
+      canPop: !files.dirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (!files.dirty) return;
+        final discard = await confirmDiscardChanges(context);
+        if (discard && context.mounted) {
+          // Drop dirty buffer so a second back does not re-prompt.
+          files.closeFile();
+          if (context.mounted) context.pop();
+        }
+      },
+      child: DefaultTabController(
       length: tabs.length,
       child: Scaffold(
         resizeToAvoidBottomInset: true,
@@ -254,6 +267,7 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
           ],
         ),
       ),
+    ),
     );
   }
 }
