@@ -55,6 +55,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: "3.50.2"
           cache: true
 
       # --- Embedded runtime (bootstrap zip + proot jniLibs) ---
