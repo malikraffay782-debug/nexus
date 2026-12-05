@@ -1,0 +1,158 @@
+# Deep audit (manual only). NO APK is built.
+# Covers what flutter-check does not: Kotlin compile, shell lint, full-history
+# secret scan, strict analyze, format drift. Run from Actions -> "Deep audit".
+name: Deep audit
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deep-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: audit (no APK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout (full history for secret scan)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Prints file/commit names only, never the matched text.
+      - name: secret scan (tree + full history)
+        id: secrets
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          PAT='ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
+          bad=0
+          if git grep -lIE "$PAT" -- . ; then
+            echo "::error title=secret pattern in working tree::see file list above"; bad=1
+          fi
+          for c in $(git rev-list --all); do
+            if git grep -qIE "$PAT" "$c" -- . ; then
+              echo "history hit in commit $c"; bad=1
+            fi
+          done
+          echo "secret scan done, bad=$bad"
+          exit $bad
+
+      - name: shellcheck (scripts/)
+        id: shell
+        continue-on-error: true
+        run: |
+          shellcheck --severity=warning scripts/*.sh
+
+      - name: workflow YAML parse
+        id: yaml
+        continue-on-error: true
+        run: |
+          python3 - <<'PY'
+          import glob, sys
+          try:
+              import yaml
+          except ImportError:
+              print("PyYAML missing, skipping"); sys.exit(0)
+          bad = 0
+          for f in sorted(glob.glob(".github/workflows/*.yml")):
+              try:
+                  d = yaml.safe_load(open(f))
+                  print("ok", f, "permissions=", d.get("permissions"))
+              except Exception as e:
+                  print("BAD", f, e); bad = 1
+          sys.exit(bad)
+          PY
+
+      - name: python compile + projection golden
+        id: py
+        continue-on-error: true
+        run: |
+          python3 -m compileall -q studio/assets/runtime studio/test/python
+          python3 studio/test/python/test_projection_golden.py -v
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: pub get
+        working-directory: studio
+        run: flutter pub get
+
+      - name: analyze (strict, infos fatal)
+        id: analyze
+        working-directory: studio
+        continue-on-error: true
+        run: flutter analyze --fatal-infos
+
+      - name: dart format drift (report only)
+        id: fmt
+        working-directory: studio
+        continue-on-error: true
+        run: dart format --output=none --set-exit-if-changed lib test
+
+      - name: Android licenses
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SM="$(find "$ANDROID_HOME" -name sdkmanager -type f 2>/dev/null | head -1 || true)"
+          [ -n "$SM" ] && (yes | "$SM" --licenses >/dev/null 2>&1 || true)
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+
+      # Compiles Kotlin only (runtime + GL spike). Does not package an APK.
+      - name: Kotlin compile (compileDebugKotlin)
+        id: kotlin
+        working-directory: studio
+        continue-on-error: true
+        run: |
+          set -eo pipefail
+          flutter build apk --debug --config-only --target-platform android-arm64 || true
+          FR="$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")"
+          WR="$FR/bin/cache/artifacts/gradle_wrapper"
+          if [ ! -f android/gradlew ] && [ -d "$WR" ]; then
+            cp -n "$WR/gradlew" android/gradlew
+            mkdir -p android/gradle/wrapper
+            cp -n "$WR/gradle/wrapper/gradle-wrapper.jar" android/gradle/wrapper/
+            chmod +x android/gradlew
+          fi
+          cd android
+          ./gradlew :app:compileDebugKotlin --no-daemon --console=plain
+
+      - name: Verdict
+        if: always()
+        run: |
+          echo "secrets : ${{ steps.secrets.outcome }}"
+          echo "shell   : ${{ steps.shell.outcome }}"
+          echo "yaml    : ${{ steps.yaml.outcome }}"
+          echo "python  : ${{ steps.py.outcome }}"
+          echo "analyze : ${{ steps.analyze.outcome }}"
+          echo "format  : ${{ steps.fmt.outcome }} (informational)"
+          echo "kotlin  : ${{ steps.kotlin.outcome }}"
+          {
+            echo "### Deep audit"
+            echo "| check | result |"
+            echo "|---|---|"
+            echo "| secrets (tree+history) | ${{ steps.secrets.outcome }} |"
+            echo "| shellcheck | ${{ steps.shell.outcome }} |"
+            echo "| workflow yaml | ${{ steps.yaml.outcome }} |"
+            echo "| python | ${{ steps.py.outcome }} |"
+            echo "| analyze strict | ${{ steps.analyze.outcome }} |"
+            echo "| dart format | ${{ steps.fmt.outcome }} |"
+            echo "| kotlin compile | ${{ steps.kotlin.outcome }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for o in "${{ steps.secrets.outcome }}" "${{ steps.shell.outcome }}" "${{ steps.yaml.outcome }}" "${{ steps.py.outcome }}" "${{ steps.analyze.outcome }}" "${{ steps.kotlin.outcome }}"; do
+            [ "$o" = "success" ] || exit 1
+          done
