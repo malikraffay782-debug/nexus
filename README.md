@@ -3,11 +3,69 @@
 **Mobile game + code studio** on device: Flutter Studio UI, embedded Linux (proot) for Python/tools, and a **3D-oriented scene foundation** you fill yourself.
 
 - **Repo:** https://github.com/malikraffay782-debug/nexus  
-- **Bug hunt:** see **§11** (open bug list, severity + suggested fix order)  
+- **Where we are right now:** see **§0** (agent handoff, read first)  
+- **Bug hunt / security audit:** see **§11** and **§12**  
 - **Package ID:** `com.nexus.studio`  
 - **Min SDK 26 · Target 34 · Compile 35** · primary ABI `arm64-v8a`
 
 This README is for **humans and agents** continuing the project. Prefer small steps; do not treat the 3D stack as “done.”
+
+---
+
+## 0. Current status (agent handoff — read this first)
+
+*Last updated: 2026-12-05. Update this section at the end of every working session.*
+
+**Snapshot**
+
+| Area | State |
+|------|-------|
+| App | Flutter Studio + embedded proot runtime (Python). Projects, file tree, code editor, run panel, scene editor (Soft/NDC projection, wireframe meshes) all working. |
+| 3D | Still CPU-only wireframe (`CustomPainter`). **GPU path started:** native GLES2 spike (rotating cube) exists, compiles in CI, **never run on a device yet**. |
+| CI | `Flutter check` green on push. `Deep audit` (manual) passed: Kotlin compile OK, secret scan (tree + full history) clean, shellcheck OK, python golden OK, strict analyze = 0 errors / 0 warnings / 41 infos. Flutter pinned to **3.50.2**. |
+| Bugs | §11 list: all FIXED except **B25** (GPU mesh, intentional foundation gap). |
+| Security | §12: proot download is now sha256-pinned, proot `.so` files untracked, workflows run with `contents: read`. |
+| APK | Not built for the GL spike yet. Build only when the owner says "APK ready karo". |
+
+**What was done most recently (newest first)**
+
+1. CI: Flutter pinned to 3.50.2 in `flutter-check`, `audit-deep`, `build-debug-apk`.
+2. CI: new manual `audit-deep.yml` (no APK; see §6).
+3. 3D: GLES2 texture spike — `studio/android/app/src/main/kotlin/com/nexus/studio/gl/` + `studio/lib/features/gl_spike/` (see §4b). Opened from Runtime debug → **GL spike**.
+4. Security fixes (§12): proot sha256 pin, untracked `libproot*.so`, least-privilege workflow permissions.
+
+**Not done yet (do not describe as finished)**
+
+- GL spike has not been measured on a real phone (fps, PSS, GPU name). Needs an APK.
+- No real mesh pipeline on the GPU, no LOD/culling, no textures, no lighting.
+- Language downloader UX, in-app export/package.
+- Migration off `package:flutter/material.dart` (deprecated in the pinned Flutter, 38 analyzer infos). Harmless today because Flutter is pinned.
+- `dart format` drift in ~19 files (style only).
+
+**Hard constraints for any agent (owner rules)**
+
+- **2 GB RAM phones are a hard requirement.** Judge every feature against that; say so first if a step may hurt low-end devices and offer a lighter option.
+- One concrete step at a time. Small commits, English messages.
+- **No APK** unless the owner explicitly asks. **No push** unless the owner asks.
+- proot = execution (Python/tools). Flutter = UI / editor / scene chrome. GL rendering is a native render surface owned by the app module, never inside proot.
+- Keep `WorkspacePaths` sandboxing; extend allow-lists deliberately, never remove them.
+- **Never write a PAT/token into any file, commit, log, script or memory.** Pass it only in the environment of a single command.
+- **Do not touch the NXC / wallet files** (`nxc_*`, wallet screens, `wallet-check.yml`, `scripts/install-nxc-lib.sh`). That work is owned separately and is in progress.
+- Heavy work (Gradle, Flutter builds, big downloads) goes to GitHub Actions, not Termux.
+
+**Open decisions for the owner**
+
+- NXC Dart wrappers (`nxc_ffi.dart`, `nxc_bridge.dart`, wallet files) live in this **public** repo. Private library sources must stay private; owner to decide what stays public.
+- The repo is **public** (verified 2026-12-05), while §11 says "keep this repo private". The committed `debug.keystore` is for debug only.
+- After each session: revoke any high-permission token and use a fine-grained, repo-only, short-lived one.
+
+**Operating notes (Termux + tunnel)**
+
+- Work happens in `~/nexus` inside Termux through an MCP `run_command` tunnel. Commands time out after roughly 20–30 s: no long `sleep`/polling loops; poll GitHub with separate short calls.
+- No `/tmp` in Termux (use a folder under `~`). `gh` is not installed; use plain `git` and the GitHub REST API with `curl`.
+- Push without storing a token: a tiny `GIT_ASKPASS` helper that echoes `$NEXUS_PAT`, with the token set only in that command's environment.
+- Trigger a workflow: `POST /repos/malikraffay782-debug/nexus/actions/workflows/<file>/dispatches` with `{"ref":"main"}`. Read results via `/actions/runs/<id>/jobs` and the job logs endpoint.
+- A step with `continue-on-error: true` can show `conclusion: success` while its `outcome` was `failure`; the **Verdict** step in `audit-deep.yml` is the source of truth.
 
 ---
 
@@ -63,17 +121,23 @@ NDC / soft projection, frustum cull, and matrices are **tools in the studio**, n
 ```
 nexus/
 ├── README.md
-├── .github/workflows/build-debug-apk.yml   ← APK: workflow_dispatch ONLY
+├── .github/workflows/
+│   ├── flutter-check.yml                  ← push: analyze + test (no APK)
+│   ├── audit-deep.yml                     ← manual deep audit (no APK)
+│   ├── build-debug-apk.yml                ← APK: workflow_dispatch ONLY
+│   └── wallet-check.yml                   ← NXC wallet checks (owned separately)
 ├── core/native/…                          ← Kotlin runtime / proot / bootstrap
 ├── studio/                                ← Flutter app
 │   ├── android/                           ← Manifest, MainActivity, native libs
+│   │   └── app/src/main/kotlin/com/nexus/studio/gl/   ← GLES2 spike (render only, not proot)
 │   └── lib/
 │       ├── main.dart / app.dart
 │       ├── core/                          ← router, theme, shell
 │       ├── services/                      ← embedded_runtime bridge
 │       └── features/
 │           ├── projects/                  ← list / create / project model
-│           ├── runtime_debug/             ← Initialize, Install Python, debug
+│           ├── runtime_debug/             ← Initialize, Install Python, debug, GL spike button
+│           ├── gl_spike/                  ← debug screen: native GL texture + fps/PSS
 │           ├── settings/
 │           └── workspace/
 │               ├── presentation/
@@ -111,6 +175,8 @@ nexus/
 | Path sandbox | `files/workspace_paths.dart` (`topDirs` + `rootFiles`) |
 | File tree / root notes | `widgets/file_tree_panel.dart`, `files/workspace_file_service.dart` |
 | proot / Python bootstrap | `core/native/…`, `runtime_debug/` |
+| GL spike (GPU path) | `studio/android/app/src/main/kotlin/com/nexus/studio/gl/*.kt`, `features/gl_spike/gl_spike_screen.dart` |
+| CI / audit | `.github/workflows/*.yml`, `scripts/ci-prepare-runtime.sh` |
 | Unsaved guard before Run | `widgets/run_guard.dart` |
 | Run session / panel close | `run/run_session_controller.dart` (`clear` vs `detach`) |
 
@@ -132,10 +198,24 @@ nexus/
 | Camera follows Player **runtime** center in play | Yes | Code path; on-device visual TBD |
 | Mesh ids + wireframe + projected box/planar (crate/sword/chest) | Yes | Yes (`scene_mesh_wire_test`, `projectForWire`) |
 | `scene_draw.py` asset + preferred camera | Yes | Python golden on CI |
+| GLES2 texture spike (native rotating cube) | **Spike only** (compiles in CI, not run on device) | CI Kotlin compile |
 | Full Unity camera / GPU mesh / animation | **No** | — |
 | Auto ground / default level | **No** (by design) | — |
 
 Play modes: **Soft** (default) or **NDC**. New cameras default to `z=-240` so sprites at `z≈0` sit in front of near. Shared Dart↔Python transform is **partial** (visibility golden), not full matrix parity for every rotation.
+
+---
+
+### 4b. GL spike (GPU path, experimental)
+
+Goal: prove a cheap native OpenGL ES 2.0 path before building a real mesh pipeline.
+
+- **Where:** `GlSpikeRenderer.kt` (EGL14 + GLES2 render thread), `GlSpikePlugin.kt` (channel `com.nexus/gl_spike`: `create` / `stats` / `dispose`), registered in `MainActivity.kt`. Flutter side: `features/gl_spike/gl_spike_screen.dart`, reached from Runtime debug → **GL spike**.
+- **How it shows up:** Kotlin draws into a `SurfaceTexture`; Flutter displays it with a `Texture` widget. No PlatformView, no extra package (GLES ships with Android, ~0 install-size cost).
+- **Low-end choices:** 512×512 texture (hard cap 1024), ~30 fps cap, one VBO + one IBO uploaded once, no per-frame allocation, RGBA8888 + 16-bit depth. RGB565 is a possible later optimisation.
+- **Boundary:** rendering only. proot/Python never touches the GPU.
+- **Gotcha for the real pipeline:** the spike uses the standard OpenGL camera (looks down **−Z**). The Dart scene uses look **+Z** with clip `w = +depth`. Convert that convention once (camera/MVP), not per vertex.
+- **Still to do:** run on a real low-end phone and record GPU name, fps and app PSS (shown on the spike screen); only then design mesh upload (indexed VBO, send once; per frame only a 16-float MVP).
 
 ---
 
@@ -182,7 +262,20 @@ Workflow: `.github/workflows/build-debug-apk.yml` → **`workflow_dispatch` only
 - APK only when someone **explicitly** runs the workflow (or asks for “APK ready”)
 
 **Light CI on push** (studio paths): `.github/workflows/flutter-check.yml`  
-→ `flutter analyze` + `flutter test` only (no APK).
+→ `flutter analyze` + `flutter test` + python projection golden only (no APK).
+
+**Workflows (all use `permissions: contents: read`; Flutter pinned to `3.50.2` in the first three):**
+
+| Workflow | Trigger | What it does | Cost |
+|----------|---------|--------------|------|
+| `flutter-check.yml` | push / PR on `studio/**` | analyze (`--no-fatal-infos`), tests, python golden | small |
+| `audit-deep.yml` | **manual** | secret scan (tree + full history, prints names only), shellcheck, workflow YAML parse, python golden, strict analyze (`--fatal-infos`), `dart format` drift (info only), **Kotlin `compileDebugKotlin`** (no APK), then a Verdict summary | medium (~5 min) |
+| `build-debug-apk.yml` | **manual**, only on explicit owner request | prepares runtime (`scripts/ci-prepare-runtime.sh`: sha256-verified bootstrap + proot), builds arm64 debug APK, uploads artifact | heavy |
+| `wallet-check.yml` | push | NXC wallet checks (owned separately, do not edit) | small |
+
+**Why Flutter is pinned:** `channel: stable` alone drifts; the pinned 3.50.2 already marks `package:flutter/material.dart` as deprecated, so an unpinned CI could break without any repo change. Bump the pin deliberately and re-run `audit-deep`.
+
+**Deep audit usage:** Actions → *Deep audit* → Run workflow (or the REST dispatch in §0). Read the **Verdict** step: only `kotlin`, `secrets`, `shell`, `yaml`, `python`, `analyze` gate the run; `format` is informational.
 
 Local:
 
@@ -271,6 +364,11 @@ or stores a chain; it talks to **one node you trust** (your own server), over an
 5. **Phone mesh assign** — DONE (mesh chips on phone inspector; desktop already had them)  
 6. ~~**Custom mesh JSON load**~~ **DONE** — `SceneMeshCache` + `assets/meshes/{id}.json` (≤64 edges, 16KB)  
 7. Optional languages on demand / heavier mesh formats later  
+8. **Pin Flutter in CI** — **DONE** (3.50.2).  
+9. **GL spike on a real low-end phone** — needs an APK (owner must ask). Record GPU name, fps, app PSS from the spike screen. Decide GLES2 vs anything heavier **only after** these numbers.  
+10. **GL mesh path (priority D)** — after step 9: indexed VBO upload once, per-frame MVP only, +Z→GL convention conversion once, low-poly defaults, hard caps on scene size, unload unused meshes.  
+11. Small hygiene (optional, no behaviour change): remove 3 unnecessary imports; migrate off deprecated `material.dart`; run `dart format`.  
+12. Language downloader UX (priority E) — only after the 3D loop is stable.  
 
 ---
 
@@ -280,7 +378,7 @@ Built to become a serious open or productized mobile studio. Keep the stage empt
 
 ---
 
-## 11. Bug hunt report — 2026-11-24 (static review, nothing fixed yet)
+## 11. Bug hunt report — 2026-11-24 (static review; fixes tracked per item)
 
 **Scope / method.** Read-only code review of commit `4dac66a` (`refactor(scene): extract SceneNodeChrome`),
 done in Termux. Files reviewed: `workspace_paths.dart`, `workspace_file_service.dart`, `workspace_files_controller.dart`,
@@ -291,7 +389,7 @@ done in Termux. Files reviewed: `workspace_paths.dart`, `workspace_file_service.
 **Not done:** no `flutter analyze` / `flutter test` / device run (heavy work stays in GitHub Actions). Not reviewed:
 `workspace_scene_tab.dart` (1.8k lines), `scene_model.dart`, `BootstrapManager.kt`, `PackageManager.kt`, installers.
 Items marked *(verify)* need a device check.
-**Status of every item below: OPEN** (no code was changed in this step).
+**Status (updated 2026-12-05):** the original review was read-only. Per-row status is in the tables; all items are now FIXED except **B25** (GPU mesh, intentional foundation gap, being addressed by the GL spike in §4b).
 
 Severity: **H** = blocks stability / 3D / 2 GB phones, **M** = real bug or clear perf risk, **L** = small / hygiene.
 
@@ -347,7 +445,7 @@ Severity: **H** = blocks stability / 3D / 2 GB phones, **M** = real bug or clear
 | ID | Sev | Where | Problem | Suggested fix |
 |----|-----|-------|---------|---------------|
 | B15 | M | .gitignore | FIXED — secrets/ and __pycache__ on separate lines. | — |
-| B17 | info | `studio/android/keystore/debug.keystore` | Debug keystore is committed on purpose (stable CI installs). Fine for debug, **never** use it for release / Play Store. Keep this repo private. | — |
+| B17 | info | `studio/android/keystore/debug.keystore` | Debug keystore is committed on purpose (stable CI installs). Fine for debug, **never** use it for release / Play Store. The repo is currently **public** (checked 2026-12-05), so treat this key as public. | — |
 
 ### 11.6 Checked and OK (no action)
 
@@ -366,4 +464,25 @@ Severity: **H** = blocks stability / 3D / 2 GB phones, **M** = real bug or clear
 5. **B15** — `.gitignore` newline fix (tiny; do early before any secrets are added).
 6. ~~All listed bug-hunt items~~ **DONE** (B25 is intentional foundation gap).
 
-*Last updated: B1+B2 fixed. Update status of an item when it is fixed (add the commit hash).*
+*Update status of an item when it is fixed (add the commit hash).*
+
+---
+
+## 12. Security audit — 2026-12-05
+
+Read-only review of manifest, Gradle, workflows, scripts, Kotlin runtime and `WorkspacePaths`, plus the manual `audit-deep` run (secret scan over the whole git history).
+
+**Good (no action):** `WorkspacePaths` (no `..`, no absolute paths, symlink rejects, depth cap, allow-list); `ProjectMount` project-id regex + canonical-parent check; bootstrap zip extraction has zip-slip and symlink-escape checks; `hasBinary` and package names are regex-validated (no shell injection); `allowBackup=false`; cleartext traffic blocked by default; scene/mesh size caps; no tokens or private keys in the tree or in history.
+
+| ID | Sev | Finding | Status |
+|----|-----|---------|--------|
+| S1 | M | `proot-aarch64.zip` (third-party release, executed on device) was downloaded without a hash check. | **FIXED** — sha256 pinned in `scripts/ci-prepare-runtime.sh` (trust-on-first-use of the current release; re-pin deliberately when updating `PROOT_REL`). |
+| S2 | L | `libproot*.so` were tracked although `.gitignore` ignores them (CI re-downloads them anyway). | **FIXED** — untracked (`git rm --cached`). |
+| S3 | L | Workflows had no `permissions:` block (default token rights). | **FIXED** for `flutter-check`, `build-debug-apk`, `audit-deep` (`contents: read`). `wallet-check.yml` left untouched (NXC). |
+| S4 | info | `RuntimePlugin.runCommand` can run any shell string, inside proot, from the app only. Fine today; never feed it user/network input. | OPEN (by design) |
+| S5 | info | NXC Dart wrappers are committed in a public repo. | OPEN — owner decision (§0) |
+| S6 | info | Repo is public; `debug.keystore` is committed. Debug only, never for release. | OPEN — owner decision |
+| S7 | info | CI Flutter version was unpinned. | **FIXED** — pinned to 3.50.2. |
+
+**Token hygiene:** a PAT pasted in chat counts as exposed. Revoke it after the session and use a fine-grained token limited to this repo (Contents + Actions), 1-day expiry. Never put it in files, commits, logs, scripts or memory.
+
