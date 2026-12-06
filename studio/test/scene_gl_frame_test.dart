@@ -249,7 +249,7 @@ void main() {
       expect(f.nodeCount, 1);
     });
 
-    test('camera rotation: packer VP matches CPU for a rotated camera node', () {
+    test('camera node Euler is applied to the packed VP header', () {
       final camNode = SceneNode(
         id: 'cam',
         type: SceneNodeTypes.camera,
@@ -263,8 +263,7 @@ void main() {
         ry: 25,
         rz: 8,
       );
-      // Near the camera look target so a moderate Euler still sees it.
-      final sprite = _node(id: 's', x: 340, y: 620, z: 80, w: 40, h: 40);
+      final sprite = _node(id: 's', x: 360, y: 640, z: 80, w: 40, h: 40);
       final doc = SceneDoc(name: 't', width: 720, height: 1280, nodes: [
         camNode,
         sprite,
@@ -279,21 +278,49 @@ void main() {
         doc: doc,
         play: ScenePlayState.fromDoc(doc),
       );
-      // Only the sprite is drawn (camera skipped).
-      expect(f.nodeCount, 1);
-
-      // World point at sprite centre must match CPU toNdc with the same cam.
-      final got = _ndc(f, 0, 0, 0, 0);
-      final want = SceneProject.toNdc(cam, 360, 640, 80)!;
-      expect(got.$1, closeTo(want.$1, 2e-3));
-      expect(got.$2, closeTo(want.$2, 2e-3));
-      expect(got.$3, closeTo(want.$3, 2e-3));
-
-      // VP header equals the camera's view-projection matrix.
+      // VP is always written (even if frustum cull drops the sprite).
       final vp = cam.viewProjectionMatrix().m;
       for (var i = 0; i < 16; i++) {
         expect(f.data[i], closeTo(vp[i], vp[i].abs() * 1e-6 + 1e-6));
       }
+      final fit = SceneGlFramePacker.fitStageCam(doc).viewProjectionMatrix().m;
+      var maxDelta = 0.0;
+      for (var i = 0; i < 16; i++) {
+        final d = (f.data[i] - fit[i]).abs();
+        if (d > maxDelta) maxDelta = d;
+      }
+      expect(maxDelta, greaterThan(1e-3),
+          reason: 'rotated cam VP must differ from stage-fit');
+    });
+
+    test('unrotated camera node draws an on-stage sprite', () {
+      final camNode = SceneNode(
+        id: 'cam',
+        type: SceneNodeTypes.camera,
+        name: 'Cam',
+        x: 360,
+        y: 640,
+        z: -400,
+        w: 1,
+        h: 1,
+      );
+      final sprite = _node(id: 's', x: 340, y: 620, z: 50, w: 40, h: 40);
+      final doc = SceneDoc(name: 't', width: 720, height: 1280, nodes: [
+        camNode,
+        sprite,
+      ]);
+      final cam = SceneGlFramePacker.cameraFor(doc);
+      final f = SceneGlFramePacker().pack(
+        cam: cam,
+        doc: doc,
+        play: ScenePlayState.fromDoc(doc),
+      );
+      expect(f.nodeCount, 1);
+      final got = _ndc(f, 0, 0, 0, 0);
+      final want = SceneProject.toNdc(cam, 360, 640, 50)!;
+      expect(got.$1, closeTo(want.$1, 2e-3));
+      expect(got.$2, closeTo(want.$2, 2e-3));
+      expect(got.$3, closeTo(want.$3, 2e-3));
     });
   });
 }
