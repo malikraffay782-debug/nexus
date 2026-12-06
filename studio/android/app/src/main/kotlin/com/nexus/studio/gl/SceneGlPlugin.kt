@@ -49,41 +49,20 @@ class SceneGlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 renderer = glRenderer
                 result.success(texEntry.id())
             }
-            "syncScene" -> {
-                val camMap = call.argument<Any>("camera") as? Map<*, *>
-                val rawNodes = call.argument<Any>("nodes") as? List<*> ?: emptyList<Any>()
+            "syncFrame" -> {
+                val data = call.argument<Any>("data") as? FloatArray
+                    ?: return result.error("ARG", "data must be a Float32List", null)
+                val count = (call.argument<Any>("count") as? Number)?.toInt()
+                    ?: return result.error("ARG", "Missing count", null)
+                val meshes = (call.argument<Any>("meshes") as? List<*>)
+                    ?.map { it as? String ?: "crate" }
+                    ?: return result.error("ARG", "meshes must be a list of strings", null)
 
-                val cam = GlCameraState(
-                    x = camMap.floatVal("x", 0f),
-                    y = camMap.floatVal("y", 0f),
-                    z = camMap.floatVal("z", -6f),
-                    fovDeg = camMap.floatVal("fov", 55f),
-                    near = camMap.floatVal("near", 0.1f),
-                    far = camMap.floatVal("far", 100f)
-                )
-
-                val nodes = rawNodes.take(SceneGlRenderer.MAX_NODES_PER_FRAME).mapNotNull { item ->
-                    val n = item as? Map<*, *> ?: return@mapNotNull null
-                    GlNodeInstance(
-                        id = n["id"] as? String ?: "",
-                        meshId = n["meshId"] as? String ?: "crate",
-                        x = n.floatVal("x", 0f),
-                        y = n.floatVal("y", 0f),
-                        z = n.floatVal("z", 0f),
-                        sx = n.floatVal("sx", 1f),
-                        sy = n.floatVal("sy", 1f),
-                        sz = n.floatVal("sz", 1f),
-                        rx = n.floatVal("rx", 0f),
-                        ry = n.floatVal("ry", 0f),
-                        rz = n.floatVal("rz", 0f),
-                        r = n.floatVal("r", 0.25f),
-                        g = n.floatVal("g", 0.85f),
-                        b = n.floatVal("b", 0.65f),
-                        a = n.floatVal("a", 1f)
-                    )
+                // No renderer yet (before "create") is not an error: nothing to draw into.
+                val accepted = renderer?.updateFrame(data, count, meshes) ?: true
+                if (!accepted) {
+                    return result.error("FRAME", "Packed frame breaks the layout contract", null)
                 }
-
-                renderer?.updateScene(GlSceneSnapshot(cam, nodes))
                 result.success(null)
             }
             "uploadMesh" -> {
@@ -147,10 +126,6 @@ class SceneGlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             out[i] = v.toShort()
         }
         return out
-    }
-
-    private fun Map<*, *>?.floatVal(key: String, default: Float): Float {
-        return (this?.get(key) as? Number)?.toFloat() ?: default
     }
 
     private fun disposeCurrent() {

@@ -70,6 +70,18 @@ class SceneGlFramePacker {
     );
   }
 
+  /// The doc's camera node when it has one (first in list order), otherwise
+  /// [fitStageCam]. Both use the same stage size.
+  static SceneCamFrame cameraFor(SceneDoc doc) {
+    final fit = fitStageCam(doc);
+    return SceneCamFrame.fromNodes(
+          doc.nodes,
+          stageW: fit.stageW,
+          stageH: fit.stageH,
+        ) ??
+        fit;
+  }
+
   SceneGlFrame pack({
     required SceneCamFrame cam,
     required SceneDoc doc,

@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_gl_controller.dart';
+import 'package:nexus_studio/features/workspace/scene/scene_gl_frame.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_model.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_play_state.dart';
 
@@ -24,18 +27,25 @@ void main() {
   });
 
   /// Runs one sync through the mocked channel and returns its arguments.
-  Future<Map<Object?, Object?>> sync(List<SceneNode> nodes) async {
-    final doc = SceneDoc(name: 't', nodes: nodes);
+  Future<Map<Object?, Object?>> syncDoc(SceneDoc doc) async {
     final controller = SceneGlController();
     await controller.initialize();
     await controller.syncScene(doc, ScenePlayState.fromDoc(doc));
-    final call = calls.lastWhere((c) => c.method == 'syncScene');
+    final call = calls.lastWhere((c) => c.method == 'syncFrame');
     controller.dispose();
     return call.arguments as Map<Object?, Object?>;
   }
 
-  List<Map<Object?, Object?>> nodesOf(Map<Object?, Object?> args) =>
-      (args['nodes']! as List<Object?>).cast<Map<Object?, Object?>>();
+  Future<Map<Object?, Object?>> sync(List<SceneNode> nodes) =>
+      syncDoc(SceneDoc(name: 't', nodes: nodes));
+
+  /// First 16 floats of a packed frame = the view-projection matrix.
+  void expectViewProjection(Float32List data, List<double> want) {
+    for (var i = 0; i < SceneGlFramePacker.vpFloats; i++) {
+      expect(data[i], closeTo(want[i], want[i].abs() * 1e-5 + 1e-6),
+          reason: 'vp[$i]');
+    }
+  }
 
   test('initialize stores the texture id from the platform', () async {
     final controller = SceneGlController();
@@ -44,37 +54,27 @@ void main() {
     controller.dispose();
   });
 
-  test('stage px become world units (/64) with Y flipped', () async {
+  test('syncScene sends one packed frame (vp + one record per node)', () async {
     final args = await sync(const [
-      SceneNode(
-        id: 'a',
-        type: SceneNodeTypes.sprite,
-        name: 'A',
-        x: 64,
-        y: 128,
-        z: 64,
-        w: 128,
-        h: 64,
-        mesh: 'chest',
-      ),
+      SceneNode(id: 'a', type: SceneNodeTypes.sprite, name: 'A', x: 0, y: 0),
+      SceneNode(id: 'b', type: SceneNodeTypes.sprite, name: 'B', x: 9, y: 9),
     ]);
-    final n = nodesOf(args).single;
-    expect(n['meshId'], 'chest');
-    expect(n['x'], 1.0);
-    expect(n['y'], -2.0);
-    expect(n['z'], 1.0);
-    expect(n['sx'], 2.0);
-    expect(n['sy'], 1.0);
+    final data = args['data']! as Float32List;
+    expect(args['count'], 2);
+    expect(
+      data.length,
+      SceneGlFramePacker.vpFloats + 2 * SceneGlFramePacker.nodeStride,
+    );
   });
 
   test('empty mesh falls back to crate', () async {
     final args = await sync(const [
       SceneNode(id: 'a', type: SceneNodeTypes.sprite, name: 'A', x: 0, y: 0),
     ]);
-    expect(nodesOf(args).single['meshId'], 'crate');
+    expect(args['meshes'], ['crate']);
   });
 
-  test('rz is negated so GL roll matches the editor (clockwise)', () async {
+  test('each mesh is listed once and records index into that table', () async {
     final args = await sync(const [
       SceneNode(
         id: 'a',
@@ -82,10 +82,25 @@ void main() {
         name: 'A',
         x: 0,
         y: 0,
-        rz: 30,
+        mesh: 'chest',
+      ),
+      SceneNode(id: 'b', type: SceneNodeTypes.sprite, name: 'B', x: 0, y: 0),
+      SceneNode(
+        id: 'c',
+        type: SceneNodeTypes.sprite,
+        name: 'C',
+        x: 0,
+        y: 0,
+        mesh: 'chest',
       ),
     ]);
-    expect(nodesOf(args).single['rz'], -30.0);
+    final data = args['data']! as Float32List;
+    expect(args['meshes'], ['chest', 'crate']);
+    double meshIndexOf(int node) =>
+        data[SceneGlFramePacker.vpFloats +
+            node * SceneGlFramePacker.nodeStride +
+            SceneGlFramePacker.meshOffset];
+    expect([meshIndexOf(0), meshIndexOf(1), meshIndexOf(2)], [0, 1, 0]);
   });
 
   test('node list is capped at maxNodesPerFrame', () async {
@@ -100,11 +115,17 @@ void main() {
         ),
     ];
     final args = await sync(nodes);
-    expect(nodesOf(args).length, SceneGlController.maxNodesPerFrame);
+    final data = args['data']! as Float32List;
+    expect(args['count'], SceneGlController.maxNodesPerFrame);
+    expect(
+      data.length,
+      SceneGlFramePacker.vpFloats +
+          SceneGlController.maxNodesPerFrame * SceneGlFramePacker.nodeStride,
+    );
   });
 
-  test('camera node drives the camera and is not drawn as a node', () async {
-    final args = await sync(const [
+  test('camera node drives the view and is not drawn as a node', () async {
+    final doc = SceneDoc(name: 't', nodes: const [
       SceneNode(
         id: 'c',
         type: SceneNodeTypes.camera,
@@ -118,22 +139,50 @@ void main() {
       ),
       SceneNode(id: 'a', type: SceneNodeTypes.sprite, name: 'A', x: 0, y: 0),
     ]);
-    final cam = args['camera']! as Map<Object?, Object?>;
-    expect(cam['x'], 1.0);
-    expect(cam['y'], -1.0);
-    expect(cam['z'], -6.0);
-    expect(cam['fov'], 70.0);
-    expect(cam['near'], 0.5);
-    expect(cam['far'], 200.0);
-    expect(nodesOf(args).length, 1);
+    final args = await syncDoc(doc);
+    final data = args['data']! as Float32List;
+    expect(args['count'], 1);
+    expectViewProjection(
+      data,
+      SceneGlFramePacker.cameraFor(doc).viewProjectionMatrix().m,
+    );
+    // And it really is the camera node's view, not the fallback.
+    final fit = SceneGlFramePacker.fitStageCam(doc).viewProjectionMatrix().m;
+    expect(
+      [for (var i = 0; i < 16; i++) (data[i] - fit[i]).abs()].reduce(
+        (a, b) => a > b ? a : b,
+      ),
+      greaterThan(1e-3),
+    );
   });
 
-  test('without a camera node the default camera is used', () async {
-    final args = await sync(const [
+  test('without a camera node the stage-fit camera is used', () async {
+    final doc = SceneDoc(name: 't', nodes: const [
       SceneNode(id: 'a', type: SceneNodeTypes.sprite, name: 'A', x: 0, y: 0),
     ]);
-    final cam = args['camera']! as Map<Object?, Object?>;
-    expect(cam['z'], -6.0);
-    expect(cam['fov'], 55.0);
+    final args = await syncDoc(doc);
+    expectViewProjection(
+      args['data']! as Float32List,
+      SceneGlFramePacker.fitStageCam(doc).viewProjectionMatrix().m,
+    );
+  });
+
+  test('custom meshes that left the scene are unloaded', () async {
+    final doc = SceneDoc(name: 't', nodes: const [
+      SceneNode(id: 'a', type: SceneNodeTypes.sprite, name: 'A', x: 0, y: 0),
+    ]);
+    final controller = SceneGlController();
+    await controller.initialize();
+    await controller.uploadCustomMesh(
+      'gone',
+      const [0, 0, 0, 1, 0, 0, 0, 1, 0],
+      const [0, 1, 2],
+    );
+    await controller.syncScene(doc, ScenePlayState.fromDoc(doc));
+    final unload = calls.lastWhere((c) => c.method == 'unloadMeshes');
+    expect((unload.arguments as Map<Object?, Object?>)['activeMeshIds'], [
+      'crate',
+    ]);
+    controller.dispose();
   });
 }

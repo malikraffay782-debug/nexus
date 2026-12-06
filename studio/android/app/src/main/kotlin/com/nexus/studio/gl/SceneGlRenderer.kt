@@ -14,36 +14,17 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
-data class GlNodeInstance(
-    val id: String,
-    val meshId: String,
-    val x: Float,
-    val y: Float,
-    val z: Float,
-    val sx: Float,
-    val sy: Float,
-    val sz: Float,
-    val rx: Float,
-    val ry: Float,
-    val rz: Float,
-    val r: Float,
-    val g: Float,
-    val b: Float,
-    val a: Float
-)
-
-data class GlCameraState(
-    val x: Float = 0f,
-    val y: Float = 0f,
-    val z: Float = -6f,
-    val fovDeg: Float = 55f,
-    val near: Float = 0.1f,
-    val far: Float = 100f
-)
-
-data class GlSceneSnapshot(
-    val camera: GlCameraState = GlCameraState(),
-    val nodes: List<GlNodeInstance> = emptyList()
+/**
+ * One packed frame from Dart (`SceneGlFramePacker`): 16 floats of
+ * view-projection, then [count] records of 21 floats (model 16, rgba 4,
+ * mesh-table index 1). Column-major float32; Dart owns every convention and
+ * Kotlin only draws. [data] is a fresh array per channel message (the codec
+ * decodes a copy), so it is handed to the render thread without copying.
+ */
+private class PackedFrame(
+    val data: FloatArray,
+    val count: Int,
+    val meshes: List<String>
 )
 
 private class GpuMesh(
@@ -63,6 +44,12 @@ class SceneGlRenderer(
         const val MAX_VERTICES_PER_MESH = 2048
         const val MAX_INDICES_PER_MESH = 4096
         const val MAX_NODES_PER_FRAME = 128
+
+        // Packed frame layout: must match SceneGlFramePacker (Dart).
+        const val VP_FLOATS = 16
+        const val NODE_STRIDE = 21
+        private const val COLOR_OFFSET = 16
+        private const val MESH_OFFSET = 20
         private const val TARGET_FRAME_MS = 33L // ~30 fps cap
 
         private const val VERTEX_SHADER = """
@@ -83,18 +70,12 @@ class SceneGlRenderer(
     }
 
     private val running = AtomicBoolean(true)
-    private val snapshotRef = AtomicReference(GlSceneSnapshot())
+    private val frameRef = AtomicReference<PackedFrame?>(null)
     private val glTasks = ConcurrentLinkedQueue<Runnable>()
     private val meshCache = LinkedHashMap<String, GpuMesh>(16, 0.75f, true)
 
-    // Pre-allocated matrices (no per-frame allocation, no multiplyMM aliasing)
-    private val projMatrix = FloatArray(16)
-    private val viewMatrix = FloatArray(16)
-    private val tempMatrix = FloatArray(16)
-    private val vpMatrix = FloatArray(16)
-    private val modelMatrix = FloatArray(16)
+    // Pre-allocated (no per-frame allocation). Dart owns every other matrix.
     private val mvpMatrix = FloatArray(16)
-    private val zFlipMatrix = FloatArray(16)
 
     private var eglDisplay: EGLDisplay = EGL14.EGL_NO_DISPLAY
     private var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
@@ -107,20 +88,19 @@ class SceneGlRenderer(
     private var thread: Thread? = null
 
     fun start() {
-        // Convert Nexus +Z forward convention -> OpenGL -Z convention once
-        Matrix.setIdentityM(zFlipMatrix, 0)
-        zFlipMatrix[10] = -1f
-
         thread = Thread({ runLoop() }, "nexus-scene-gl").apply { start() }
     }
 
-    fun updateScene(snapshot: GlSceneSnapshot) {
-        val capped = if (snapshot.nodes.size > MAX_NODES_PER_FRAME) {
-            snapshot.copy(nodes = snapshot.nodes.subList(0, MAX_NODES_PER_FRAME))
-        } else {
-            snapshot
-        }
-        snapshotRef.set(capped)
+    /**
+     * Accepts a packed frame from Dart. Returns false (frame ignored) when it
+     * breaks the size contract, so the plugin can report it instead of drawing
+     * garbage.
+     */
+    fun updateFrame(data: FloatArray, count: Int, meshes: List<String>): Boolean {
+        if (count < 0 || count > MAX_NODES_PER_FRAME) return false
+        if (data.size < VP_FLOATS + count * NODE_STRIDE) return false
+        frameRef.set(PackedFrame(data, count, meshes))
+        return true
     }
 
     fun queueMeshUpload(meshId: String, vertices: FloatArray, indices: ShortArray) {
@@ -244,41 +224,28 @@ class SceneGlRenderer(
         GLES20.glUseProgram(program)
         GLES20.glEnableVertexAttribArray(aPosLoc)
 
-        val snap = snapshotRef.get()
-        val cam = snap.camera
-        val aspect = width.toFloat() / height.coerceAtLeast(1).toFloat()
-        val safeNear = cam.near.coerceAtLeast(0.05f)
-        val safeFar = cam.far.coerceAtLeast(safeNear + 1f)
+        val frame = frameRef.get() ?: run {
+            GLES20.glDisableVertexAttribArray(aPosLoc)
+            return
+        }
+        val data = frame.data
 
-        Matrix.perspectiveM(projMatrix, 0, cam.fovDeg.coerceIn(20f, 110f), aspect, safeNear, safeFar)
+        for (i in 0 until frame.count) {
+            val o = VP_FLOATS + i * NODE_STRIDE
+            val meshId = frame.meshes.getOrNull(data[o + MESH_OFFSET].toInt()) ?: "crate"
+            val mesh = meshCache[meshId] ?: meshCache["crate"] ?: continue
 
-        // Correct look-at for Nexus +Z forward + zFlipMatrix.
-        // Default cam.z = -6 means we place eye at +6 in GL space after flip.
-        val eyeZ = -cam.z
-        Matrix.setLookAtM(
-            viewMatrix, 0,
-            cam.x, cam.y, eyeZ,
-            cam.x, cam.y, eyeZ - 1f,
-            0f, 1f, 0f
-        )
-
-        // Apply +Z -> GL conversion once in VP matrix using separate tempMatrix
-        Matrix.multiplyMM(tempMatrix, 0, viewMatrix, 0, zFlipMatrix, 0)
-        Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, tempMatrix, 0)
-
-        for (node in snap.nodes) {
-            val mesh = meshCache[node.meshId] ?: meshCache["crate"] ?: continue
-
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, node.x, node.y, node.z)
-            if (node.rz != 0f) Matrix.rotateM(modelMatrix, 0, node.rz, 0f, 0f, 1f)
-            if (node.ry != 0f) Matrix.rotateM(modelMatrix, 0, node.ry, 0f, 1f, 0f)
-            if (node.rx != 0f) Matrix.rotateM(modelMatrix, 0, node.rx, 1f, 0f, 0f)
-            Matrix.scaleM(modelMatrix, 0, node.sx, node.sy, node.sz)
-            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-
+            // mvp = viewProjection (data[0..15]) x model (this record).
+            // No convention is derived here; Dart decided all of them.
+            Matrix.multiplyMM(mvpMatrix, 0, data, 0, data, o)
             GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-            GLES20.glUniform4f(uColorLoc, node.r, node.g, node.b, node.a)
+            GLES20.glUniform4f(
+                uColorLoc,
+                data[o + COLOR_OFFSET],
+                data[o + COLOR_OFFSET + 1],
+                data[o + COLOR_OFFSET + 2],
+                data[o + COLOR_OFFSET + 3]
+            )
 
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, mesh.vboId)
             GLES20.glVertexAttribPointer(aPosLoc, 3, GLES20.GL_FLOAT, false, 12, 0)
