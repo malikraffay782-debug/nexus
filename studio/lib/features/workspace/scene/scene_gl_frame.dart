@@ -39,6 +39,7 @@ class SceneGlFrame {
 ///
 /// Record layout (21 floats): model (16, column-major) · r g b a (4) ·
 /// mesh-table index (1). One reusable buffer; no per-node allocation.
+/// Nodes outside the camera frustum are skipped ([SceneProject.aabbVisible]).
 class SceneGlFramePacker {
   SceneGlFramePacker();
 
@@ -94,12 +95,12 @@ class SceneGlFramePacker {
 
     final table = <String, int>{};
     var count = 0;
+    // One VP for the whole pack — frustum cull before writing records so
+    // off-screen nodes never reach the GPU (2 GB / fill win).
+    final vpMat = cam.viewProjectionMatrix();
     for (final node in doc.nodes) {
       if (node.isCamera) continue;
       if (count >= maxNodes) break;
-
-      final mesh = node.mesh.isEmpty ? 'crate' : node.mesh;
-      final meshIndex = table.putIfAbsent(mesh, () => table.length);
 
       final off = play.runtimeOffset(node);
       final w = _size(node.w);
@@ -107,9 +108,28 @@ class SceneGlFramePacker {
       final d = (node.zDepth.isFinite && node.zDepth > 1e-3)
           ? node.zDepth
           : minDepthPx;
-      final cx = node.x + off.dx + w * 0.5;
-      final cy = node.y + off.dy + h * 0.5;
+      final left = node.x + off.dx;
+      final top = node.y + off.dy;
       final cz = play.worldZ(node);
+
+      if (!SceneProject.aabbVisible(
+        cam,
+        left,
+        top,
+        w,
+        h,
+        cz,
+        zDepth: d,
+        mode: SceneProjectMode.ndc,
+        viewProjection: vpMat,
+      )) {
+        continue;
+      }
+
+      final mesh = node.mesh.isEmpty ? 'crate' : node.mesh;
+      final meshIndex = table.putIfAbsent(mesh, () => table.length);
+      final cx = left + w * 0.5;
+      final cy = top + h * 0.5;
 
       final o = vpFloats + count * nodeStride;
       _writeModel(o, cx, cy, cz, w, h, d, node.rx, node.ry, node.rz);

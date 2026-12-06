@@ -225,6 +225,21 @@ void main() {
       }
     });
 
+    test('frustum cull drops nodes fully outside the camera', () {
+      final inside = _node(id: 'in', x: 100, y: 100, z: 0, w: 40, h: 40);
+      // Far outside the 800×600 stage-fit view.
+      final outside = _node(id: 'out', x: 9000, y: 9000, z: 0, w: 40, h: 40);
+      final f = _pack([inside, outside]);
+      expect(f.nodeCount, 1);
+    });
+
+    test('frustum cull keeps a large node that covers the screen', () {
+      // AABB that straddles the whole stage must not be false-culled.
+      final wall = _node(id: 'wall', x: -200, y: -200, z: 0, w: 1200, h: 1000);
+      final f = _pack([wall]);
+      expect(f.nodeCount, 1);
+    });
+
     test('camera rotation: packer VP matches CPU for a rotated camera node', () {
       final camNode = SceneNode(
         id: 'cam',
