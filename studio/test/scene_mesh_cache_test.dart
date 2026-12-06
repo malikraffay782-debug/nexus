@@ -62,7 +62,6 @@ void main() {
     expect(SceneMeshes.normalize('crate'), SceneMeshes.crate);
     expect(SceneMeshes.normalize('Bad Id!'), SceneMeshes.none);
   });
-}
 
   group('SceneMeshCache.parseMeshAsset solid', () {
     test('parses vertices + indices solid', () {
@@ -115,3 +114,4 @@ void main() {
       expect(SceneMeshCache.parseMeshAsset(json), isNull);
     });
   });
+}
