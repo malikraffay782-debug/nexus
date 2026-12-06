@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
 
 import 'scene_mesh_wire.dart';
 
