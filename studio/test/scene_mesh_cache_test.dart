@@ -63,3 +63,55 @@ void main() {
     expect(SceneMeshes.normalize('Bad Id!'), SceneMeshes.none);
   });
 }
+
+  group('SceneMeshCache.parseMeshAsset solid', () {
+    test('parses vertices + indices solid', () {
+      const json = '''
+      {
+        "version": 1,
+        "vertices": [-0.5,-0.5,0, 0.5,-0.5,0, 0.5,0.5,0, -0.5,0.5,0],
+        "indices": [0,1,2, 0,2,3]
+      }
+      ''';
+      final asset = SceneMeshCache.parseMeshAsset(json);
+      expect(asset, isNotNull);
+      expect(asset!.hasSolid, isTrue);
+      expect(asset.edges, isEmpty);
+      expect(asset.vertices!.length, 12);
+      expect(asset.indices, [0, 1, 2, 0, 2, 3]);
+    });
+
+    test('parses edges + solid together', () {
+      const json = '''
+      {
+        "edges": [{"a":[-0.5,-0.5],"b":[0.5,-0.5]}],
+        "vertices": [0,0,0, 1,0,0, 0,1,0],
+        "indices": [0,1,2]
+      }
+      ''';
+      final asset = SceneMeshCache.parseMeshAsset(json);
+      expect(asset, isNotNull);
+      expect(asset!.edges.length, 1);
+      expect(asset.hasSolid, isTrue);
+    });
+
+    test('rejects partial solid and bad index', () {
+      expect(
+        SceneMeshCache.parseMeshAsset('{"vertices":[0,0,0]}'),
+        isNull,
+      );
+      expect(
+        SceneMeshCache.parseMeshAsset(
+          '{"vertices":[0,0,0,1,0,0,0,1,0],"indices":[0,1,9]}',
+        ),
+        isNull,
+      );
+    });
+
+    test('rejects too many vertices', () {
+      final verts = List.filled((SceneMeshCache.maxVertices + 1) * 3, 0.1);
+      final json =
+          '{"vertices":[${verts.join(",")}],"indices":[0,1,2]}';
+      expect(SceneMeshCache.parseMeshAsset(json), isNull);
+    });
+  });

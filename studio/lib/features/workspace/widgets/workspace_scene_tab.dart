@@ -145,16 +145,21 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     unawaited(_uploadCustomMeshesForDoc(_doc));
   }
 
-  /// Push custom wire meshes to GLES as thin solid quads (once per id).
+  /// Push custom meshes to GLES: prefer JSON solid, else wire→thin quads.
   Future<void> _uploadCustomMeshesForDoc(SceneDoc? doc) async {
     final gl = _gl;
     if (gl == null || doc == null || !_gpuEnabled) return;
     for (final n in doc.nodes) {
       final id = SceneMeshCache.customId(n.mesh);
       if (id.isEmpty) continue;
-      final edges = _meshes.edges(id);
-      if (edges == null || edges.isEmpty) continue;
-      final gpu = SceneMeshGpu.fromEdges(edges);
+      final asset = _meshes.asset(id);
+      if (asset == null) continue;
+      if (asset.hasSolid) {
+        await gl.uploadCustomMesh(id, asset.vertices!, asset.indices!);
+        continue;
+      }
+      if (asset.edges.isEmpty) continue;
+      final gpu = SceneMeshGpu.fromEdges(asset.edges);
       if (gpu == null) continue;
       await gl.uploadCustomMesh(id, gpu.vertices, gpu.indices);
     }

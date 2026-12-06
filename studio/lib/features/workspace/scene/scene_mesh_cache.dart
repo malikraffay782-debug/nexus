@@ -7,10 +7,34 @@ import 'package:flutter/material.dart';
 import 'scene_mesh_wire.dart';
 import 'scene_model.dart';
 
-/// Loads custom mesh wire JSON from `assets/meshes/{id}.json`.
+/// One custom mesh from `assets/meshes/{id}.json`.
+///
+/// Wire [edges] drive the CPU editor; optional [vertices]/[indices] are the
+/// true solid for GLES. At least one of edges or solid must be present.
+class SceneMeshAsset {
+  const SceneMeshAsset({
+    required this.edges,
+    this.vertices,
+    this.indices,
+  });
+
+  final List<MeshEdge> edges;
+  /// Flat xyz triples in unit space, or null.
+  final List<double>? vertices;
+  /// Triangle indices into [vertices], or null.
+  final List<int>? indices;
+
+  bool get hasSolid =>
+      vertices != null &&
+      indices != null &&
+      vertices!.isNotEmpty &&
+      indices!.isNotEmpty;
+}
+
+/// Loads custom mesh JSON from `assets/meshes/{id}.json`.
 ///
 /// Built-in [SceneMeshes] ids never go through disk — only custom tokens.
-/// Hard caps for 2 GB phones: file size, edge count, entry count.
+/// Hard caps for 2 GB phones: file size, edge/vert/index counts, entry count.
 class SceneMeshCache extends ChangeNotifier {
   SceneMeshCache(this.projectRoot);
 
@@ -18,10 +42,12 @@ class SceneMeshCache extends ChangeNotifier {
 
   static const int maxBytes = 16 * 1024; // 16 KB JSON
   static const int maxEdges = 64;
+  static const int maxVertices = 512; // xyz triples → ≤ 1536 floats
+  static const int maxIndices = 2048;
   static const int maxEntries = 12;
   static const double maxCoord = 2.0;
 
-  final Map<String, List<MeshEdge>> _edges = {};
+  final Map<String, SceneMeshAsset> _assets = {};
   final Set<String> _loading = {};
   final Set<String> _failed = {};
   int _epoch = 0;
@@ -42,7 +68,14 @@ class SceneMeshCache extends ChangeNotifier {
   List<MeshEdge>? edges(String? raw) {
     final id = customId(raw);
     if (id.isEmpty) return null;
-    return _edges[id];
+    return _assets[id]?.edges;
+  }
+
+  /// Optional solid for GLES. Null when the JSON only has wire edges.
+  SceneMeshAsset? asset(String? raw) {
+    final id = customId(raw);
+    if (id.isEmpty) return null;
+    return _assets[id];
   }
 
   bool failed(String? raw) {
@@ -55,7 +88,7 @@ class SceneMeshCache extends ChangeNotifier {
     if (_disposed) return;
     final id = customId(raw);
     if (id.isEmpty) return;
-    if (_edges.containsKey(id) ||
+    if (_assets.containsKey(id) ||
         _failed.contains(id) ||
         _loading.contains(id)) {
       return;
@@ -77,16 +110,16 @@ class SceneMeshCache extends ChangeNotifier {
         return;
       }
       final text = await file.readAsString();
-      final parsed = parseMeshJson(text);
-      if (parsed == null || parsed.isEmpty) {
+      final parsed = parseMeshAsset(text);
+      if (parsed == null) {
         _failed.add(id);
         return;
       }
-      while (_edges.length >= maxEntries) {
-        _edges.remove(_edges.keys.first);
+      while (_assets.length >= maxEntries) {
+        _assets.remove(_assets.keys.first);
       }
       if (_disposed) return;
-      _edges[id] = parsed;
+      _assets[id] = parsed;
       _epoch++;
       notifyListeners();
     } catch (_) {
@@ -96,23 +129,71 @@ class SceneMeshCache extends ChangeNotifier {
     }
   }
 
-  /// Parse mesh JSON → edges. Null on invalid. Pure (testable).
+  /// Parse mesh JSON → edges only (legacy helper for tests / CPU path).
   static List<MeshEdge>? parseMeshJson(String text) {
+    final asset = parseMeshAsset(text);
+    if (asset == null || asset.edges.isEmpty) return null;
+    return asset.edges;
+  }
+
+  /// Full parse: wire edges and/or solid vertices+indices.
+  /// Null when invalid or neither section is usable.
+  static SceneMeshAsset? parseMeshAsset(String text) {
     try {
       final data = jsonDecode(text);
       if (data is! Map) return null;
+
+      final edges = <MeshEdge>[];
       final rawEdges = data['edges'];
-      if (rawEdges is! List || rawEdges.isEmpty) return null;
-      if (rawEdges.length > maxEdges) return null;
-      final out = <MeshEdge>[];
-      for (final item in rawEdges) {
-        if (item is! Map) return null;
-        final a = _point(item['a']);
-        final b = _point(item['b']);
-        if (a == null || b == null) return null;
-        out.add(MeshEdge(a, b));
+      if (rawEdges is List) {
+        if (rawEdges.length > maxEdges) return null;
+        for (final item in rawEdges) {
+          if (item is! Map) return null;
+          final a = _point(item['a']);
+          final b = _point(item['b']);
+          if (a == null || b == null) return null;
+          edges.add(MeshEdge(a, b));
+        }
       }
-      return out;
+
+      List<double>? vertices;
+      List<int>? indices;
+      final rawVerts = data['vertices'];
+      final rawIdx = data['indices'];
+      if (rawVerts is List && rawIdx is List) {
+        if (rawVerts.isEmpty || rawIdx.isEmpty) return null;
+        if (rawVerts.length % 3 != 0) return null;
+        final vCount = rawVerts.length ~/ 3;
+        if (vCount > maxVertices) return null;
+        if (rawIdx.length > maxIndices) return null;
+        if (rawIdx.length % 3 != 0) return null;
+
+        vertices = <double>[];
+        for (final n in rawVerts) {
+          final d = (n as num?)?.toDouble();
+          if (d == null || !d.isFinite || d.abs() > maxCoord) return null;
+          vertices.add(d);
+        }
+        indices = <int>[];
+        for (final n in rawIdx) {
+          final i = (n as num?)?.toInt();
+          if (i == null || i < 0 || i >= vCount) return null;
+          indices.add(i);
+        }
+      } else if (rawVerts != null || rawIdx != null) {
+        // Partial solid is invalid.
+        return null;
+      }
+
+      final hasEdges = edges.isNotEmpty;
+      final hasSolid = vertices != null && indices != null;
+      if (!hasEdges && !hasSolid) return null;
+
+      return SceneMeshAsset(
+        edges: edges,
+        vertices: vertices,
+        indices: indices,
+      );
     } catch (_) {
       return null;
     }
@@ -128,7 +209,7 @@ class SceneMeshCache extends ChangeNotifier {
   }
 
   void disposeCache() {
-    _edges.clear();
+    _assets.clear();
     _loading.clear();
     _failed.clear();
     _epoch++;
