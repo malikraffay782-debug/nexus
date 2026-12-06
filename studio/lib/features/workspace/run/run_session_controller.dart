@@ -69,7 +69,11 @@ class RunSessionController extends ChangeNotifier {
     final phase = _state.phase;
 
     if (phase == RunPhase.checking) {
+      // Invalidate the in-flight run and clear the launch gate. The run()
+      // finally only clears _launching when gen still matches, so without
+      // this a stop-during-checking permanently blocks every later Run.
       _generation++;
+      _launching = false;
       _emit(const RunSessionState(phase: RunPhase.idle));
       return;
     }
@@ -113,6 +117,7 @@ class RunSessionController extends ChangeNotifier {
   Future<void> detach() async {
     _generation++;
     _stopRequested = false;
+    _launching = false;
     final wasBusy = _state.phase.isBusy;
     _emit(const RunSessionState(phase: RunPhase.idle));
     if (wasBusy) await _gateway.stop();

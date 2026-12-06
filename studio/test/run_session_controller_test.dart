@@ -16,9 +16,15 @@ class FakeRunGateway implements RunGateway {
   /// When non-null, [run] waits on this completer before returning.
   Completer<void>? holdRun;
 
+  /// When non-null, [readiness] waits so stop can hit the checking phase.
+  Completer<void>? holdReadiness;
+
   @override
   Future<RuntimeReadiness> readiness() async {
     readinessCalls++;
+    if (holdReadiness != null) {
+      await holdReadiness!.future;
+    }
     return readinessResult;
   }
 
@@ -37,6 +43,9 @@ class FakeRunGateway implements RunGateway {
     stopCalls++;
     if (holdRun != null && !holdRun!.isCompleted) {
       holdRun!.complete();
+    }
+    if (holdReadiness != null && !holdReadiness!.isCompleted) {
+      holdReadiness!.complete();
     }
     return stopReturns;
   }
@@ -62,6 +71,9 @@ void main() {
   tearDown(() {
     if (gateway.holdRun != null && !gateway.holdRun!.isCompleted) {
       gateway.holdRun!.complete();
+    }
+    if (gateway.holdReadiness != null && !gateway.holdReadiness!.isCompleted) {
+      gateway.holdReadiness!.complete();
     }
     // Safe even if already disposed.
     try {
@@ -142,6 +154,27 @@ void main() {
     await controller.stop();
     await runFuture;
     expect(controller.state.phase.isBusy, isFalse);
+  });
+
+  test('stop during checking does not block the next Run', () async {
+    gateway.holdReadiness = Completer<void>();
+    gateway.runResult =
+        const SessionRunResult(exitCode: 0, stdout: 'ok', stderr: '');
+
+    final first = controller.run('proj1');
+    await waitUntil(() => gateway.readinessCalls >= 1);
+    expect(controller.state.phase, RunPhase.checking);
+
+    await controller.stop();
+    await first;
+    expect(controller.state.phase.isBusy, isFalse);
+    expect(gateway.runCalls, 0);
+
+    // Second run must actually start (bug was: _launching stuck true forever).
+    gateway.holdReadiness = null;
+    await controller.run('proj1');
+    expect(controller.state.phase, RunPhase.finished);
+    expect(gateway.runCalls, 1);
   });
 
   test('clear only works when not busy', () async {
