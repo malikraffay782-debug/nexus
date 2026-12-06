@@ -185,4 +185,24 @@ void main() {
     ]);
     controller.dispose();
   });
+
+  test('texture keeps the stage aspect instead of a square', () {
+    final portrait = SceneGlController.textureSizeFor(
+      SceneDoc(name: 't', nodes: const []),
+    );
+    expect((portrait.width, portrait.height), (360, 640));
+
+    final landscape = SceneGlController.textureSizeFor(
+      SceneDoc(name: 't', nodes: const [], width: 1280, height: 720),
+    );
+    expect((landscape.width, landscape.height), (640, 360));
+  });
+
+  test('initialize sends width and height to create', () async {
+    final controller = SceneGlController();
+    await controller.initialize(width: 360, height: 640);
+    final create = calls.lastWhere((c) => c.method == 'create');
+    expect(create.arguments, {'width': 360, 'height': 640});
+    controller.dispose();
+  });
 }

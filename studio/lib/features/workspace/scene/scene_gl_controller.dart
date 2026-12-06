@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -18,9 +19,28 @@ class SceneGlController extends ChangeNotifier {
   final Set<String> _uploadedCustomMeshes = <String>{};
   final SceneGlFramePacker _packer = SceneGlFramePacker();
 
-  Future<void> initialize({int size = 512}) async {
+  /// Render-target size that keeps the stage aspect (a portrait stage must not
+  /// be drawn into a square and stretched), long side = [longSide]. The stage
+  /// size comes from the same place the camera does. 720x1280 -> 360x640 =
+  /// 230k px, less than the old 512x512 square (262k px).
+  static ({int width, int height}) textureSizeFor(
+    SceneDoc doc, {
+    int longSide = 640,
+  }) {
+    final stage = SceneGlFramePacker.fitStageCam(doc);
+    final scale = longSide / math.max(stage.stageW, stage.stageH);
+    return (
+      width: math.max(64, (stage.stageW * scale).round()),
+      height: math.max(64, (stage.stageH * scale).round()),
+    );
+  }
+
+  Future<void> initialize({int width = 360, int height = 640}) async {
     if (_disposed || _textureId != null) return;
-    final id = await _channel.invokeMethod<int>('create', {'size': size});
+    final id = await _channel.invokeMethod<int>('create', {
+      'width': width,
+      'height': height,
+    });
     if (!_disposed) {
       _textureId = id;
       notifyListeners();

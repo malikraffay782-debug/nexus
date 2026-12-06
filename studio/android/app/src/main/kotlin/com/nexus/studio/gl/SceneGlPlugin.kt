@@ -10,6 +10,11 @@ class SceneGlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
 
     companion object {
         private const val CHANNEL = "com.nexus/gl_scene"
+
+        // Hard cap for 2 GB phones: ~640x640 px of colour + 16-bit depth.
+        private const val MIN_TEXTURE_SIDE = 64
+        private const val MAX_TEXTURE_SIDE = 1024
+        private const val MAX_TEXTURE_PIXELS = 409_600L
     }
 
     private var channel: MethodChannel? = null
@@ -38,12 +43,14 @@ class SceneGlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 val registry = textureRegistry
                     ?: return result.error("NO_REG", "TextureRegistry unavailable", null)
                 disposeCurrent()
-                val rawSize = (call.argument<Any>("size") as? Number)?.toInt() ?: 512
-                val size = rawSize.coerceIn(128, 1024)
+                val (width, height) = clampTextureSize(
+                    (call.argument<Any>("width") as? Number)?.toInt() ?: 360,
+                    (call.argument<Any>("height") as? Number)?.toInt() ?: 640
+                )
                 val texEntry = registry.createSurfaceTexture()
-                texEntry.surfaceTexture().setDefaultBufferSize(size, size)
+                texEntry.surfaceTexture().setDefaultBufferSize(width, height)
                 val newSurface = Surface(texEntry.surfaceTexture())
-                val glRenderer = SceneGlRenderer(newSurface, size, size).apply { start() }
+                val glRenderer = SceneGlRenderer(newSurface, width, height).apply { start() }
                 entry = texEntry
                 surface = newSurface
                 renderer = glRenderer
@@ -91,6 +98,19 @@ class SceneGlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             }
             else -> result.notImplemented()
         }
+    }
+
+    /** Keeps the aspect ratio while capping each side and the total pixel count. */
+    private fun clampTextureSize(w: Int, h: Int): Pair<Int, Int> {
+        var cw = w.coerceIn(MIN_TEXTURE_SIDE, MAX_TEXTURE_SIDE)
+        var ch = h.coerceIn(MIN_TEXTURE_SIDE, MAX_TEXTURE_SIDE)
+        val pixels = cw.toLong() * ch
+        if (pixels > MAX_TEXTURE_PIXELS) {
+            val s = Math.sqrt(MAX_TEXTURE_PIXELS.toDouble() / pixels)
+            cw = (cw * s).toInt().coerceAtLeast(MIN_TEXTURE_SIDE)
+            ch = (ch * s).toInt().coerceAtLeast(MIN_TEXTURE_SIDE)
+        }
+        return cw to ch
     }
 
     /** Strict: any non-number / NaN / Inf / bad size rejects the whole mesh (no silent dropping). */
