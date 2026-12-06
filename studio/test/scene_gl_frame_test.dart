@@ -1,0 +1,203 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nexus_studio/features/workspace/scene/scene_gl_frame.dart';
+import 'package:nexus_studio/features/workspace/scene/scene_model.dart';
+import 'package:nexus_studio/features/workspace/scene/scene_play_state.dart';
+import 'package:nexus_studio/features/workspace/scene/scene_project.dart';
+
+const _cam = SceneCamFrame(
+  cx: 0,
+  cy: 0,
+  cz: -240,
+  near: 10,
+  far: 2000,
+  fovDeg: 60,
+  stageW: 800,
+  stageH: 600,
+);
+
+SceneGlFrame _pack(List<SceneNode> nodes, {SceneCamFrame cam = _cam}) {
+  final doc = SceneDoc(name: 't', nodes: nodes);
+  return SceneGlFramePacker().pack(
+    cam: cam,
+    doc: doc,
+    play: ScenePlayState.fromDoc(doc),
+  );
+}
+
+/// clip = (VP · model) · p for node [i] of [f], then perspective divide.
+(double, double, double) _ndc(SceneGlFrame f, int i, double x, double y, double z) {
+  final d = f.data;
+  final o = SceneGlFramePacker.vpFloats + i * SceneGlFramePacker.nodeStride;
+  // world = model · (x, y, z, 1)
+  final wx = d[o] * x + d[o + 4] * y + d[o + 8] * z + d[o + 12];
+  final wy = d[o + 1] * x + d[o + 5] * y + d[o + 9] * z + d[o + 13];
+  final wz = d[o + 2] * x + d[o + 6] * y + d[o + 10] * z + d[o + 14];
+  // clip = VP · world
+  double row(int r) =>
+      d[r] * wx + d[4 + r] * wy + d[8 + r] * wz + d[12 + r];
+  final w = row(3);
+  return (row(0) / w, row(1) / w, row(2) / w);
+}
+
+/// Twice the signed NDC area (x right, y up); > 0 means counter-clockwise.
+double _area(
+  SceneGlFrame f,
+  (double, double, double) a,
+  (double, double, double) b,
+  (double, double, double) c,
+) {
+  final pa = _ndc(f, 0, a.$1, a.$2, a.$3);
+  final pb = _ndc(f, 0, b.$1, b.$2, b.$3);
+  final pc = _ndc(f, 0, c.$1, c.$2, c.$3);
+  return (pb.$1 - pa.$1) * (pc.$2 - pa.$2) - (pc.$1 - pa.$1) * (pb.$2 - pa.$2);
+}
+
+SceneNode _node({
+  String id = 'a',
+  double x = 100,
+  double y = 200,
+  double z = 10,
+  double w = 64,
+  double h = 32,
+  double zDepth = 40,
+  double rx = 0,
+  double ry = 0,
+  double rz = 0,
+  String mesh = '',
+  int color = 0xFF204060,
+}) =>
+    SceneNode(
+      id: id,
+      type: SceneNodeTypes.sprite,
+      name: 'N$id',
+      x: x,
+      y: y,
+      z: z,
+      w: w,
+      h: h,
+      zDepth: zDepth,
+      rx: rx,
+      ry: ry,
+      rz: rz,
+      mesh: mesh,
+      color: color,
+    );
+
+void main() {
+  group('SceneGlFramePacker layout', () {
+    test('header is the view-projection, then one record per node', () {
+      final f = _pack([_node(), _node(id: 'b', mesh: 'chest')]);
+      final vp = _cam.viewProjectionMatrix().m;
+      expect(f.nodeCount, 2);
+      expect(
+        f.data.length,
+        SceneGlFramePacker.vpFloats + 2 * SceneGlFramePacker.nodeStride,
+      );
+      for (var i = 0; i < 16; i++) {
+        expect(f.data[i], closeTo(vp[i], vp[i].abs() * 1e-6 + 1e-6));
+      }
+    });
+
+    test('colour, mesh table and empty-mesh fallback', () {
+      final f = _pack([
+        _node(color: 0x80FF8000),
+        _node(id: 'b', mesh: 'chest'),
+        _node(id: 'c', mesh: 'chest'),
+      ]);
+      expect(f.meshes, ['crate', 'chest']);
+      const s = SceneGlFramePacker.nodeStride;
+      const v = SceneGlFramePacker.vpFloats;
+      expect(f.data[v + SceneGlFramePacker.colorOffset], closeTo(1.0, 1e-6));
+      expect(f.data[v + SceneGlFramePacker.colorOffset + 1],
+          closeTo(0x80 / 255, 1e-6));
+      expect(f.data[v + SceneGlFramePacker.colorOffset + 2], closeTo(0.0, 1e-6));
+      expect(f.data[v + SceneGlFramePacker.colorOffset + 3],
+          closeTo(0x80 / 255, 1e-6));
+      expect(f.data[v + SceneGlFramePacker.meshOffset], 0);
+      expect(f.data[v + s + SceneGlFramePacker.meshOffset], 1);
+      expect(f.data[v + 2 * s + SceneGlFramePacker.meshOffset], 1);
+    });
+
+    test('camera nodes are skipped and the list is capped', () {
+      final nodes = <SceneNode>[
+        const SceneNode(
+          id: 'cam',
+          type: SceneNodeTypes.camera,
+          name: 'Cam',
+          x: 0,
+          y: 0,
+        ),
+        for (var i = 0; i < 200; i++) _node(id: 'n$i', x: i.toDouble()),
+      ];
+      final f = _pack(nodes);
+      expect(f.nodeCount, SceneGlFramePacker.maxNodes);
+    });
+
+    test('the buffer is reused between frames', () {
+      final packer = SceneGlFramePacker();
+      final doc = SceneDoc(name: 't', nodes: [_node()]);
+      final play = ScenePlayState.fromDoc(doc);
+      final a = packer.pack(cam: _cam, doc: doc, play: play);
+      final b = packer.pack(cam: _cam, doc: doc, play: play);
+      expect(identical(a.data.buffer, b.data.buffer), isTrue);
+    });
+  });
+
+  group('SceneGlFramePacker conventions', () {
+    test('mesh corner lands where the editor puts it (top-left, centre)', () {
+      // x,y is the top-left of the bounds; centre = (132, 216), z slab centre 10.
+      // Mesh-local (+.5, +.5, +.5) is (+w/2, −h/2, −d/2) from the centre in stage.
+      final f = _pack([_node()]);
+      final got = _ndc(f, 0, 0.5, 0.5, 0.5);
+      final want = SceneProject.toNdc(_cam, 164, 200, -10)!;
+      expect(got.$1, closeTo(want.$1, 2e-3));
+      expect(got.$2, closeTo(want.$2, 2e-3));
+      expect(got.$3, closeTo(want.$3, 2e-3));
+    });
+
+    test('front face stays counter-clockwise (GL_CCW + cull back)', () {
+      const a = (-0.5, -0.5, 0.5);
+      const b = (0.5, -0.5, 0.5);
+      const c = (0.5, 0.5, 0.5);
+      for (final r in [
+        (0.0, 0.0, 0.0),
+        (0.0, 30.0, 0.0),
+        (10.0, 0.0, 20.0),
+        (-15.0, 25.0, 40.0),
+      ]) {
+        final f = _pack([_node(rx: r.$1, ry: r.$2, rz: r.$3)]);
+        expect(_area(f, a, b, c), greaterThan(0), reason: 'front $r');
+        expect(_area(f, a, c, b), lessThan(0), reason: 'back $r');
+      }
+    });
+
+    test('positive rz turns clockwise on screen, like the editor', () {
+      final flat = _pack([_node(x: 0, y: 0, z: 0, zDepth: 0)]);
+      final rolled = _pack([_node(x: 0, y: 0, z: 0, zDepth: 0, rz: 30)]);
+      final y0 = _ndc(flat, 0, 0.5, 0, 0).$2;
+      final y1 = _ndc(rolled, 0, 0.5, 0, 0).$2;
+      expect(y1, lessThan(y0)); // moved down on screen
+    });
+
+    test('flat nodes get a minimum thickness', () {
+      final f = _pack([_node(zDepth: 0)]);
+      final o = SceneGlFramePacker.vpFloats;
+      // third model column = −d · (0, 0, 1) for an unrotated node
+      expect(f.data[o + 10], closeTo(-SceneGlFramePacker.minDepthPx, 1e-4));
+    });
+
+    test('fitStageCam frames the whole stage plane', () {
+      final doc = SceneDoc(name: 't', width: 720, height: 1280);
+      final cam = SceneGlFramePacker.fitStageCam(doc);
+      final tl = SceneProject.toNdc(cam, 0, 0, 0)!;
+      final br = SceneProject.toNdc(cam, 720, 1280, 0)!;
+      final mid = SceneProject.toNdc(cam, 360, 640, 0)!;
+      expect(tl.$1, closeTo(-1, 1e-6));
+      expect(tl.$2, closeTo(1, 1e-6));
+      expect(br.$1, closeTo(1, 1e-6));
+      expect(br.$2, closeTo(-1, 1e-6));
+      expect(mid.$1, closeTo(0, 1e-6));
+      expect(mid.$2, closeTo(0, 1e-6));
+    });
+  });
+}

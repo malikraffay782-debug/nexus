@@ -1,0 +1,170 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'scene_model.dart';
+import 'scene_play_state.dart';
+import 'scene_project.dart';
+
+/// One packed frame for the native GL renderer (see [SceneGlFramePacker]).
+class SceneGlFrame {
+  const SceneGlFrame({
+    required this.data,
+    required this.nodeCount,
+    required this.meshes,
+  });
+
+  /// `[0..15]` view-projection, then [nodeCount] records of
+  /// [SceneGlFramePacker.nodeStride] floats. A view onto a reused buffer:
+  /// valid until the next `pack` call.
+  final Float32List data;
+  final int nodeCount;
+
+  /// Mesh id table; each node record stores an index into this list.
+  final List<String> meshes;
+}
+
+/// Packs the scene into one [Float32List] so Kotlin only has to draw.
+///
+/// Dart owns every convention (single source of truth, tested):
+///  * Stage space (px): x right, y **down**, z forward. The view-projection is
+///    [SceneCamFrame.viewProjectionMatrix], uploaded as-is (see
+///    [SceneGlBridge]); use `GL_CCW` + back-face culling.
+///  * Node `(x, y)` is the **top-left** of its bounds (like the editor); the
+///    mesh is placed at the bounds centre, `z` is the centre of the Z slab.
+///  * Meshes are authored unit-size, centred, y up, front face toward +z.
+///    `model = T(centre) · Rz·Ry·Rx · diag(w, −h, −d)`; the diag flips Y/Z
+///    into stage space, which keeps the transform a proper rotation (no
+///    winding flip). Positive `rz` is clockwise on screen, like the editor.
+///  * Flat nodes (`zDepth == 0`) get [minDepthPx] thickness.
+///
+/// Record layout (21 floats): model (16, column-major) · r g b a (4) ·
+/// mesh-table index (1). One reusable buffer; no per-node allocation.
+class SceneGlFramePacker {
+  SceneGlFramePacker();
+
+  static const int maxNodes = 128;
+  static const int vpFloats = 16;
+  static const int nodeStride = 21;
+  static const int colorOffset = 16;
+  static const int meshOffset = 20;
+
+  /// Thickness given to flat (`zDepth == 0`) nodes, in stage px.
+  static const double minDepthPx = 8;
+
+  final Float32List _buf = Float32List(vpFloats + maxNodes * nodeStride);
+
+  /// Camera that frames the whole stage plane (z = 0) exactly.
+  static SceneCamFrame fitStageCam(SceneDoc doc, {double fovDeg = 60}) {
+    final w = doc.width > 0 ? doc.width.toDouble() : 720.0;
+    final h = doc.height > 0 ? doc.height.toDouble() : 1280.0;
+    final dist = (h / 2) / math.tan(fovDeg * math.pi / 360.0);
+    return SceneCamFrame(
+      cx: w / 2,
+      cy: h / 2,
+      cz: -dist,
+      near: dist * 0.1,
+      far: dist * 6,
+      fovDeg: fovDeg,
+      stageW: w,
+      stageH: h,
+    );
+  }
+
+  SceneGlFrame pack({
+    required SceneCamFrame cam,
+    required SceneDoc doc,
+    required ScenePlayState play,
+  }) {
+    final vp = cam.viewProjectionMatrix().m;
+    for (var i = 0; i < vpFloats; i++) {
+      _buf[i] = vp[i];
+    }
+
+    final table = <String, int>{};
+    var count = 0;
+    for (final node in doc.nodes) {
+      if (node.isCamera) continue;
+      if (count >= maxNodes) break;
+
+      final mesh = node.mesh.isEmpty ? 'crate' : node.mesh;
+      final meshIndex = table.putIfAbsent(mesh, () => table.length);
+
+      final off = play.runtimeOffset(node);
+      final w = _size(node.w);
+      final h = _size(node.h);
+      final d = (node.zDepth.isFinite && node.zDepth > 1e-3)
+          ? node.zDepth
+          : minDepthPx;
+      final cx = node.x + off.dx + w * 0.5;
+      final cy = node.y + off.dy + h * 0.5;
+      final cz = play.worldZ(node);
+
+      final o = vpFloats + count * nodeStride;
+      _writeModel(o, cx, cy, cz, w, h, d, node.rx, node.ry, node.rz);
+
+      final c = node.color;
+      _buf[o + colorOffset] = ((c >> 16) & 0xFF) / 255.0;
+      _buf[o + colorOffset + 1] = ((c >> 8) & 0xFF) / 255.0;
+      _buf[o + colorOffset + 2] = (c & 0xFF) / 255.0;
+      _buf[o + colorOffset + 3] = ((c >> 24) & 0xFF) / 255.0;
+      _buf[o + meshOffset] = meshIndex.toDouble();
+      count++;
+    }
+
+    return SceneGlFrame(
+      data: Float32List.sublistView(_buf, 0, vpFloats + count * nodeStride),
+      nodeCount: count,
+      meshes: table.keys.toList(growable: false),
+    );
+  }
+
+  static double _size(double v) => (v.isFinite && v > 0) ? v : 1.0;
+
+  /// R = Rz·Ry·Rx (angles in degrees), model = T · R · diag(w, −h, −d).
+  void _writeModel(
+    int o,
+    double cx,
+    double cy,
+    double cz,
+    double w,
+    double h,
+    double d,
+    double rxDeg,
+    double ryDeg,
+    double rzDeg,
+  ) {
+    final ax = rxDeg * math.pi / 180.0;
+    final ay = ryDeg * math.pi / 180.0;
+    final az = rzDeg * math.pi / 180.0;
+    final cX = math.cos(ax), sX = math.sin(ax);
+    final cY = math.cos(ay), sY = math.sin(ay);
+    final cZ = math.cos(az), sZ = math.sin(az);
+
+    // A = Rz·Ry
+    final a00 = cZ * cY, a01 = -sZ, a02 = cZ * sY;
+    final a10 = sZ * cY, a11 = cZ, a12 = sZ * sY;
+    final a20 = -sY, a21 = 0.0, a22 = cY;
+    // R = A·Rx
+    final r00 = a00, r01 = a01 * cX + a02 * sX, r02 = -a01 * sX + a02 * cX;
+    final r10 = a10, r11 = a11 * cX + a12 * sX, r12 = -a11 * sX + a12 * cX;
+    final r20 = a20, r21 = a21 * cX + a22 * sX, r22 = -a21 * sX + a22 * cX;
+
+    // Columns of R·diag(w, −h, −d), then translation.
+    _buf[o] = r00 * w;
+    _buf[o + 1] = r10 * w;
+    _buf[o + 2] = r20 * w;
+    _buf[o + 3] = 0;
+    _buf[o + 4] = -r01 * h;
+    _buf[o + 5] = -r11 * h;
+    _buf[o + 6] = -r21 * h;
+    _buf[o + 7] = 0;
+    _buf[o + 8] = -r02 * d;
+    _buf[o + 9] = -r12 * d;
+    _buf[o + 10] = -r22 * d;
+    _buf[o + 11] = 0;
+    _buf[o + 12] = cx;
+    _buf[o + 13] = cy;
+    _buf[o + 14] = cz;
+    _buf[o + 15] = 1;
+  }
+}
