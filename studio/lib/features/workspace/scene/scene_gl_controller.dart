@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -35,7 +37,7 @@ class SceneGlController extends ChangeNotifier {
     }
 
     final activeMeshes = <String>{};
-    final nodesPayload = >[];
+    final nodesPayload = <Map<String, Object>>[];
 
     for (final node in doc.nodes) {
       if (node.isCamera) continue;
@@ -105,7 +107,7 @@ class SceneGlController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _channel.invokeMethod<void>('dispose');
+    unawaited(_channel.invokeMethod<void>('dispose').catchError((_) {}));
     super.dispose();
   }
 }

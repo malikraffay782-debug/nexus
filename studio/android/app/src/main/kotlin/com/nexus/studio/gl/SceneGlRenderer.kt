@@ -128,6 +128,12 @@ class SceneGlRenderer(
         if (vertices.size / 3 > MAX_VERTICES_PER_MESH || indices.size > MAX_INDICES_PER_MESH) {
             return
         }
+        // Reject malformed meshes before they reach the GPU (bad indices can crash drivers).
+        if (vertices.size % 3 != 0 || indices.size % 3 != 0) return
+        val vertexCount = vertices.size / 3
+        for (i in indices.indices) {
+            if ((indices[i].toInt() and 0xFFFF) >= vertexCount) return
+        }
         glTasks.add(Runnable { uploadMeshInternal(meshId, vertices, indices) })
     }
 
