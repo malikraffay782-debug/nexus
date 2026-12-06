@@ -70,6 +70,7 @@ class SceneGlRenderer(
     }
 
     private val running = AtomicBoolean(true)
+    private val paused = AtomicBoolean(false)
     private val frameRef = AtomicReference<PackedFrame?>(null)
     private val glTasks = ConcurrentLinkedQueue<Runnable>()
     private val meshCache = LinkedHashMap<String, GpuMesh>(16, 0.75f, true)
@@ -130,9 +131,24 @@ class SceneGlRenderer(
         })
     }
 
+    /** Stop burning GPU/CPU while the surface is not visible (app backgrounded). */
+    fun pause() {
+        paused.set(true)
+    }
+
+    fun resume() {
+        paused.set(false)
+    }
+
     fun dispose() {
         running.set(false)
-        thread?.join(1000)
+        paused.set(false)
+        thread?.interrupt()
+        try {
+            thread?.join(1500)
+        } catch (_: InterruptedException) {
+            // ignore
+        }
         thread = null
     }
 
@@ -142,11 +158,22 @@ class SceneGlRenderer(
         uploadBuiltinMeshes()
 
         while (running.get()) {
-            val startMs = System.currentTimeMillis()
+            // Drain mesh tasks even while paused so uploads/unloads stay consistent.
             while (true) {
                 val task = glTasks.poll() ?: break
                 task.run()
             }
+
+            if (paused.get()) {
+                try {
+                    Thread.sleep(200)
+                } catch (_: InterruptedException) {
+                    break
+                }
+                continue
+            }
+
+            val startMs = System.currentTimeMillis()
             drawFrame()
             EGL14.eglSwapBuffers(eglDisplay, eglSurface)
 
@@ -209,6 +236,10 @@ class SceneGlRenderer(
 
         GLES20.glViewport(0, 0, width, height)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+        // Match SceneGlBridge: stage CCW front faces, cull back faces.
+        GLES20.glEnable(GLES20.GL_CULL_FACE)
+        GLES20.glCullFace(GLES20.GL_BACK)
+        GLES20.glFrontFace(GLES20.GL_CCW)
     }
 
     private fun compileShader(type: Int, src: String): Int {

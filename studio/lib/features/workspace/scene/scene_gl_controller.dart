@@ -88,6 +88,17 @@ class SceneGlController extends ChangeNotifier {
     _uploadedCustomMeshes.add(meshId);
   }
 
+  /// Pause the native GL loop (app backgrounded / surface hidden). Cheap for 2 GB.
+  Future<void> pause() async {
+    if (_disposed || _textureId == null) return;
+    await _channel.invokeMethod<void>('pause');
+  }
+
+  Future<void> resume() async {
+    if (_disposed || _textureId == null) return;
+    await _channel.invokeMethod<void>('resume');
+  }
+
   @override
   void dispose() {
     _disposed = true;

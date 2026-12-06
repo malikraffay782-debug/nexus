@@ -96,6 +96,14 @@ class SceneGlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 disposeCurrent()
                 result.success(null)
             }
+            "pause" -> {
+                renderer?.pause()
+                result.success(null)
+            }
+            "resume" -> {
+                renderer?.resume()
+                result.success(null)
+            }
             else -> result.notImplemented()
         }
     }
