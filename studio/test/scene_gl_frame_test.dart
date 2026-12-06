@@ -139,7 +139,10 @@ void main() {
       final play = ScenePlayState.fromDoc(doc);
       final a = packer.pack(cam: _cam, doc: doc, play: play);
       final b = packer.pack(cam: _cam, doc: doc, play: play);
-      expect(identical(a.data.buffer, b.data.buffer), isTrue);
+      // `.buffer` hands out a fresh wrapper per call, so `identical` on it is
+      // always false. Shared memory is the real proof of reuse.
+      a.data[0] = 42.0;
+      expect(b.data[0], 42.0);
     });
   });
 
