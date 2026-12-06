@@ -166,6 +166,10 @@ void main() {
     expect(controller.state.phase, RunPhase.checking);
 
     await controller.stop();
+    // stop-during-checking does not call gateway.stop(); release readiness so
+    // the cancelled generation can leave its await.
+    final held = gateway.holdReadiness;
+    if (held != null && !held.isCompleted) held.complete();
     await first;
     expect(controller.state.phase.isBusy, isFalse);
     expect(gateway.runCalls, 0);
