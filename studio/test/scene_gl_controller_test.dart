@@ -135,9 +135,10 @@ void main() {
         z: -384,
         fov: 70,
         near: 0.5,
-        far: 200,
+        far: 2000,
       ),
-      SceneNode(id: 'a', type: SceneNodeTypes.sprite, name: 'A', x: 0, y: 0),
+      // In front of the camera and inside the far plane (depth ≈ 384).
+      SceneNode(id: 'a', type: SceneNodeTypes.sprite, name: 'A', x: 40, y: 40),
     ]);
     final args = await syncDoc(doc);
     final data = args['data']! as Float32List;

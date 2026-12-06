@@ -4,21 +4,21 @@ import 'package:nexus_studio/features/workspace/scene/scene_model.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_play_state.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_project.dart';
 
-const _cam = SceneCamFrame(
-  cx: 0,
-  cy: 0,
-  cz: -240,
-  near: 10,
-  far: 2000,
-  fovDeg: 60,
-  stageW: 800,
-  stageH: 600,
-);
+/// Stage-fit camera so nodes on an 800×600 stage stay inside the frustum
+/// (matches the real editor default). A look-at-origin cam would false-cull.
+SceneCamFrame _stageCam({int w = 800, int h = 600}) =>
+    SceneGlFramePacker.fitStageCam(SceneDoc(name: 't', width: w, height: h));
 
-SceneGlFrame _pack(List<SceneNode> nodes, {SceneCamFrame cam = _cam}) {
-  final doc = SceneDoc(name: 't', nodes: nodes);
+SceneGlFrame _pack(
+  List<SceneNode> nodes, {
+  SceneCamFrame? cam,
+  int stageW = 800,
+  int stageH = 600,
+}) {
+  final doc = SceneDoc(name: 't', width: stageW, height: stageH, nodes: nodes);
+  final c = cam ?? SceneGlFramePacker.fitStageCam(doc);
   return SceneGlFramePacker().pack(
-    cam: cam,
+    cam: c,
     doc: doc,
     play: ScenePlayState.fromDoc(doc),
   );
@@ -87,7 +87,7 @@ void main() {
   group('SceneGlFramePacker layout', () {
     test('header is the view-projection, then one record per node', () {
       final f = _pack([_node(), _node(id: 'b', mesh: 'chest')]);
-      final vp = _cam.viewProjectionMatrix().m;
+      final vp = _stageCam().viewProjectionMatrix().m;
       expect(f.nodeCount, 2);
       expect(
         f.data.length,
@@ -127,7 +127,14 @@ void main() {
           x: 0,
           y: 0,
         ),
-        for (var i = 0; i < 200; i++) _node(id: 'n$i', x: i.toDouble()),
+        for (var i = 0; i < 200; i++)
+          _node(
+            id: 'n$i',
+            x: (i % 16) * 40.0 + 20,
+            y: (i ~/ 16) * 40.0 + 20,
+            w: 20,
+            h: 20,
+          ),
       ];
       final f = _pack(nodes);
       expect(f.nodeCount, SceneGlFramePacker.maxNodes);
@@ -137,8 +144,9 @@ void main() {
       final packer = SceneGlFramePacker();
       final doc = SceneDoc(name: 't', nodes: [_node()]);
       final play = ScenePlayState.fromDoc(doc);
-      final a = packer.pack(cam: _cam, doc: doc, play: play);
-      final b = packer.pack(cam: _cam, doc: doc, play: play);
+      final cam = _stageCam();
+      final a = packer.pack(cam: cam, doc: doc, play: play);
+      final b = packer.pack(cam: cam, doc: doc, play: play);
       // `.buffer` hands out a fresh wrapper per call, so `identical` on it is
       // always false. Shared memory is the real proof of reuse.
       a.data[0] = 42.0;
@@ -150,9 +158,10 @@ void main() {
     test('mesh corner lands where the editor puts it (top-left, centre)', () {
       // x,y is the top-left of the bounds; centre = (132, 216), z slab centre 10.
       // Mesh-local (+.5, +.5, +.5) is (+w/2, −h/2, −d/2) from the centre in stage.
-      final f = _pack([_node()]);
+      final cam = _stageCam();
+      final f = _pack([_node()], cam: cam);
       final got = _ndc(f, 0, 0.5, 0.5, 0.5);
-      final want = SceneProject.toNdc(_cam, 164, 200, -10)!;
+      final want = SceneProject.toNdc(cam, 164, 200, -10)!;
       expect(got.$1, closeTo(want.$1, 2e-3));
       expect(got.$2, closeTo(want.$2, 2e-3));
       expect(got.$3, closeTo(want.$3, 2e-3));
@@ -218,7 +227,7 @@ void main() {
         final f = _pack([node]);
         final got = _ndc(f, 0, 0, 0, 0);
         // top-left (x,y) + half size → centre; z slab centre = z.
-        final want = SceneProject.toNdc(_cam, 160, 270, 20)!;
+        final want = SceneProject.toNdc(_stageCam(), 160, 270, 20)!;
         expect(got.$1, closeTo(want.$1, 2e-3), reason: 'rxryrz=$r x');
         expect(got.$2, closeTo(want.$2, 2e-3), reason: 'rxryrz=$r y');
         expect(got.$3, closeTo(want.$3, 2e-3), reason: 'rxryrz=$r z');
