@@ -40,7 +40,8 @@ This README is for **humans and agents** continuing the project. Prefer small st
 **Not done yet (do not describe as finished)**
 
 - GL spike has not been measured on a real phone (fps, PSS, GPU name). Needs an APK.
-- No real mesh pipeline on the GPU, no LOD/culling, no textures, no lighting.
+- GPU path has frustum culling, dirty-only sync, size/distance LOD and a node budget warning (see G5, G12), but still no textures and no lighting; the mesh pipeline is solid-colour only.
+- Kotlin `SceneGlRenderer` / `SceneGlPlugin` changes (packed frame, `status`, shader checks) are not compiled by `Flutter check`; they only compile in the next APK build.
 - Language downloader UX, in-app export/package.
 - Migration off `package:flutter/material.dart` (deprecated in the pinned Flutter, 38 analyzer infos). Harmless today because Flutter is pinned.
 - `dart format` drift in ~19 files (style only).
@@ -509,11 +510,13 @@ Read-only review of manifest, Gradle, workflows, scripts, Kotlin runtime and `Wo
 | G2 | M | `SceneGlPlugin` created a `Surface` and never released it (native leak per create/dispose). | **FIXED** (plugin releases it after the render thread stops) |
 | G3 | M | `uploadMesh` accepted unvalidated indices (could exceed vertex count; can crash GPU drivers) and `mapNotNull` silently dropped bad elements, corrupting triangles. | **FIXED** (strict parsing, NaN/Inf rejected, 0..65535, multiples of 3, bounds-check in renderer) |
 | G4 | L | Node list was capped after parsing; Dart `dispose()` could raise an unhandled error. | **FIXED** |
-| G5 | Perf | `syncScene` sends up to 128 Maps per call (≈17 fields each) through the message codec; GC churn on low-end phones. | FIXED — one packed `Float32List` per sync (`syncFrame`); still sent every call, "only on change" is open |
+| G5 | Perf | `syncScene` sends up to 128 Maps per call (≈17 fields each) through the message codec; GC churn on low-end phones. | FIXED — one packed `Float32List` per sync (`syncFrame`), and skipped when play/edit content is unchanged (`45e7bf4`) |
 | G6 | Perf | No back-face culling (≈2× fill). | **FIXED** — `GL_CCW` + `GL_BACK` in `SceneGlRenderer` |
 | G7 | Medium | Old Kotlin stage→GL math / `rz` invert. | **FIXED** — Dart owns all matrices via packer + `SceneGlBridge`; parity tests cover rotations |
 | G10 | Medium | `SceneGlController` sent node `(x, y)` as the mesh **centre**, but in the editor `(x, y)` is the **top-left** of the bounds, so GPU meshes were shifted by `(w/2, h/2)`. | FIXED — controller now uses `SceneGlFramePacker` (centre from the top-left); old Map path and Kotlin matrix math removed |
 | G11 | Low | Texture is square but the stage is 720×1280 (portrait): a square render target would stretch the image. Plugin only supports square sizes. | FIXED — `create` takes width×height (stage aspect kept, capped at 409,600 px); default 360×640 |
+| G12 | Medium | Packer LOD (`97c3168`) measured on-screen size with `SceneProject.perspectiveScale` (the soft-path scale, ~0.4× of real size at the stage-fit camera), so sprites up to ~10–15 px wide vanished on the GPU path while the CPU painter drew them. | FIXED — LOD uses true pixels: `size · (stageH/2 / tan(fov/2)) / depth` (1:1 at the fit camera on z = 0); tests in `scene_budget_test.dart` |
+| G13 | Medium | GPU preview failures were silent: EGL init / shader compile+link errors were never checked or reported (blank texture over a hidden CPU preview, partial EGL state leaked), and a failing `create` / `syncFrame` threw unhandled (`syncFrame` again every ~33 ms in play). | FIXED — Kotlin checks compile/link status and sets `lastError` + `ready`; new `status` method; Dart polls `startupError()`, and any GPU error falls back to the CPU preview with a snackbar; `dispose()` is idempotent; `_gpuStarting` guards double taps |
 | G8 | Low | GL camera ignores `rx/ry/rz` (CPU NDC path supports them). | **FIXED** — `cameraFor` + packer VP use camera node Euler; parity test |
 | G9 | Low | Both renderers keep drawing when backgrounded; EGL fail silent. | **FIXED** — pause/resume on SceneGl + GlSpike; `lastError` on SceneGl EGL init fail; play-path GPU sync throttled ~30 fps |
 
