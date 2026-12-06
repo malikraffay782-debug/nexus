@@ -11,11 +11,15 @@ void main() {
         id: 'c',
         type: SceneNodeTypes.camera,
         name: 'Cam',
+        x: 0,
+        y: 0,
       ),
       const SceneNode(
         id: 'a',
         type: SceneNodeTypes.sprite,
         name: 'A',
+        x: 0,
+        y: 0,
       ),
     ]);
     expect(SceneBudget.drawableCount(doc), 1);
@@ -31,6 +35,8 @@ void main() {
             id: 'n$i',
             type: SceneNodeTypes.sprite,
             name: 'N$i',
+            x: 0,
+            y: 0,
           ),
       ],
     );
@@ -45,6 +51,8 @@ void main() {
             id: 'n$i',
             type: SceneNodeTypes.sprite,
             name: 'N$i',
+            x: 0,
+            y: 0,
           ),
       ],
     );
