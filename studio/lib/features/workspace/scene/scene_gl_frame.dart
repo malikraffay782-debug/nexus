@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'scene_budget.dart';
 import 'scene_model.dart';
 import 'scene_play_state.dart';
 import 'scene_project.dart';
@@ -123,6 +124,16 @@ class SceneGlFramePacker {
         mode: SceneProjectMode.ndc,
         viewProjection: vpMat,
       )) {
+        continue;
+      }
+
+      // Distance / size LOD: skip dots that would cover < minLodStagePx.
+      final cx0 = left + w * 0.5;
+      final cy0 = top + h * 0.5;
+      final (_, _, _, depthW) = vpMat.transformPoint(cx0, cy0, cz);
+      final lodScale = SceneProject.perspectiveScale(cam, depthW);
+      final screenR = math.max(w, h) * 0.5 * lodScale;
+      if (screenR < SceneBudget.minLodStagePx) {
         continue;
       }
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../scene/scene_budget.dart';
 import '../scene/scene_model.dart';
 import '../scene/scene_project.dart';
 
@@ -35,6 +36,9 @@ class SceneStageToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final drawN = SceneBudget.drawableCount(doc);
+    final budgetWarn = SceneBudget.warningMessage(doc);
+    final labelColor = budgetWarn != null ? scheme.error : scheme.outline;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Row(
@@ -42,14 +46,21 @@ class SceneStageToolbar extends StatelessWidget {
         children: [
           Flexible(
             child: Text(
-              '${doc.name}  ·  ${doc.width}×${doc.height}  ·  ${doc.nodes.length}'
-              '${dirty ? '  ·  unsaved' : ''}',
+              '${doc.name}  ·  ${doc.width}×${doc.height}  ·  $drawN'
+              '${dirty ? '  ·  unsaved' : ''}'
+              '${budgetWarn != null ? '  ·  budget' : ''}',
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: scheme.outline,
+                    color: labelColor,
                   ),
             ),
           ),
+          if (budgetWarn != null)
+            Tooltip(
+              message: budgetWarn,
+              child: Icon(Icons.warning_amber_rounded,
+                  size: 16, color: scheme.error),
+            ),
           IconButton(
             tooltip: playing ? 'Stop preview' : 'Play 2D preview',
             icon: Icon(
