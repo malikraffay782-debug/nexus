@@ -7,6 +7,7 @@ import '../files/workspace_file_service.dart';
 import '../scene/scene_edit_controller.dart';
 import '../scene/scene_gl_controller.dart';
 import '../scene/scene_mesh_cache.dart';
+import '../scene/scene_mesh_gpu.dart';
 import '../scene/scene_model.dart';
 import '../scene/scene_play_controller.dart';
 import '../scene/scene_play_state.dart';
@@ -141,6 +142,22 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
 
   void _onMeshes() {
     if (mounted) setState(() {});
+    unawaited(_uploadCustomMeshesForDoc(_doc));
+  }
+
+  /// Push custom wire meshes to GLES as thin solid quads (once per id).
+  Future<void> _uploadCustomMeshesForDoc(SceneDoc? doc) async {
+    final gl = _gl;
+    if (gl == null || doc == null || !_gpuEnabled) return;
+    for (final n in doc.nodes) {
+      final id = SceneMeshCache.customId(n.mesh);
+      if (id.isEmpty) continue;
+      final edges = _meshes.edges(id);
+      if (edges == null || edges.isEmpty) continue;
+      final gpu = SceneMeshGpu.fromEdges(edges);
+      if (gpu == null) continue;
+      await gl.uploadCustomMesh(id, gpu.vertices, gpu.indices);
+    }
   }
 
   /// Kick off size-capped decodes for every sprite path in [doc].
@@ -278,6 +295,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     if (key == _lastGpuContentKey) return;
     _gpuSyncInFlight = true;
     try {
+      await _uploadCustomMeshesForDoc(doc);
       await gl.syncScene(doc, playState);
       _lastGpuContentKey = key;
     } finally {

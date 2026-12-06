@@ -263,7 +263,8 @@ void main() {
         ry: 25,
         rz: 8,
       );
-      final sprite = _node(id: 's', x: 200, y: 300, z: 50, w: 40, h: 40);
+      // Near the camera look target so a moderate Euler still sees it.
+      final sprite = _node(id: 's', x: 340, y: 620, z: 80, w: 40, h: 40);
       final doc = SceneDoc(name: 't', width: 720, height: 1280, nodes: [
         camNode,
         sprite,
@@ -283,7 +284,7 @@ void main() {
 
       // World point at sprite centre must match CPU toNdc with the same cam.
       final got = _ndc(f, 0, 0, 0, 0);
-      final want = SceneProject.toNdc(cam, 220, 320, 50)!;
+      final want = SceneProject.toNdc(cam, 360, 640, 80)!;
       expect(got.$1, closeTo(want.$1, 2e-3));
       expect(got.$2, closeTo(want.$2, 2e-3));
       expect(got.$3, closeTo(want.$3, 2e-3));
