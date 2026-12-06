@@ -21,7 +21,7 @@ This README is for **humans and agents** continuing the project. Prefer small st
 | Area | State |
 |------|-------|
 | App | Flutter Studio + embedded proot runtime (Python). Projects, file tree, code editor, run panel, scene editor (Soft/NDC projection, wireframe meshes) all working. |
-| 3D | Still CPU-only wireframe (`CustomPainter`). **GPU path started:** native GLES2 spike (rotating cube) exists, compiles in CI, **never run on a device yet**. |
+| 3D | Scene view is still CPU-only wireframe (`CustomPainter`). **Two GPU pieces exist, neither is used by the UI yet and neither has run on a device:** the GLES2 spike (§4b) and the SceneGl path (§4c, added by the owner). `SceneGlBridge` (Dart) defines and tests the stage→GL matrix contract. |
 | CI | `Flutter check` green on push. `Deep audit` (manual) passed: Kotlin compile OK, secret scan (tree + full history) clean, shellcheck OK, python golden OK, strict analyze = 0 errors / 0 warnings / 41 infos. Flutter pinned to **3.50.2**. |
 | Bugs | §11 list: all FIXED except **B25** (GPU mesh, intentional foundation gap). |
 | Security | §12: proot download is now sha256-pinned, proot `.so` files untracked, workflows run with `contents: read`. |
@@ -29,10 +29,13 @@ This README is for **humans and agents** continuing the project. Prefer small st
 
 **What was done most recently (newest first)**
 
-1. CI: Flutter pinned to 3.50.2 in `flutter-check`, `audit-deep`, `build-debug-apk`.
-2. CI: new manual `audit-deep.yml` (no APK; see §6).
-3. 3D: GLES2 texture spike — `studio/android/app/src/main/kotlin/com/nexus/studio/gl/` + `studio/lib/features/gl_spike/` (see §4b). Opened from Runtime debug → **GL spike**.
-4. Security fixes (§12): proot sha256 pin, untracked `libproot*.so`, least-privilege workflow permissions.
+1. GL audit + fixes (§12 G1–G9): repaired a syntax error that made `Flutter check` red on `1781ad3`, fixed a Surface leak, strict mesh validation.
+2. `SceneGlBridge` + parity tests (stage → GL MVP, winding = `GL_CCW`).
+3. Owner pushed `1781ad3` (SceneGl path) in parallel — **always `git fetch` and rebase before starting work**.
+4. CI: Flutter pinned to 3.50.2 in `flutter-check`, `audit-deep`, `build-debug-apk`.
+5. CI: new manual `audit-deep.yml` (no APK; see §6).
+6. 3D: GLES2 texture spike — `studio/android/app/src/main/kotlin/com/nexus/studio/gl/` + `studio/lib/features/gl_spike/` (see §4b). Opened from Runtime debug → **GL spike**.
+7. Security fixes (§12): proot sha256 pin, untracked `libproot*.so`, least-privilege workflow permissions.
 
 **Not done yet (do not describe as finished)**
 
@@ -214,8 +217,18 @@ Goal: prove a cheap native OpenGL ES 2.0 path before building a real mesh pipeli
 - **How it shows up:** Kotlin draws into a `SurfaceTexture`; Flutter displays it with a `Texture` widget. No PlatformView, no extra package (GLES ships with Android, ~0 install-size cost).
 - **Low-end choices:** 512×512 texture (hard cap 1024), ~30 fps cap, one VBO + one IBO uploaded once, no per-frame allocation, RGBA8888 + 16-bit depth. RGB565 is a possible later optimisation.
 - **Boundary:** rendering only. proot/Python never touches the GPU.
-- **Gotcha for the real pipeline:** the spike uses the standard OpenGL camera (looks down **−Z**). The Dart scene uses look **+Z** with clip `w = +depth`. Convert that convention once (camera/MVP), not per vertex.
+- **Camera convention (verified by `test/scene_gl_bridge_test.dart`):** the Dart scene (stage: x right, y down, z forward) already produces a GL-compatible clip space (`w = +depth`, NDC z −1…+1), so `SceneGlBridge.writeMvp` uploads `viewProjectionMatrix()` as-is with **no axis flip**. Front faces that are CCW from outside stay CCW on screen: use `GL_CCW` + back-face culling. (An earlier note here said `GL_CW`; that was wrong.)
 - **Still to do:** run on a real low-end phone and record GPU name, fps and app PSS (shown on the spike screen); only then design mesh upload (indexed VBO, send once; per frame only a 16-float MVP).
+
+---
+
+### 4c. SceneGl (scene-view GPU path, added by owner in `1781ad3`)
+
+- **Where:** `SceneGlRenderer.kt`, `SceneGlPlugin.kt` (channel `com.nexus/gl_scene`: `create`, `syncScene`, `uploadMesh`, `unloadMeshes`, `dispose`), Dart `scene_gl_controller.dart`.
+- **Low-end design already in place:** 512² default (clamped 128…1024), ~30 fps cap, max 128 nodes, max 16 cached meshes, max 2048 vertices / 4096 indices per mesh, LRU mesh cache, pre-allocated matrices.
+- **State:** plugin registered in `MainActivity`; `SceneGlController` is **not used by any UI yet** (dead path until wired in).
+- **Audit 2026-12-05:** see §12 (G1–G9). A syntax error in the controller had turned `Flutter check` red on `1781ad3`; fixed in commit `fix(gl)`.
+- **Known gaps:** camera rotation (`rx/ry/rz`) is ignored by the GL camera; no back-face culling; the scene is sent as a list of Maps per sync; stage→GL conversion is re-implemented in Kotlin (see G7) instead of reusing `SceneGlBridge`.
 
 ---
 
@@ -367,6 +380,7 @@ or stores a chain; it talks to **one node you trust** (your own server), over an
 8. **Pin Flutter in CI** — **DONE** (3.50.2).  
 9. **GL spike on a real low-end phone** — needs an APK (owner must ask). Record GPU name, fps, app PSS from the spike screen. Decide GLES2 vs anything heavier **only after** these numbers.  
 10. **GL mesh path (priority D)** — after step 9: indexed VBO upload once, per-frame MVP only, +Z→GL convention conversion once, low-poly defaults, hard caps on scene size, unload unused meshes.  
+10b. **Best next big step — unify the GPU path:** make Dart the single source of truth for conventions (`SceneGlBridge`: view-projection + per-node model matrices, packed into one `Float32List`), have Kotlin only draw what it is given, wire `SceneGlController` into the scene view behind a toggle (default off), add parity tests (CPU vs GPU rotations, camera rotation), enable back-face culling, pause rendering when the app is backgrounded. Then build an APK and measure fps/PSS on a 2 GB phone.  
 11. Small hygiene (optional, no behaviour change): remove 3 unnecessary imports; migrate off deprecated `material.dart`; run `dart format`.  
 12. Language downloader UX (priority E) — only after the 3D loop is stable.  
 
@@ -485,4 +499,18 @@ Read-only review of manifest, Gradle, workflows, scripts, Kotlin runtime and `Wo
 | S7 | info | CI Flutter version was unpinned. | **FIXED** — pinned to 3.50.2. |
 
 **Token hygiene:** a PAT pasted in chat counts as exposed. Revoke it after the session and use a fine-grained token limited to this repo (Contents + Actions), 1-day expiry. Never put it in files, commits, logs, scripts or memory.
+
+### 12b. GL code audit — 2026-12-05 (SceneGl + spike)
+
+| ID | Sev | Finding | Status |
+|----|-----|---------|--------|
+| G1 | **High** | `scene_gl_controller.dart` had an invalid generic (`= >[]`), a compile error that made `Flutter check` fail on `1781ad3`. | **FIXED** (`<Map<String, Object>>[]`) |
+| G2 | M | `SceneGlPlugin` created a `Surface` and never released it (native leak per create/dispose). | **FIXED** (plugin releases it after the render thread stops) |
+| G3 | M | `uploadMesh` accepted unvalidated indices (could exceed vertex count; can crash GPU drivers) and `mapNotNull` silently dropped bad elements, corrupting triangles. | **FIXED** (strict parsing, NaN/Inf rejected, 0..65535, multiples of 3, bounds-check in renderer) |
+| G4 | L | Node list was capped after parsing; Dart `dispose()` could raise an unhandled error. | **FIXED** |
+| G5 | Perf | `syncScene` sends up to 128 Maps per call (≈17 fields each) through the message codec; GC churn on low-end phones. | OPEN — send one packed `Float32List`, only on change |
+| G6 | Perf | No back-face culling (≈2× fill). Builtin meshes are CCW from outside, but see G7 before enabling. | OPEN |
+| G7 | Medium | Kotlin re-implements stage→GL (Y and Z flips applied piecemeal: Z flip is applied after the model matrix), so node rotations/handedness may not match the CPU path and meshes can be Z-mirrored. Unverified, not covered by tests. | OPEN — compute matrices in Dart via `SceneGlBridge` |
+| G8 | Low | GL camera ignores `rx/ry/rz` (CPU NDC path supports them). | OPEN |
+| G9 | Low | Both renderers keep drawing at ~30 fps when the app is backgrounded (battery/thermal on low-end). Renderer failure (e.g. no EGL config) is silent in `SceneGlRenderer` (only the spike reports `error`). | OPEN — add pause/resume + error reporting |
 
