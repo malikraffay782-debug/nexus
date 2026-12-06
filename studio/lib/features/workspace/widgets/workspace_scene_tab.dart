@@ -64,6 +64,8 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   int _lastGpuSyncMs = 0;
   static const int _gpuSyncMinIntervalMs = 33;
   bool _gpuSyncInFlight = false;
+  /// Skip MethodChannel when play/edit did not change what the GPU draws.
+  int _lastGpuContentKey = 0;
 
   bool get _playing => _play.playing;
   SceneDoc? get _doc => _edit.doc;
@@ -203,6 +205,39 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     _gl = null;
     _gpuEnabled = false;
     _gpuTextureId = null;
+    _lastGpuContentKey = 0;
+  }
+
+  /// Cheap fingerprint of what the packer would upload (poses + camera + looks).
+  int _gpuContentKey(SceneDoc doc, ScenePlayState play) {
+    var h = doc.nodes.length;
+    h = 0x1fffffff & (h * 31 + doc.width);
+    h = 0x1fffffff & (h * 31 + doc.height);
+    for (final n in doc.nodes) {
+      h = 0x1fffffff & (h * 31 + n.id.hashCode);
+      if (n.isCamera) {
+        h = 0x1fffffff & (h * 31 + n.x.hashCode);
+        h = 0x1fffffff & (h * 31 + n.y.hashCode);
+        h = 0x1fffffff & (h * 31 + n.z.hashCode);
+        h = 0x1fffffff & (h * 31 + n.rx.hashCode);
+        h = 0x1fffffff & (h * 31 + n.ry.hashCode);
+        h = 0x1fffffff & (h * 31 + n.rz.hashCode);
+        continue;
+      }
+      final off = play.runtimeOffset(n);
+      h = 0x1fffffff & (h * 31 + (n.x + off.dx).hashCode);
+      h = 0x1fffffff & (h * 31 + (n.y + off.dy).hashCode);
+      h = 0x1fffffff & (h * 31 + play.worldZ(n).hashCode);
+      h = 0x1fffffff & (h * 31 + n.w.hashCode);
+      h = 0x1fffffff & (h * 31 + n.h.hashCode);
+      h = 0x1fffffff & (h * 31 + n.zDepth.hashCode);
+      h = 0x1fffffff & (h * 31 + n.rx.hashCode);
+      h = 0x1fffffff & (h * 31 + n.ry.hashCode);
+      h = 0x1fffffff & (h * 31 + n.rz.hashCode);
+      h = 0x1fffffff & (h * 31 + n.color);
+      h = 0x1fffffff & (h * 31 + n.mesh.hashCode);
+    }
+    return h;
   }
 
   Future<void> _toggleGpu() async {
@@ -238,10 +273,13 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       if (now - _lastGpuSyncMs < _gpuSyncMinIntervalMs) return;
       _lastGpuSyncMs = now;
     }
+    final playState = _play.playState ?? ScenePlayState.fromDoc(doc);
+    final key = _gpuContentKey(doc, playState);
+    if (key == _lastGpuContentKey) return;
     _gpuSyncInFlight = true;
     try {
-      final playState = _play.playState ?? ScenePlayState.fromDoc(doc);
       await gl.syncScene(doc, playState);
+      _lastGpuContentKey = key;
     } finally {
       _gpuSyncInFlight = false;
     }
