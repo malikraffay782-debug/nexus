@@ -202,5 +202,73 @@ void main() {
       expect(mid.$1, closeTo(0, 1e-6));
       expect(mid.$2, closeTo(0, 1e-6));
     });
+
+    test('node rotations: mesh origin matches CPU centre under (rx,ry,rz)', () {
+      // Mesh-local (0,0,0) is the bounds centre in stage space for every
+      // rotation — the GPU path must land where the editor's toNdc does.
+      for (final r in [
+        (0.0, 0.0, 0.0),
+        (25.0, 0.0, 0.0),
+        (0.0, -40.0, 0.0),
+        (0.0, 0.0, 55.0),
+        (12.0, -18.0, 30.0),
+      ]) {
+        final node = _node(x: 120, y: 240, z: 20, w: 80, h: 60, zDepth: 40,
+            rx: r.$1, ry: r.$2, rz: r.$3);
+        final f = _pack([node]);
+        final got = _ndc(f, 0, 0, 0, 0);
+        // top-left (x,y) + half size → centre; z slab centre = z.
+        final want = SceneProject.toNdc(_cam, 160, 270, 20)!;
+        expect(got.$1, closeTo(want.$1, 2e-3), reason: 'rxryrz=$r x');
+        expect(got.$2, closeTo(want.$2, 2e-3), reason: 'rxryrz=$r y');
+        expect(got.$3, closeTo(want.$3, 2e-3), reason: 'rxryrz=$r z');
+      }
+    });
+
+    test('camera rotation: packer VP matches CPU for a rotated camera node', () {
+      final camNode = SceneNode(
+        id: 'cam',
+        type: SceneNodeTypes.camera,
+        name: 'Cam',
+        x: 360,
+        y: 640,
+        z: -400,
+        w: 1,
+        h: 1,
+        rx: -12,
+        ry: 25,
+        rz: 8,
+      );
+      final sprite = _node(id: 's', x: 200, y: 300, z: 50, w: 40, h: 40);
+      final doc = SceneDoc(name: 't', width: 720, height: 1280, nodes: [
+        camNode,
+        sprite,
+      ]);
+      final cam = SceneGlFramePacker.cameraFor(doc);
+      expect(cam.rx, closeTo(-12, 1e-9));
+      expect(cam.ry, closeTo(25, 1e-9));
+      expect(cam.rz, closeTo(8, 1e-9));
+
+      final f = SceneGlFramePacker().pack(
+        cam: cam,
+        doc: doc,
+        play: ScenePlayState.fromDoc(doc),
+      );
+      // Only the sprite is drawn (camera skipped).
+      expect(f.nodeCount, 1);
+
+      // World point at sprite centre must match CPU toNdc with the same cam.
+      final got = _ndc(f, 0, 0, 0, 0);
+      final want = SceneProject.toNdc(cam, 220, 320, 50)!;
+      expect(got.$1, closeTo(want.$1, 2e-3));
+      expect(got.$2, closeTo(want.$2, 2e-3));
+      expect(got.$3, closeTo(want.$3, 2e-3));
+
+      // VP header equals the camera's view-projection matrix.
+      final vp = cam.viewProjectionMatrix().m;
+      for (var i = 0; i < 16; i++) {
+        expect(f.data[i], closeTo(vp[i], vp[i].abs() * 1e-6 + 1e-6));
+      }
+    });
   });
 }
