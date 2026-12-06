@@ -40,6 +40,9 @@ class SceneStage extends StatelessWidget {
     required this.onMovePoint,
     required this.onAddPoint,
     required this.resolveNode,
+    this.gpuEnabled = false,
+    this.onToggleGpu,
+    this.gpuTextureId,
   });
 
   final SceneDoc doc;
@@ -57,6 +60,10 @@ class SceneStage extends StatelessWidget {
   final VoidCallback onTogglePlay;
   final VoidCallback onToggleProjectMode;
   final VoidCallback onToggleGrid;
+  final bool gpuEnabled;
+  final VoidCallback? onToggleGpu;
+  /// When non-null and [gpuEnabled], the stage shows this native Texture.
+  final int? gpuTextureId;
   final ValueChanged<String> onSelect;
   final void Function(String id, double x, double y) onMove;
   final void Function(
@@ -101,21 +108,16 @@ class SceneStage extends StatelessWidget {
         final scaleX = w / docW;
         final scaleY = h / docH;
 
-        return Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SceneStageToolbar(
-                doc: doc,
-                dirty: dirty,
-                playing: playing,
-                projectMode: projectMode,
-                scheme: scheme,
-                onTogglePlay: onTogglePlay,
-                onToggleProjectMode: onToggleProjectMode,
-                onToggleGrid: onToggleGrid,
-              ),
-              SceneStageCanvas(
+        final stageBody = (gpuEnabled && gpuTextureId != null)
+            ? SizedBox(
+                width: w,
+                height: h,
+                child: ColoredBox(
+                  color: const Color(0xFF0D0F17),
+                  child: Texture(textureId: gpuTextureId!),
+                ),
+              )
+            : SceneStageCanvas(
                 doc: doc,
                 width: w,
                 height: h,
@@ -139,7 +141,25 @@ class SceneStage extends StatelessWidget {
                 onMovePoint: onMovePoint,
                 onAddPoint: onAddPoint,
                 resolveNode: resolveNode,
+              );
+
+        return Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SceneStageToolbar(
+                doc: doc,
+                dirty: dirty,
+                playing: playing,
+                projectMode: projectMode,
+                scheme: scheme,
+                onTogglePlay: onTogglePlay,
+                onToggleProjectMode: onToggleProjectMode,
+                onToggleGrid: onToggleGrid,
+                gpuEnabled: gpuEnabled,
+                onToggleGpu: onToggleGpu,
               ),
+              stageBody,
             ],
           ),
         );

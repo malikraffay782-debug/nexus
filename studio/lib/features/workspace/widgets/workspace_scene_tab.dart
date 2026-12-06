@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../files/workspace_paths.dart';
 import '../files/workspace_file_service.dart';
 import '../scene/scene_edit_controller.dart';
+import '../scene/scene_gl_controller.dart';
 import '../scene/scene_mesh_cache.dart';
 import '../scene/scene_model.dart';
 import '../scene/scene_play_controller.dart';
@@ -36,7 +39,7 @@ class WorkspaceSceneTab extends StatefulWidget {
 }
 
 class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final SceneService _service;
   late final SceneEditController _edit;
   List<String> _files = [];
@@ -53,6 +56,11 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   /// Custom mesh ids from `assets/meshes/{id}.json` (not built-ins).
   List<String> _assetMeshes = const [];
 
+  /// Native GLES preview — default OFF for 2 GB phones.
+  bool _gpuEnabled = false;
+  SceneGlController? _gl;
+  int? _gpuTextureId;
+
   bool get _playing => _play.playing;
   SceneDoc? get _doc => _edit.doc;
   bool get _dirty => _edit.dirty;
@@ -64,13 +72,28 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _edit = SceneEditController()..addListener(_onEdit);
-    _play = ScenePlayController(this);
+    _play = ScenePlayController(this)..addListener(_onPlay);
     _sprites = SceneSpriteCache(widget.projectPath);
     _sprites.addListener(_onSprites);
     _bindMeshCache(SceneMeshCache(widget.projectPath)..addListener(_onMeshes));
     _service = SceneService(widget.projectPath);
     _reload();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final gl = _gl;
+    if (gl == null) return;
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
+      unawaited(gl.pause());
+    } else if (state == AppLifecycleState.resumed) {
+      unawaited(gl.resume());
+      unawaited(_syncGpu());
+    }
   }
 
   @override
@@ -86,6 +109,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       _bindMeshCache(SceneMeshCache(widget.projectPath)..addListener(_onMeshes));
       // Project switched without disposing this State — rebind service + reload.
       _play.stop();
+      _teardownGpu();
       _service = SceneService(widget.projectPath);
       _selected = null;
       _edit.bindDoc(null);
@@ -96,6 +120,12 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   void _onEdit() {
     widget.onDirtyChanged?.call(_edit.dirty);
     if (mounted) setState(() {});
+    unawaited(_syncGpu());
+  }
+
+  void _onPlay() {
+    if (mounted) setState(() {});
+    unawaited(_syncGpu());
   }
 
   void _onSprites() {
@@ -148,6 +178,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.onDirtyChanged?.call(false);
     _edit.removeListener(_onEdit);
     _edit.dispose();
@@ -155,8 +186,49 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     _sprites.dispose();
     _meshes.removeListener(_onMeshes);
     _meshes.dispose();
+    _play.removeListener(_onPlay);
     _play.dispose();
+    _gl?.dispose();
+    _gl = null;
     super.dispose();
+  }
+
+  void _teardownGpu() {
+    _gl?.dispose();
+    _gl = null;
+    _gpuEnabled = false;
+    _gpuTextureId = null;
+  }
+
+  Future<void> _toggleGpu() async {
+    if (_gpuEnabled) {
+      _teardownGpu();
+      if (mounted) setState(() {});
+      return;
+    }
+    final doc = _doc;
+    if (doc == null) return;
+    final gl = SceneGlController();
+    final size = SceneGlController.textureSizeFor(doc);
+    await gl.initialize(width: size.width, height: size.height);
+    if (!mounted) {
+      gl.dispose();
+      return;
+    }
+    _gl = gl;
+    setState(() {
+      _gpuEnabled = true;
+      _gpuTextureId = gl.textureId;
+    });
+    await _syncGpu();
+  }
+
+  Future<void> _syncGpu() async {
+    final gl = _gl;
+    final doc = _doc;
+    if (gl == null || doc == null || !_gpuEnabled) return;
+    final playState = _play.playState ?? ScenePlayState.fromDoc(doc);
+    await gl.syncScene(doc, playState);
   }
 
   void _stopPlayLoop({bool rebuild = false}) {
@@ -712,6 +784,9 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       onMovePoint: _edit.movePoint,
       onAddPoint: _edit.addPointOnSelected,
       resolveNode: _edit.resolveNode,
+      gpuEnabled: _gpuEnabled,
+      onToggleGpu: _toggleGpu,
+      gpuTextureId: _gpuTextureId,
     );
   }
 }

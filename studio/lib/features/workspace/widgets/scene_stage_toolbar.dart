@@ -17,6 +17,8 @@ class SceneStageToolbar extends StatelessWidget {
     required this.onTogglePlay,
     required this.onToggleProjectMode,
     required this.onToggleGrid,
+    this.gpuEnabled = false,
+    this.onToggleGpu,
   });
 
   final SceneDoc doc;
@@ -27,6 +29,9 @@ class SceneStageToolbar extends StatelessWidget {
   final VoidCallback onTogglePlay;
   final VoidCallback onToggleProjectMode;
   final VoidCallback onToggleGrid;
+  /// Native GLES path (default off — 2 GB safe). Null [onToggleGpu] hides the button.
+  final bool gpuEnabled;
+  final VoidCallback? onToggleGpu;
 
   @override
   Widget build(BuildContext context) {
@@ -79,6 +84,19 @@ class SceneStageToolbar extends StatelessWidget {
             visualDensity: VisualDensity.compact,
             onPressed: playing ? null : onToggleGrid,
           ),
+          if (onToggleGpu != null)
+            IconButton(
+              tooltip: gpuEnabled
+                  ? 'GPU preview ON (tap to use CPU canvas)'
+                  : 'GPU preview OFF (tap for native GLES)',
+              icon: Icon(
+                gpuEnabled ? Icons.memory : Icons.memory_outlined,
+                size: 18,
+                color: gpuEnabled ? scheme.primary : null,
+              ),
+              visualDensity: VisualDensity.compact,
+              onPressed: onToggleGpu,
+            ),
         ],
       ),
     );
