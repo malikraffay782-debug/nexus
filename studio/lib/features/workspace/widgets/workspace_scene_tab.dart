@@ -262,6 +262,19 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     return h;
   }
 
+  bool _gpuStarting = false;
+
+  /// GPU preview failed (native error / no plugin): drop back to the CPU
+  /// preview and tell the user, instead of a blank texture or an error loop.
+  void _gpuFailed(String reason) {
+    _teardownGpu();
+    if (!mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('GPU preview unavailable: $reason (using CPU)')),
+    );
+  }
+
   Future<void> _toggleGpu() async {
     if (_gpuEnabled) {
       _teardownGpu();
@@ -269,20 +282,32 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       return;
     }
     final doc = _doc;
-    if (doc == null) return;
+    if (doc == null || _gpuStarting) return;
+    _gpuStarting = true;
     final gl = SceneGlController();
-    final size = SceneGlController.textureSizeFor(doc);
-    await gl.initialize(width: size.width, height: size.height);
-    if (!mounted) {
+    try {
+      final size = SceneGlController.textureSizeFor(doc);
+      await gl.initialize(width: size.width, height: size.height);
+      if (!mounted) {
+        gl.dispose();
+        return;
+      }
+      _gl = gl;
+      setState(() {
+        _gpuEnabled = true;
+        _gpuTextureId = gl.textureId;
+      });
+      await _syncGpu();
+      // EGL / shader setup runs on the native render thread: surface a failure
+      // instead of leaving a blank texture over the working CPU preview.
+      final err = await gl.startupError();
+      if (err != null && identical(_gl, gl)) _gpuFailed(err);
+    } catch (e) {
       gl.dispose();
-      return;
+      _gpuFailed(SceneGlController.describeError(e));
+    } finally {
+      _gpuStarting = false;
     }
-    _gl = gl;
-    setState(() {
-      _gpuEnabled = true;
-      _gpuTextureId = gl.textureId;
-    });
-    await _syncGpu();
   }
 
   Future<void> _syncGpu({bool throttle = false}) async {
@@ -303,6 +328,9 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       await _uploadCustomMeshesForDoc(doc);
       await gl.syncScene(doc, playState);
       _lastGpuContentKey = key;
+    } catch (e) {
+      // A failing native call would otherwise throw ~30x/s from the play loop.
+      _gpuFailed(SceneGlController.describeError(e));
     } finally {
       _gpuSyncInFlight = false;
     }

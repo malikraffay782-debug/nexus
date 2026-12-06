@@ -54,6 +54,49 @@ void main() {
     controller.dispose();
   });
 
+  /// Replaces the shared mock so `status` returns [status].
+  void mockStatus(Map<String, Object?> status) {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method == 'create') return 7;
+      if (call.method == 'status') return status;
+      return null;
+    });
+  }
+
+  test('startupError reports a native EGL / shader failure', () async {
+    mockStatus({'ready': false, 'error': 'EGL init failed'});
+    final controller = SceneGlController();
+    await controller.initialize();
+    expect(await controller.startupError(), 'EGL init failed');
+    controller.dispose();
+  });
+
+  test('startupError is null once the renderer is ready', () async {
+    mockStatus({'ready': true, 'error': null});
+    final controller = SceneGlController();
+    await controller.initialize();
+    expect(await controller.startupError(), isNull);
+    controller.dispose();
+  });
+
+  test('dispose twice is safe; describeError prefers the platform message', () {
+    final controller = SceneGlController();
+    controller.dispose();
+    controller.dispose();
+    expect(
+      SceneGlController.describeError(
+        PlatformException(code: 'FRAME', message: 'bad layout'),
+      ),
+      'bad layout',
+    );
+    expect(
+      SceneGlController.describeError(PlatformException(code: 'NO_REG')),
+      'NO_REG',
+    );
+  });
+
   test('syncScene sends one packed frame (vp + one record per node)', () async {
     final args = await sync(const [
       SceneNode(id: 'a', type: SceneNodeTypes.sprite, name: 'A', x: 0, y: 0),

@@ -73,6 +73,10 @@ class SceneGlRenderer(
     private val paused = AtomicBoolean(false)
     @Volatile var lastError: String? = null
         private set
+
+    /** True once EGL, shaders and the built-in meshes are set up (render thread). */
+    @Volatile var ready = false
+        private set
     private val frameRef = AtomicReference<PackedFrame?>(null)
     private val glTasks = ConcurrentLinkedQueue<Runnable>()
     private val meshCache = LinkedHashMap<String, GpuMesh>(16, 0.75f, true)
@@ -157,10 +161,16 @@ class SceneGlRenderer(
     private fun runLoop() {
         if (!initEgl()) {
             lastError = "EGL init failed (no config or surface)"
+            releaseGl() // partial EGL state (display/context) must not leak
             return
         }
-        initShaders()
+        if (!initShaders()) {
+            if (lastError == null) lastError = "Shader setup failed"
+            releaseGl()
+            return
+        }
         uploadBuiltinMeshes()
+        ready = true
 
         while (running.get()) {
             // Drain mesh tasks even while paused so uploads/unloads stay consistent.
@@ -225,9 +235,15 @@ class SceneGlRenderer(
         return EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)
     }
 
-    private fun initShaders() {
+    /** Builds the program; on failure sets [lastError] and returns false. */
+    private fun initShaders(): Boolean {
         val vs = compileShader(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER)
         val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, FRAGMENT_SHADER)
+        if (vs == 0 || fs == 0) {
+            if (vs != 0) GLES20.glDeleteShader(vs)
+            if (fs != 0) GLES20.glDeleteShader(fs)
+            return false
+        }
         program = GLES20.glCreateProgram()
         GLES20.glAttachShader(program, vs)
         GLES20.glAttachShader(program, fs)
@@ -235,9 +251,22 @@ class SceneGlRenderer(
         GLES20.glDeleteShader(vs)
         GLES20.glDeleteShader(fs)
 
+        val linked = IntArray(1)
+        GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, linked, 0)
+        if (linked[0] == 0) {
+            lastError = "Shader link failed: ${GLES20.glGetProgramInfoLog(program)}"
+            GLES20.glDeleteProgram(program)
+            program = 0
+            return false
+        }
+
         uMvpLoc = GLES20.glGetUniformLocation(program, "uMvp")
         uColorLoc = GLES20.glGetUniformLocation(program, "uColor")
         aPosLoc = GLES20.glGetAttribLocation(program, "aPos")
+        if (uMvpLoc < 0 || uColorLoc < 0 || aPosLoc < 0) {
+            lastError = "Shader locations missing (uMvp/uColor/aPos)"
+            return false
+        }
 
         GLES20.glViewport(0, 0, width, height)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
@@ -245,12 +274,25 @@ class SceneGlRenderer(
         GLES20.glEnable(GLES20.GL_CULL_FACE)
         GLES20.glCullFace(GLES20.GL_BACK)
         GLES20.glFrontFace(GLES20.GL_CCW)
+        return true
     }
 
+    /** Returns the shader id, or 0 (with [lastError] set) when it does not compile. */
     private fun compileShader(type: Int, src: String): Int {
         val shader = GLES20.glCreateShader(type)
+        if (shader == 0) {
+            lastError = "glCreateShader failed"
+            return 0
+        }
         GLES20.glShaderSource(shader, src)
         GLES20.glCompileShader(shader)
+        val ok = IntArray(1)
+        GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, ok, 0)
+        if (ok[0] == 0) {
+            lastError = "Shader compile failed: ${GLES20.glGetShaderInfoLog(shader)}"
+            GLES20.glDeleteShader(shader)
+            return 0
+        }
         return shader
     }
 

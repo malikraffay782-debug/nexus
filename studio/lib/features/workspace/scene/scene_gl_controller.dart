@@ -99,8 +99,32 @@ class SceneGlController extends ChangeNotifier {
     await _channel.invokeMethod<void>('resume');
   }
 
+  /// Native renderer health after `create`. Returns an error message when the
+  /// EGL / shader setup failed, or `null` when the renderer is ready (or still
+  /// starting after [tries] checks). Setup runs on the native render thread, so
+  /// this polls briefly instead of assuming `create` already finished it.
+  Future<String?> startupError({
+    int tries = 8,
+    Duration every = const Duration(milliseconds: 100),
+  }) async {
+    for (var i = 0; i < tries; i++) {
+      if (_disposed || _textureId == null) return null;
+      final st = await _channel.invokeMapMethod<String, Object?>('status');
+      final err = st?['error'];
+      if (err is String && err.isNotEmpty) return err;
+      if (st?['ready'] == true) return null;
+      await Future<void>.delayed(every);
+    }
+    return null;
+  }
+
+  /// Short user-facing text for a failed native call.
+  static String describeError(Object e) =>
+      e is PlatformException ? (e.message ?? e.code) : e.toString();
+
   @override
   void dispose() {
+    if (_disposed) return;
     _disposed = true;
     unawaited(_channel.invokeMethod<void>('dispose').catchError((_) {}));
     super.dispose();

@@ -96,6 +96,17 @@ class SceneGlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 disposeCurrent()
                 result.success(null)
             }
+            "status" -> {
+                // EGL/shader setup runs on the render thread after "create"
+                // returns, so Dart polls this to learn whether it succeeded.
+                val r = renderer
+                result.success(
+                    mapOf<String, Any?>(
+                        "ready" to (r?.ready ?: false),
+                        "error" to r?.lastError
+                    )
+                )
+            }
             "pause" -> {
                 renderer?.pause()
                 result.success(null)
