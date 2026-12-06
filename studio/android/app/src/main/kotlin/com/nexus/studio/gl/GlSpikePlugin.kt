@@ -85,6 +85,14 @@ class GlSpikePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 disposeSpike()
                 result.success(true)
             }
+            "pause" -> {
+                renderer?.pause()
+                result.success(true)
+            }
+            "resume" -> {
+                renderer?.resume()
+                result.success(true)
+            }
             else -> result.notImplemented()
         }
     }

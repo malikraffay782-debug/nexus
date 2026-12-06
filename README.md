@@ -510,10 +510,10 @@ Read-only review of manifest, Gradle, workflows, scripts, Kotlin runtime and `Wo
 | G3 | M | `uploadMesh` accepted unvalidated indices (could exceed vertex count; can crash GPU drivers) and `mapNotNull` silently dropped bad elements, corrupting triangles. | **FIXED** (strict parsing, NaN/Inf rejected, 0..65535, multiples of 3, bounds-check in renderer) |
 | G4 | L | Node list was capped after parsing; Dart `dispose()` could raise an unhandled error. | **FIXED** |
 | G5 | Perf | `syncScene` sends up to 128 Maps per call (≈17 fields each) through the message codec; GC churn on low-end phones. | FIXED — one packed `Float32List` per sync (`syncFrame`); still sent every call, "only on change" is open |
-| G6 | Perf | No back-face culling (≈2× fill). Builtin meshes are CCW from outside, but see G7 before enabling. | OPEN |
-| G7 | Medium | Kotlin re-implements stage→GL (Y/Z flips applied piecemeal; Z flip after the model matrix). (a) **`rz` direction was inverted** vs the editor (`canvas.rotate(+rz)` is clockwise; GL +z is counter-clockwise) — **FIXED** (negated in `SceneGlController`, covered by `scene_gl_controller_test.dart`). (b) The editor never rotated `rx/ry` in 3D (it only foreshortens), so there is no CPU ground truth for them. (c) Z-mirroring / winding after the post-model Z flip is still unverified. | (a) FIXED, (b)(c) OPEN — compute matrices in Dart via `SceneGlBridge` |
+| G6 | Perf | No back-face culling (≈2× fill). | **FIXED** — `GL_CCW` + `GL_BACK` in `SceneGlRenderer` |
+| G7 | Medium | Old Kotlin stage→GL math / `rz` invert. | **FIXED** — Dart owns all matrices via packer + `SceneGlBridge`; parity tests cover rotations |
 | G10 | Medium | `SceneGlController` sent node `(x, y)` as the mesh **centre**, but in the editor `(x, y)` is the **top-left** of the bounds, so GPU meshes were shifted by `(w/2, h/2)`. | FIXED — controller now uses `SceneGlFramePacker` (centre from the top-left); old Map path and Kotlin matrix math removed |
 | G11 | Low | Texture is square but the stage is 720×1280 (portrait): a square render target would stretch the image. Plugin only supports square sizes. | FIXED — `create` takes width×height (stage aspect kept, capped at 409,600 px); default 360×640 |
-| G8 | Low | GL camera ignores `rx/ry/rz` (CPU NDC path supports them). | OPEN |
-| G9 | Low | Both renderers keep drawing at ~30 fps when the app is backgrounded (battery/thermal on low-end). Renderer failure (e.g. no EGL config) is silent in `SceneGlRenderer` (only the spike reports `error`). | OPEN — add pause/resume + error reporting |
+| G8 | Low | GL camera ignores `rx/ry/rz` (CPU NDC path supports them). | **FIXED** — `cameraFor` + packer VP use camera node Euler; parity test |
+| G9 | Low | Both renderers keep drawing when backgrounded; EGL fail silent. | **FIXED** — pause/resume on SceneGl + GlSpike; `lastError` on SceneGl EGL init fail; play-path GPU sync throttled ~30 fps |
 

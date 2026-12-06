@@ -35,6 +35,7 @@ class GlSpikeRenderer(
 ) : Thread("nexus-gl-spike") {
 
     @Volatile private var running = true
+    @Volatile private var paused = false
 
     @Volatile var frames: Long = 0L
         private set
@@ -61,9 +62,18 @@ class GlSpikeRenderer(
     private val tmp = FloatArray(16)
     private val mvp = FloatArray(16)
 
+    fun pause() {
+        paused = true
+    }
+
+    fun resume() {
+        paused = false
+    }
+
     /** Ask the render thread to stop and wait briefly for it to release EGL. */
     fun shutdown() {
         running = false
+        paused = false
         interrupt()
         try {
             join(500)
@@ -133,6 +143,14 @@ class GlSpikeRenderer(
         var fpsStart = SystemClock.uptimeMillis()
         var fpsCount = 0
         while (running) {
+            if (paused) {
+                try {
+                    Thread.sleep(200)
+                } catch (_: InterruptedException) {
+                    break
+                }
+                continue
+            }
             val t0 = SystemClock.uptimeMillis()
             drawFrame(t0)
             if (!EGL14.eglSwapBuffers(display, eglSurface)) {

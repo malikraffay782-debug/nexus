@@ -71,6 +71,8 @@ class SceneGlRenderer(
 
     private val running = AtomicBoolean(true)
     private val paused = AtomicBoolean(false)
+    @Volatile var lastError: String? = null
+        private set
     private val frameRef = AtomicReference<PackedFrame?>(null)
     private val glTasks = ConcurrentLinkedQueue<Runnable>()
     private val meshCache = LinkedHashMap<String, GpuMesh>(16, 0.75f, true)
@@ -153,7 +155,10 @@ class SceneGlRenderer(
     }
 
     private fun runLoop() {
-        if (!initEgl()) return
+        if (!initEgl()) {
+            lastError = "EGL init failed (no config or surface)"
+            return
+        }
         initShaders()
         uploadBuiltinMeshes()
 

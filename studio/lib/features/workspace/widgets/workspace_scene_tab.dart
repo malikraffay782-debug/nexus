@@ -60,6 +60,10 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   bool _gpuEnabled = false;
   SceneGlController? _gl;
   int? _gpuTextureId;
+  /// Cap channel traffic during play (~30 fps). Edit syncs stay immediate.
+  int _lastGpuSyncMs = 0;
+  static const int _gpuSyncMinIntervalMs = 33;
+  bool _gpuSyncInFlight = false;
 
   bool get _playing => _play.playing;
   SceneDoc? get _doc => _edit.doc;
@@ -125,7 +129,8 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
 
   void _onPlay() {
     if (mounted) setState(() {});
-    unawaited(_syncGpu());
+    // Throttle while the ticker fires; do not flood the method channel.
+    unawaited(_syncGpu(throttle: true));
   }
 
   void _onSprites() {
@@ -223,12 +228,23 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     await _syncGpu();
   }
 
-  Future<void> _syncGpu() async {
+  Future<void> _syncGpu({bool throttle = false}) async {
     final gl = _gl;
     final doc = _doc;
     if (gl == null || doc == null || !_gpuEnabled) return;
-    final playState = _play.playState ?? ScenePlayState.fromDoc(doc);
-    await gl.syncScene(doc, playState);
+    if (_gpuSyncInFlight) return;
+    if (throttle) {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (now - _lastGpuSyncMs < _gpuSyncMinIntervalMs) return;
+      _lastGpuSyncMs = now;
+    }
+    _gpuSyncInFlight = true;
+    try {
+      final playState = _play.playState ?? ScenePlayState.fromDoc(doc);
+      await gl.syncScene(doc, playState);
+    } finally {
+      _gpuSyncInFlight = false;
+    }
   }
 
   void _stopPlayLoop({bool rebuild = false}) {

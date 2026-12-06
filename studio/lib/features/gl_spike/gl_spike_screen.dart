@@ -14,7 +14,8 @@ class GlSpikeScreen extends StatefulWidget {
   State<GlSpikeScreen> createState() => _GlSpikeScreenState();
 }
 
-class _GlSpikeScreenState extends State<GlSpikeScreen> {
+class _GlSpikeScreenState extends State<GlSpikeScreen>
+    with WidgetsBindingObserver {
   static const MethodChannel _channel = MethodChannel('com.nexus/gl_spike');
   static const int _size = 512;
 
@@ -26,7 +27,19 @@ class _GlSpikeScreenState extends State<GlSpikeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _start();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
+      unawaited(_channel.invokeMethod<void>('pause').catchError((_) {}));
+    } else if (state == AppLifecycleState.resumed) {
+      unawaited(_channel.invokeMethod<void>('resume').catchError((_) {}));
+    }
   }
 
   Future<void> _start() async {
@@ -65,6 +78,7 @@ class _GlSpikeScreenState extends State<GlSpikeScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     unawaited(_channel.invokeMethod<void>('dispose').catchError((_) {}));
     super.dispose();
