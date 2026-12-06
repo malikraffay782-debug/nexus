@@ -62,7 +62,10 @@ class SceneGlController extends ChangeNotifier {
         'sz': (node.zDepth / 64.0).clamp(0.1, 20.0),
         'rx': node.rx,
         'ry': node.ry,
-        'rz': node.rz,
+        // Editor/CPU roll is canvas.rotate(+rz): clockwise on screen (y down).
+        // GL rotates +z counter-clockwise (y up), so negate to match the editor.
+        // rx/ry have no CPU ground truth (the editor only foreshortens them).
+        'rz': -node.rz,
         'r': ((c >> 16) & 0xFF) / 255.0,
         'g': ((c >> 8) & 0xFF) / 255.0,
         'b': (c & 0xFF) / 255.0,

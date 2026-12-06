@@ -510,7 +510,7 @@ Read-only review of manifest, Gradle, workflows, scripts, Kotlin runtime and `Wo
 | G4 | L | Node list was capped after parsing; Dart `dispose()` could raise an unhandled error. | **FIXED** |
 | G5 | Perf | `syncScene` sends up to 128 Maps per call (≈17 fields each) through the message codec; GC churn on low-end phones. | OPEN — send one packed `Float32List`, only on change |
 | G6 | Perf | No back-face culling (≈2× fill). Builtin meshes are CCW from outside, but see G7 before enabling. | OPEN |
-| G7 | Medium | Kotlin re-implements stage→GL (Y and Z flips applied piecemeal: Z flip is applied after the model matrix), so node rotations/handedness may not match the CPU path and meshes can be Z-mirrored. Unverified, not covered by tests. | OPEN — compute matrices in Dart via `SceneGlBridge` |
+| G7 | Medium | Kotlin re-implements stage→GL (Y/Z flips applied piecemeal; Z flip after the model matrix). (a) **`rz` direction was inverted** vs the editor (`canvas.rotate(+rz)` is clockwise; GL +z is counter-clockwise) — **FIXED** (negated in `SceneGlController`, covered by `scene_gl_controller_test.dart`). (b) The editor never rotated `rx/ry` in 3D (it only foreshortens), so there is no CPU ground truth for them. (c) Z-mirroring / winding after the post-model Z flip is still unverified. | (a) FIXED, (b)(c) OPEN — compute matrices in Dart via `SceneGlBridge` |
 | G8 | Low | GL camera ignores `rx/ry/rz` (CPU NDC path supports them). | OPEN |
 | G9 | Low | Both renderers keep drawing at ~30 fps when the app is backgrounded (battery/thermal on low-end). Renderer failure (e.g. no EGL config) is silent in `SceneGlRenderer` (only the spike reports `error`). | OPEN — add pause/resume + error reporting |
 
