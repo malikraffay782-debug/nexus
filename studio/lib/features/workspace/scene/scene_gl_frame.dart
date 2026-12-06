@@ -99,6 +99,17 @@ class SceneGlFramePacker {
     // One VP for the whole pack — frustum cull before writing records so
     // off-screen nodes never reach the GPU (2 GB / fill win).
     final vpMat = cam.viewProjectionMatrix();
+    // LOD scale: true on-screen pixels per stage unit at depth 1, so a node of
+    // size s at depth d covers about s * lodK / d pixels (1:1 at the stage-fit
+    // camera on z = 0). Not [SceneProject.perspectiveScale]: that is the soft
+    // path's legacy scale, ~0.4x of the real size, and made LOD drop sprites up
+    // to ~15 px wide that the CPU painter still draws. lodK <= 0 disables LOD
+    // (degenerate FOV or stage height).
+    final tanHalfFov = math.tan(cam.fovDeg * math.pi / 360.0);
+    final lodK = (tanHalfFov.isFinite && tanHalfFov > 1e-6)
+        ? cam.stageH * 0.5 / tanHalfFov
+        : 0.0;
+    final lodMinDepth = cam.near > 1e-3 ? cam.near : 1e-3;
     for (final node in doc.nodes) {
       if (node.isCamera) continue;
       if (count >= maxNodes) break;
@@ -127,20 +138,21 @@ class SceneGlFramePacker {
         continue;
       }
 
-      // Distance / size LOD: skip dots that would cover < minLodStagePx.
-      final cx0 = left + w * 0.5;
-      final cy0 = top + h * 0.5;
-      final (_, _, _, depthW) = vpMat.transformPoint(cx0, cy0, cz);
-      final lodScale = SceneProject.perspectiveScale(cam, depthW);
-      final screenR = math.max(w, h) * 0.5 * lodScale;
-      if (screenR < SceneBudget.minLodStagePx) {
-        continue;
+      final cx = left + w * 0.5;
+      final cy = top + h * 0.5;
+
+      // Distance / size LOD: skip nodes that would cover < minLodStagePx.
+      if (lodK > 0) {
+        final (_, _, _, depthW) = vpMat.transformPoint(cx, cy, cz);
+        final depth = depthW > lodMinDepth ? depthW : lodMinDepth;
+        final screenR = math.max(w, h) * 0.5 * lodK / depth;
+        if (screenR < SceneBudget.minLodStagePx) {
+          continue;
+        }
       }
 
       final mesh = node.mesh.isEmpty ? 'crate' : node.mesh;
       final meshIndex = table.putIfAbsent(mesh, () => table.length);
-      final cx = left + w * 0.5;
-      final cy = top + h * 0.5;
 
       final o = vpFloats + count * nodeStride;
       _writeModel(o, cx, cy, cz, w, h, d, node.rx, node.ry, node.rz);

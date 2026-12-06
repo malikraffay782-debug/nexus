@@ -99,4 +99,45 @@ void main() {
     expect(f.nodeCount, greaterThanOrEqualTo(1));
     expect(f.nodeCount, lessThan(2));
   });
+
+  test('LOD keeps a small node that is still >= 3 px on screen', () {
+    // Stage-fit camera: a node on z = 0 is 1:1, so 10 px wide = 5 px radius.
+    // The old soft-scale LOD measured ~2.7 px and wrongly dropped it.
+    expect(_packedCount(10, 0), 1);
+  });
+
+  test('LOD drops a node under 3 px radius at the stage plane', () {
+    expect(_packedCount(4, 0), 0); // 2 px radius
+  });
+
+  test('LOD depends on distance: same size kept near, dropped far', () {
+    // 12 px: 6 px radius at depth ~520, ~1.8 px at depth ~1720. Both are inside
+    // the frustum (far = 6 x the fit distance), so only LOD can drop it.
+    expect(_packedCount(12, 0), 1);
+    expect(_packedCount(12, 1200), 0);
+  });
+}
+
+/// Packs one square sprite of [size] centred on an 800x600 stage at depth [z]
+/// with the stage-fit camera; returns how many nodes survive cull + LOD.
+int _packedCount(double size, double z) {
+  final doc = SceneDoc(name: 't', width: 800, height: 600, nodes: [
+    SceneNode(
+      id: 's',
+      type: SceneNodeTypes.sprite,
+      name: 'S',
+      x: 400 - size / 2,
+      y: 300 - size / 2,
+      z: z,
+      w: size,
+      h: size,
+    ),
+  ]);
+  return SceneGlFramePacker()
+      .pack(
+        cam: SceneGlFramePacker.fitStageCam(doc),
+        doc: doc,
+        play: ScenePlayState.fromDoc(doc),
+      )
+      .nodeCount;
 }
