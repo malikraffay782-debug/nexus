@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart' show Offset;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_gl_controller.dart';
@@ -79,6 +80,58 @@ void main() {
     await controller.initialize();
     expect(await controller.startupError(), isNull);
     controller.dispose();
+  });
+
+  test('syncScene(follow) uses the Player-follow camera, else the doc camera',
+      () async {
+    const cam = SceneNode(
+      id: 'c',
+      type: SceneNodeTypes.camera,
+      name: 'Cam',
+      x: 10,
+      y: 20,
+      z: -240,
+    );
+    const player = SceneNode(
+      id: 'p',
+      type: SceneNodeTypes.sprite,
+      name: 'Player',
+      x: 100,
+      y: 200,
+    );
+    final doc = SceneDoc(
+      name: 't',
+      width: 720,
+      height: 1280,
+      nodes: const [cam, player],
+    );
+    final play = ScenePlayState.fromDoc(doc)
+      ..update(0.05, const Offset(1, 0), 0, doc);
+
+    final controller = SceneGlController();
+    await controller.initialize();
+    await controller.syncScene(doc, play);
+    await controller.syncScene(doc, play, follow: true);
+    controller.dispose();
+
+    final syncs = calls.where((c) => c.method == 'syncFrame').toList();
+    expect(syncs, hasLength(2));
+    Float32List vp(MethodCall c) =>
+        (c.arguments as Map<Object?, Object?>)['data']! as Float32List;
+    expectViewProjection(
+      vp(syncs[0]),
+      SceneGlFramePacker.cameraFor(doc).viewProjectionMatrix().m,
+    );
+    expectViewProjection(
+      vp(syncs[1]),
+      SceneGlFramePacker.cameraForPlay(doc, play).viewProjectionMatrix().m,
+    );
+    // The two cameras really differ (otherwise the test proves nothing).
+    expect(
+      (vp(syncs[0])[12] - vp(syncs[1])[12]).abs() +
+          (vp(syncs[0])[13] - vp(syncs[1])[13]).abs(),
+      greaterThan(1e-4),
+    );
   });
 
   test('dispose twice is safe; describeError prefers the platform message', () {

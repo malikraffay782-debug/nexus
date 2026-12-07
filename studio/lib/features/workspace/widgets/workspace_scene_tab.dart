@@ -132,8 +132,10 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
 
   void _onPlay() {
     if (mounted) setState(() {});
-    // Throttle while the ticker fires; do not flood the method channel.
-    unawaited(_syncGpu(throttle: true));
+    // Throttle while the ticker fires; do not flood the method channel. The
+    // notification that ends play is never throttled, or a stop within one
+    // interval of the last frame would leave the GPU on the follow camera.
+    unawaited(_syncGpu(throttle: _playing));
   }
 
   void _onSprites() {
@@ -235,12 +237,22 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     var h = doc.nodes.length;
     h = 0x1fffffff & (h * 31 + doc.width);
     h = 0x1fffffff & (h * 31 + doc.height);
+    // While playing the camera follows the Player and honours the selected
+    // camera, so the mode and the pick are part of what gets uploaded.
+    h = 0x1fffffff & (h * 31 + (_playing ? 1 : 0));
+    h = 0x1fffffff & (h * 31 + (_playing ? (_selected?.hashCode ?? 0) : 0));
     for (final n in doc.nodes) {
       h = 0x1fffffff & (h * 31 + n.id.hashCode);
       if (n.isCamera) {
         h = 0x1fffffff & (h * 31 + n.x.hashCode);
         h = 0x1fffffff & (h * 31 + n.y.hashCode);
         h = 0x1fffffff & (h * 31 + n.z.hashCode);
+        // The lens and the eye (x + w/2, y + h/2) also shape the frame.
+        h = 0x1fffffff & (h * 31 + n.w.hashCode);
+        h = 0x1fffffff & (h * 31 + n.h.hashCode);
+        h = 0x1fffffff & (h * 31 + n.fov.hashCode);
+        h = 0x1fffffff & (h * 31 + n.near.hashCode);
+        h = 0x1fffffff & (h * 31 + n.far.hashCode);
         h = 0x1fffffff & (h * 31 + n.rx.hashCode);
         h = 0x1fffffff & (h * 31 + n.ry.hashCode);
         h = 0x1fffffff & (h * 31 + n.rz.hashCode);
@@ -326,7 +338,12 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     _gpuSyncInFlight = true;
     try {
       await _uploadCustomMeshesForDoc(doc);
-      await gl.syncScene(doc, playState);
+      await gl.syncScene(
+        doc,
+        playState,
+        follow: _playing,
+        cameraId: _selected,
+      );
       _lastGpuContentKey = key;
     } catch (e) {
       // A failing native call would otherwise throw ~30x/s from the play loop.

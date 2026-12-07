@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show Offset;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_gl_frame.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_model.dart';
@@ -321,6 +322,83 @@ void main() {
       expect(got.$1, closeTo(want.$1, 2e-3));
       expect(got.$2, closeTo(want.$2, 2e-3));
       expect(got.$3, closeTo(want.$3, 2e-3));
+    });
+  });
+
+  group('SceneGlFramePacker.cameraForPlay', () {
+    SceneNode cam(String id, {double x = 10, double y = 20, double z = -240}) =>
+        SceneNode(
+          id: id,
+          type: SceneNodeTypes.camera,
+          name: 'Cam $id',
+          x: x,
+          y: y,
+          z: z,
+        );
+
+    const player = SceneNode(
+      id: 'p',
+      type: SceneNodeTypes.sprite,
+      name: 'Player',
+      x: 100,
+      y: 200,
+      z: 30,
+    );
+
+    SceneDoc docOf(List<SceneNode> nodes) =>
+        SceneDoc(name: 't', width: 720, height: 1280, nodes: nodes);
+
+    test('follows the Player in XY and Z and keeps the camera depth gap', () {
+      final doc = docOf([cam('c'), player]);
+      final play = ScenePlayState.fromDoc(doc)
+        ..update(0.05, const Offset(1, 0), 1.0, doc);
+      final c = SceneGlFramePacker.cameraForPlay(doc, play);
+      final center = play.playerCenter(doc)!;
+
+      expect(center.dx, greaterThan(132)); // the Player really moved
+      expect(play.playerZ, greaterThan(30));
+      expect(c.cx, closeTo(center.dx, 1e-9));
+      expect(c.cy, closeTo(center.dy, 1e-9));
+      // Authored gap: camera z (-240) - player z (30) = -270.
+      expect(c.cz, closeTo(play.playerZ - 270, 1e-9));
+    });
+
+    test('without a Player the camera node keeps its own pose', () {
+      final doc = docOf([cam('c')]);
+      final c = SceneGlFramePacker.cameraForPlay(
+        doc,
+        ScenePlayState.fromDoc(doc),
+      );
+      final own = SceneGlFramePacker.cameraFor(doc);
+      expect(c.cx, own.cx);
+      expect(c.cy, own.cy);
+      expect(c.cz, own.cz);
+    });
+
+    test('without a camera node nothing follows: stage-fit camera', () {
+      final doc = docOf([player]);
+      final play = ScenePlayState.fromDoc(doc)
+        ..update(0.05, const Offset(1, 0), 0, doc);
+      final c = SceneGlFramePacker.cameraForPlay(doc, play);
+      final fit = SceneGlFramePacker.fitStageCam(doc);
+      expect(c.cx, fit.cx);
+      expect(c.cy, fit.cy);
+      expect(c.cz, fit.cz);
+    });
+
+    test('preferredId picks that camera, like the CPU painter', () {
+      final doc = docOf([cam('c1', z: -240), cam('c2', z: -500)]);
+      final play = ScenePlayState.fromDoc(doc);
+      expect(SceneGlFramePacker.cameraForPlay(doc, play).cz, -240);
+      expect(
+        SceneGlFramePacker.cameraForPlay(doc, play, preferredId: 'c2').cz,
+        -500,
+      );
+      // An unknown / non-camera id falls back to the first camera.
+      expect(
+        SceneGlFramePacker.cameraForPlay(doc, play, preferredId: 'nope').cz,
+        -240,
+      );
     });
   });
 }

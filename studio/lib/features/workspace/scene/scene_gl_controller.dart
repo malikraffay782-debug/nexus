@@ -51,11 +51,26 @@ class SceneGlController extends ChangeNotifier {
   /// and sends one `Float32List`; Kotlin only draws it. The packer reuses one
   /// buffer, which is safe because `invokeMethod` encodes its arguments
   /// synchronously, before any later `pack` can overwrite them.
-  Future<void> syncScene(SceneDoc doc, ScenePlayState playState) async {
+  ///
+  /// [follow] is true while playing: the camera then follows the Player like
+  /// the CPU preview ([SceneGlFramePacker.cameraForPlay], honouring
+  /// [cameraId]); otherwise the doc's own camera is used.
+  Future<void> syncScene(
+    SceneDoc doc,
+    ScenePlayState playState, {
+    bool follow = false,
+    String? cameraId,
+  }) async {
     if (_disposed || _textureId == null) return;
 
     final frame = _packer.pack(
-      cam: SceneGlFramePacker.cameraFor(doc),
+      cam: follow
+          ? SceneGlFramePacker.cameraForPlay(
+              doc,
+              playState,
+              preferredId: cameraId,
+            )
+          : SceneGlFramePacker.cameraFor(doc),
       doc: doc,
       play: playState,
     );

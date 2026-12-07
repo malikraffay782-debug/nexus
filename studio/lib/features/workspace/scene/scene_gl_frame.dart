@@ -84,6 +84,30 @@ class SceneGlFramePacker {
         fit;
   }
 
+  /// Camera for the GPU preview **while playing**: same pick and Player follow
+  /// as `SceneRenderer.paint` (preferred camera id, else first camera; eye
+  /// follows the Player in XY and Z, keeping the authored camera↔player depth
+  /// gap). Without a camera node nothing follows (same as the CPU painter) and
+  /// the stage-fit camera is used. Outside play use [cameraFor].
+  static SceneCamFrame cameraForPlay(
+    SceneDoc doc,
+    ScenePlayState play, {
+    String? preferredId,
+  }) {
+    final fit = fitStageCam(doc);
+    final cam = SceneCamFrame.fromNodes(
+      doc.nodes,
+      stageW: fit.stageW,
+      stageH: fit.stageH,
+      preferredId: preferredId,
+    );
+    if (cam == null) return fit;
+    final center = play.playerCenter(doc);
+    if (center == null) return cam;
+    final eyeZ = play.playerZ + (cam.cz - play.playerAuthoredZ);
+    return cam.withEyeXyz(center.dx, center.dy, eyeZ);
+  }
+
   SceneGlFrame pack({
     required SceneCamFrame cam,
     required SceneDoc doc,
