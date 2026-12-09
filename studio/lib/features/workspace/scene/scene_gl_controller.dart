@@ -16,23 +16,49 @@ class SceneGlController extends ChangeNotifier {
   int? get textureId => _textureId;
 
   bool _disposed = false;
+  /// Last lifecycle hint sent to the native loop; keeps `inactive` + `paused`
+  /// from issuing two channel calls for one background transition.
+  bool _paused = false;
   final Set<String> _uploadedCustomMeshes = <String>{};
   final SceneGlFramePacker _packer = SceneGlFramePacker();
+
+  static const int minTextureSide = 64;
+
+  /// Hard cap for 2 GB phones (a 1024² target is ~4 MB colour + 2 MB depth).
+  static const int maxTextureSide = 1024;
+
+  /// Mirrors `SceneGlPlugin.MAX_TEXTURE_PIXELS`; the native clamp uses the same
+  /// budget, so the size asked for here is the size that actually gets created.
+  static const int maxTexturePixels = 409600;
+
+  /// Default long side of the GPU stage target.
+  static const int textureLongSide = 640;
 
   /// Render-target size that keeps the stage aspect (a portrait stage must not
   /// be drawn into a square and stretched), long side = [longSide]. The stage
   /// size comes from the same place the camera does. 720x1280 -> 360x640 =
   /// 230k px, less than the old 512x512 square (262k px).
+  ///
+  /// Clamped exactly like the native side ([minTextureSide]...[maxTextureSide]
+  /// per axis, then [maxTexturePixels] shared): a huge stage or a bad caller
+  /// cannot ask for a target the phone cannot afford.
   static ({int width, int height}) textureSizeFor(
     SceneDoc doc, {
-    int longSide = 640,
+    int longSide = textureLongSide,
   }) {
     final stage = SceneGlFramePacker.fitStageCam(doc);
-    final scale = longSide / math.max(stage.stageW, stage.stageH);
-    return (
-      width: math.max(64, (stage.stageW * scale).round()),
-      height: math.max(64, (stage.stageH * scale).round()),
-    );
+    final requested =
+        longSide.clamp(minTextureSide, maxTextureSide).toDouble();
+    final scale = requested / math.max(stage.stageW, stage.stageH);
+    var w = math.max(minTextureSide, (stage.stageW * scale).round());
+    var h = math.max(minTextureSide, (stage.stageH * scale).round());
+    final pixels = w * h;
+    if (pixels > maxTexturePixels) {
+      final s = math.sqrt(maxTexturePixels / pixels);
+      w = math.max(minTextureSide, (w * s).floor());
+      h = math.max(minTextureSide, (h * s).floor());
+    }
+    return (width: w, height: h);
   }
 
   Future<void> initialize({int width = 360, int height = 640}) async {
@@ -108,14 +134,28 @@ class SceneGlController extends ChangeNotifier {
   }
 
   /// Pause the native GL loop (app backgrounded / surface hidden). Cheap for 2 GB.
+  ///
+  /// Idempotent: Android sends `inactive` then `paused` for one background
+  /// transition, and both must not reach the render thread. Failures are
+  /// swallowed on purpose — this is a best-effort hint, not scene state.
   Future<void> pause() async {
-    if (_disposed || _textureId == null) return;
-    await _channel.invokeMethod<void>('pause');
+    if (_disposed || _textureId == null || _paused) return;
+    _paused = true;
+    try {
+      await _channel.invokeMethod<void>('pause');
+    } catch (_) {
+      // Renderer already gone; nothing to resume into.
+    }
   }
 
   Future<void> resume() async {
-    if (_disposed || _textureId == null) return;
-    await _channel.invokeMethod<void>('resume');
+    if (_disposed || _textureId == null || !_paused) return;
+    _paused = false;
+    try {
+      await _channel.invokeMethod<void>('resume');
+    } catch (_) {
+      // Renderer already gone; the CPU preview stays the fallback.
+    }
   }
 
   /// Native renderer health after `create`. Returns an error message when the
@@ -145,6 +185,12 @@ class SceneGlController extends ChangeNotifier {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    // Drop the dead texture id + VBO bookkeeping: a late `syncScene`,
+    // `isMeshUploaded` or a rebuild must not reuse ids from a torn-down GL
+    // context (the next `create` starts a new one).
+    _textureId = null;
+    _paused = false;
+    _uploadedCustomMeshes.clear();
     unawaited(_channel.invokeMethod<void>('dispose').catchError((_) {}));
     super.dispose();
   }

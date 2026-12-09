@@ -318,4 +318,63 @@ void main() {
     expect(calls.where((c) => c.method == 'uploadMesh').length, 1);
     controller.dispose();
   });
+
+  test('textureSizeFor keeps the stage aspect inside the 2 GB caps', () {
+    SceneDoc doc(int w, int h) =>
+        SceneDoc(name: 't', nodes: const [], width: w, height: h);
+
+    final portrait = SceneGlController.textureSizeFor(doc(720, 1280));
+    expect((portrait.width, portrait.height), (360, 640));
+
+    // A caller asking for a 4096 px long side still gets a target the phone can
+    // afford: <=1024 per side and <=409,600 px, same budget as the native clamp.
+    final huge = SceneGlController.textureSizeFor(doc(1280, 720), longSide: 4096);
+    expect(huge.width, lessThanOrEqualTo(SceneGlController.maxTextureSide));
+    expect(huge.height, lessThanOrEqualTo(SceneGlController.maxTextureSide));
+    expect(
+      huge.width * huge.height,
+      lessThanOrEqualTo(SceneGlController.maxTexturePixels),
+    );
+    expect(huge.width / huge.height, closeTo(16 / 9, 0.02));
+
+    // Degenerate stages stay square-safe instead of collapsing to 0 px.
+    final tiny = SceneGlController.textureSizeFor(doc(1, 1), longSide: 32);
+    expect((tiny.width, tiny.height), (64, 64));
+  });
+
+  test('lifecycle pause/resume are idempotent and need a live texture',
+      () async {
+    final controller = SceneGlController();
+    // No texture yet: the hint must not reach the channel.
+    await controller.pause();
+    expect(calls.where((c) => c.method == 'pause'), isEmpty);
+
+    await controller.initialize();
+    await controller.pause();
+    // Android sends `inactive` then `paused` for one background transition.
+    await controller.pause();
+    expect(calls.where((c) => c.method == 'pause').length, 1);
+
+    await controller.resume();
+    await controller.resume();
+    expect(calls.where((c) => c.method == 'resume').length, 1);
+
+    controller.dispose();
+    await controller.pause();
+    expect(calls.where((c) => c.method == 'pause').length, 1);
+  });
+
+  test('dispose forgets the texture id and uploaded meshes', () async {
+    final controller = SceneGlController();
+    await controller.initialize();
+    const List<double> verts = [0, 0, 0, 1, 0, 0, 0, 1, 0];
+    const List<int> idx = [0, 1, 2];
+    await controller.uploadCustomMesh('knight', verts, idx);
+    expect(controller.isMeshUploaded('knight'), isTrue);
+
+    controller.dispose();
+    // Nothing from the torn-down GL context may be reused by the next one.
+    expect(controller.textureId, isNull);
+    expect(controller.isMeshUploaded('knight'), isFalse);
+  });
 }
