@@ -89,6 +89,10 @@ class SceneGlController extends ChangeNotifier {
     }
   }
 
+  /// True when [uploadCustomMesh] already sent this id on the current GL
+  /// context. The Scene tab skips re-sending VBOs while playing (~30 fps).
+  bool isMeshUploaded(String meshId) => _uploadedCustomMeshes.contains(meshId);
+
   Future<void> uploadCustomMesh(
     String meshId,
     List<double> vertices,

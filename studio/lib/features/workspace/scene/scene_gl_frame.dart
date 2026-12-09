@@ -55,6 +55,10 @@ class SceneGlFramePacker {
 
   final Float32List _buf = Float32List(vpFloats + maxNodes * nodeStride);
 
+  /// Reused across packs so a 30 fps preview does not build a fresh mesh
+  /// table every frame (2 GB / GC budget). Cleared on each pack.
+  final Map<String, int> _table = <String, int>{};
+
   /// Camera that frames the whole stage plane (z = 0) exactly.
   static SceneCamFrame fitStageCam(SceneDoc doc, {double fovDeg = 60}) {
     final w = doc.width > 0 ? doc.width.toDouble() : 720.0;
@@ -113,16 +117,16 @@ class SceneGlFramePacker {
     required SceneDoc doc,
     required ScenePlayState play,
   }) {
-    final vp = cam.viewProjectionMatrix().m;
+    // One view-projection for the whole pack: built once (each build allocates
+    // several 16-double matrices) and reused for culling, LOD and the header.
+    final vpMat = cam.viewProjectionMatrix();
+    final vp = vpMat.m;
     for (var i = 0; i < vpFloats; i++) {
       _buf[i] = vp[i];
     }
 
-    final table = <String, int>{};
+    final table = _table..clear();
     var count = 0;
-    // One VP for the whole pack — frustum cull before writing records so
-    // off-screen nodes never reach the GPU (2 GB / fill win).
-    final vpMat = cam.viewProjectionMatrix();
     // LOD scale: true on-screen pixels per stage unit at depth 1, so a node of
     // size s at depth d covers about s * lodK / d pixels (1:1 at the stage-fit
     // camera on z = 0). Not [SceneProject.perspectiveScale]: that is the soft
