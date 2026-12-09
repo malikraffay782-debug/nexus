@@ -302,4 +302,20 @@ void main() {
     expect(create.arguments, {'width': 360, 'height': 640});
     controller.dispose();
   });
+
+  test('isMeshUploaded lets the play loop skip re-sending VBOs', () async {
+    final controller = SceneGlController();
+    await controller.initialize();
+    expect(controller.isMeshUploaded('knight'), isFalse);
+
+    const List<double> verts = [0, 0, 0, 1, 0, 0, 0, 1, 0];
+    const List<int> idx = [0, 1, 2];
+    await controller.uploadCustomMesh('knight', verts, idx);
+
+    // The Scene tab guards on this flag, so one asset = one VBO upload per GL
+    // context instead of one per pack (~30/s while playing).
+    expect(controller.isMeshUploaded('knight'), isTrue);
+    expect(calls.where((c) => c.method == 'uploadMesh').length, 1);
+    controller.dispose();
+  });
 }

@@ -146,16 +146,22 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
 
   void _onMeshes() {
     if (mounted) setState(() {});
-    unawaited(_uploadCustomMeshesForDoc(_doc));
+    unawaited(_uploadCustomMeshesForDoc(_doc, force: true));
   }
 
   /// Push custom meshes to GLES: prefer JSON solid, else wire→thin quads.
-  Future<void> _uploadCustomMeshesForDoc(SceneDoc? doc) async {
+  ///
+  /// [force] re-sends assets after `assets/meshes/` changed; otherwise meshes
+  /// already on the GL context are skipped, so the play loop does not re-upload
+  /// every VBO ~30x/s (2 GB channel + GC budget).
+  Future<void> _uploadCustomMeshesForDoc(SceneDoc? doc,
+      {bool force = false}) async {
     final gl = _gl;
     if (gl == null || doc == null || !_gpuEnabled) return;
     for (final n in doc.nodes) {
       final id = SceneMeshCache.customId(n.mesh);
       if (id.isEmpty) continue;
+      if (!force && gl.isMeshUploaded(id)) continue;
       final asset = _meshes.asset(id);
       if (asset == null) continue;
       if (asset.hasSolid) {
