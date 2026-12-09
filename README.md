@@ -22,28 +22,29 @@ This README is for **humans and agents** continuing the project. Prefer small st
 |------|-------|
 | App | Flutter Studio + embedded proot runtime (Python). Projects, file tree, code editor, run panel, scene editor (Soft/NDC projection, wireframe meshes) all working. |
 | 3D | Scene view defaults to the CPU wireframe (`CustomPainter`, Soft↔NDC). An **optional** GPU path (`SceneGl`) draws the same scene graph through GLES2 and falls back to the CPU painter on any error. All three are picked from one **Soft / NDC / GPU** selector in the stage toolbar (Soft is the default). Neither GPU piece has run on a device yet (needs an APK). `SceneGlBridge` (Dart) defines and tests the stage→GL matrix contract. |
-| CI | `Flutter check` green on push. `Deep audit` (manual) passed: Kotlin compile OK, secret scan (tree + full history) clean, shellcheck OK, python golden OK, strict analyze = 0 errors / 0 warnings / 41 infos. Flutter pinned to **3.50.2**. |
+| CI | `Flutter check` green on push. `Deep audit` (manual) passed: Kotlin compile OK, secret scan (tree + full history) clean, shellcheck OK, python golden OK, strict analyze = 0 errors / 0 warnings / 48 infos (deprecations). Flutter pinned to **3.50.2**. |
 | Bugs | §11 list: all FIXED except **B25** (GPU mesh, intentional foundation gap). |
 | Security | §12: proot download is now sha256-pinned, proot `.so` files untracked, workflows run with `contents: read`. |
 | APK | Not built for the GL spike yet. Build only when the owner says "APK ready karo". |
 
 **What was done most recently (newest first)**
 
-1. GL audit + fixes (§12 G1–G9): repaired a syntax error that made `Flutter check` red on `1781ad3`, fixed a Surface leak, strict mesh validation.
-2. `SceneGlBridge` + parity tests (stage → GL MVP, winding = `GL_CCW`).
-3. Owner pushed `1781ad3` (SceneGl path) in parallel — **always `git fetch` and rebase before starting work**.
-4. CI: Flutter pinned to 3.50.2 in `flutter-check`, `audit-deep`, `build-debug-apk`.
-5. CI: new manual `audit-deep.yml` (no APK; see §6).
-6. 3D: GLES2 texture spike — `studio/android/app/src/main/kotlin/com/nexus/studio/gl/` + `studio/lib/features/gl_spike/` (see §4b). Opened from Runtime debug → **GL spike**.
-7. Security fixes (§12): proot sha256 pin, untracked `libproot*.so`, least-privilege workflow permissions.
+1. **3D core integration** (`feat/scene-3d-core-integration`, not on `main` yet): one Soft / NDC / GPU stage mode selector, a real scene-graph data path with stage→GL matrix parity, VBOs uploaded once per GL context, plus a Dart-side texture clamp (360×640 default, ≤1024/axis, ≤409,600 px) and idempotent lifecycle pause/resume. `Flutter check`: 159 tests, 0 errors/warnings, 48 infos (deprecations only).
+2. GL audit + fixes (§12 G1–G9): repaired a syntax error that made `Flutter check` red on `1781ad3`, fixed a Surface leak, strict mesh validation.
+3. `SceneGlBridge` + parity tests (stage → GL MVP, winding = `GL_CCW`).
+4. Owner pushed `1781ad3` (SceneGl path) in parallel — **always `git fetch` and rebase before starting work**.
+5. CI: Flutter pinned to 3.50.2 in `flutter-check`, `audit-deep`, `build-debug-apk`.
+6. CI: new manual `audit-deep.yml` (no APK; see §6).
+7. 3D: GLES2 texture spike — `studio/android/app/src/main/kotlin/com/nexus/studio/gl/` + `studio/lib/features/gl_spike/` (see §4b). Opened from Runtime debug → **GL spike**.
+8. Security fixes (§12): proot sha256 pin, untracked `libproot*.so`, least-privilege workflow permissions.
 
 **Not done yet (do not describe as finished)**
 
 - GL spike has not been measured on a real phone (fps, PSS, GPU name). Needs an APK.
 - GPU path has frustum culling, dirty-only sync, size/distance LOD and a node budget warning (see G5, G12), but still no textures and no lighting; the mesh pipeline is solid-colour only.
-- Kotlin `SceneGlRenderer` / `SceneGlPlugin` changes (packed frame, `status`, shader checks) are not compiled by `Flutter check`; they only compile in the next APK build.
+- Kotlin `SceneGlRenderer` / `SceneGlPlugin` changes (packed frame, `status`, shader checks) are not compiled by `Flutter check`; they only compile in the next APK build. GPU teardown is likewise unobserved on hardware: `SceneGlRenderer.dispose()` joins the render thread for 1.5 s and the plugin then releases the `Surface`, so a device that parks that thread in `eglSwapBuffers` long enough would hit the timeout — `adb logcat` on a real phone is the check for that.
 - Language downloader UX, in-app export/package.
-- Migration off `package:flutter/material.dart` (deprecated in the pinned Flutter, 38 analyzer infos). Harmless today because Flutter is pinned.
+- Migration off `package:flutter/material.dart` (deprecated in the pinned Flutter; 42 of the 48 analyzer infos are this one). Harmless today because Flutter is pinned.
 - `dart format` drift in ~19 files (style only).
 
 **Hard constraints for any agent (owner rules)**
