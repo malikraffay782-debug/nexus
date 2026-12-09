@@ -247,7 +247,7 @@ void main() {
     final f = SceneGlFramePacker().pack(cam: cam, doc: doc, play: play);
     expect(f.nodeCount, 1);
 
-    final centre = modelPoint(f, 0, 0, 0);
+    final centre = modelPoint(f, 0, 0, 0, 0);
     final want = play.playerCenter(doc)!;
     expect(centre.$1, closeTo(want.dx, 1e-3));
     expect(centre.$2, closeTo(want.dy, 1e-3));
