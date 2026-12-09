@@ -62,11 +62,15 @@ class GlSpikeRenderer(
     private val tmp = FloatArray(16)
     private val mvp = FloatArray(16)
 
-    fun pause() {
+    // Named *Loop: this class IS a Thread, and Thread already declares pause()/
+    // resume() (deprecated), so a plain `fun resume()` fails to compile with
+    // "'resume' hides member of supertype 'Thread'". The channel method names
+    // stay "pause"/"resume" (see GlSpikePlugin) — only the Kotlin API changes.
+    fun pauseLoop() {
         paused = true
     }
 
-    fun resume() {
+    fun resumeLoop() {
         paused = false
     }
 

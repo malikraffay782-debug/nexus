@@ -86,11 +86,11 @@ class GlSpikePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 result.success(true)
             }
             "pause" -> {
-                renderer?.pause()
+                renderer?.pauseLoop()
                 result.success(true)
             }
             "resume" -> {
-                renderer?.resume()
+                renderer?.resumeLoop()
                 result.success(true)
             }
             else -> result.notImplemented()
