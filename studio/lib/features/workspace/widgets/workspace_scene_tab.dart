@@ -11,6 +11,7 @@ import '../scene/scene_mesh_gpu.dart';
 import '../scene/scene_model.dart';
 import '../scene/scene_play_controller.dart';
 import '../scene/scene_play_state.dart';
+import '../scene/scene_project.dart';
 import '../scene/scene_service.dart';
 import '../scene/scene_sprite_cache.dart';
 import 'scene_file_strip.dart';
@@ -19,6 +20,7 @@ import 'scene_points_pad.dart';
 import 'scene_node_list.dart';
 import 'scene_node_properties.dart';
 import 'scene_stage.dart';
+import 'scene_stage_toolbar.dart';
 
 /// Scene tab: list/create scenes + sized nodes (drag, rename, resize).
 ///
@@ -287,12 +289,28 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     );
   }
 
-  Future<void> _toggleGpu() async {
+  /// Soft / NDC / GPU pick from the stage toolbar.
+  ///
+  /// Soft and NDC are CPU paths: they drop a running GPU preview first so the
+  /// toolbar never claims two renderers at once. GPU keeps the current CPU
+  /// projection underneath as the fallback (see [_gpuFailed]).
+  Future<void> _selectMode(SceneStageMode mode) async {
+    if (mode == SceneStageMode.gpu) {
+      if (!_gpuEnabled) await _enableGpu();
+      return;
+    }
+    final want = mode == SceneStageMode.ndc
+        ? SceneProjectMode.ndc
+        : SceneProjectMode.soft;
     if (_gpuEnabled) {
       _teardownGpu();
       if (mounted) setState(() {});
-      return;
     }
+    // Notifies the stage painter; no-op when the mode did not change.
+    _play.setProjectMode(want);
+  }
+
+  Future<void> _enableGpu() async {
     final doc = _doc;
     if (doc == null || _gpuStarting) return;
     _gpuStarting = true;
@@ -888,9 +906,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       poseDrag: _edit.poseDrag,
       scheme: scheme,
       onTogglePlay: _togglePlay,
-      onToggleProjectMode: () {
-        setState(() => _play.toggleProjectMode());
-      },
+      onSelectMode: _selectMode,
       onToggleGrid: _edit.toggleGrid,
       onSelect: _edit.selectNode,
       onMove: _edit.moveNode,
@@ -907,7 +923,6 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       onAddPoint: _edit.addPointOnSelected,
       resolveNode: _edit.resolveNode,
       gpuEnabled: _gpuEnabled,
-      onToggleGpu: _toggleGpu,
       gpuTextureId: _gpuTextureId,
     );
   }

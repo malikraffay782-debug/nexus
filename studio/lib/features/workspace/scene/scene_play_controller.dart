@@ -266,9 +266,20 @@ class ScenePlayController extends ChangeNotifier {
   }
 
   void toggleProjectMode() {
-    projectMode = projectMode == SceneProjectMode.soft
-        ? SceneProjectMode.ndc
-        : SceneProjectMode.soft;
+    setProjectMode(
+      projectMode == SceneProjectMode.soft
+          ? SceneProjectMode.ndc
+          : SceneProjectMode.soft,
+    );
+  }
+
+  /// Set the CPU projection path directly (stage mode selector).
+  ///
+  /// Soft stays the low-end default; NDC is opt-in. No-op when unchanged, so
+  /// tapping the already-active mode does not rebuild the stage.
+  void setProjectMode(SceneProjectMode mode) {
+    if (projectMode == mode) return;
+    projectMode = mode;
     notifyListeners();
   }
 

@@ -28,7 +28,7 @@ class SceneStage extends StatelessWidget {
     required this.poseDrag,
     required this.scheme,
     required this.onTogglePlay,
-    required this.onToggleProjectMode,
+    required this.onSelectMode,
     required this.onToggleGrid,
     required this.onSelect,
     required this.onMove,
@@ -41,7 +41,6 @@ class SceneStage extends StatelessWidget {
     required this.onAddPoint,
     required this.resolveNode,
     this.gpuEnabled = false,
-    this.onToggleGpu,
     this.gpuTextureId,
   });
 
@@ -58,10 +57,10 @@ class SceneStage extends StatelessWidget {
   final ColorScheme scheme;
 
   final VoidCallback onTogglePlay;
-  final VoidCallback onToggleProjectMode;
+  /// Soft / NDC / GPU pick from the stage toolbar.
+  final ValueChanged<SceneStageMode> onSelectMode;
   final VoidCallback onToggleGrid;
   final bool gpuEnabled;
-  final VoidCallback? onToggleGpu;
   /// When non-null and [gpuEnabled], the stage shows this native Texture.
   final int? gpuTextureId;
   final ValueChanged<String> onSelect;
@@ -156,10 +155,9 @@ class SceneStage extends StatelessWidget {
                 projectMode: projectMode,
                 scheme: scheme,
                 onTogglePlay: onTogglePlay,
-                onToggleProjectMode: onToggleProjectMode,
+                onSelectMode: onSelectMode,
                 onToggleGrid: onToggleGrid,
                 gpuEnabled: gpuEnabled,
-                onToggleGpu: onToggleGpu,
               ),
               stageBody,
             ],

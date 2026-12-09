@@ -4,9 +4,16 @@ import '../scene/scene_budget.dart';
 import '../scene/scene_model.dart';
 import '../scene/scene_project.dart';
 
-/// Compact stage header: scene name/size, play, Soft↔NDC, grid.
+/// Which renderer / projection the stage is using right now.
 ///
-/// Parent owns play/grid state; this widget only renders controls.
+/// [soft] and [ndc] are the CPU painter paths (Soft is the 2 GB default);
+/// [gpu] is the optional native GLES2 preview, which still falls back to
+/// [soft] on any native error.
+enum SceneStageMode { soft, ndc, gpu }
+
+/// Compact stage header: scene name/size, play, Soft/NDC/GPU mode, grid.
+///
+/// Parent owns play/grid/mode state; this widget only renders controls.
 class SceneStageToolbar extends StatelessWidget {
   const SceneStageToolbar({
     super.key,
@@ -16,10 +23,9 @@ class SceneStageToolbar extends StatelessWidget {
     required this.projectMode,
     required this.scheme,
     required this.onTogglePlay,
-    required this.onToggleProjectMode,
+    required this.onSelectMode,
     required this.onToggleGrid,
     this.gpuEnabled = false,
-    this.onToggleGpu,
   });
 
   final SceneDoc doc;
@@ -28,17 +34,45 @@ class SceneStageToolbar extends StatelessWidget {
   final SceneProjectMode projectMode;
   final ColorScheme scheme;
   final VoidCallback onTogglePlay;
-  final VoidCallback onToggleProjectMode;
+  /// Called with the tapped mode. Soft/NDC only change the CPU projection;
+  /// GPU asks the parent to start (or keep) the native preview.
+  final ValueChanged<SceneStageMode> onSelectMode;
   final VoidCallback onToggleGrid;
-  /// Native GLES path (default off — 2 GB safe). Null [onToggleGpu] hides the button.
+  /// Native GLES path is active (default off — 2 GB safe).
   final bool gpuEnabled;
-  final VoidCallback? onToggleGpu;
+
+  /// The mode the stage is showing: GPU wins, then the CPU projection.
+  SceneStageMode get mode {
+    if (gpuEnabled) return SceneStageMode.gpu;
+    return projectMode == SceneProjectMode.ndc
+        ? SceneStageMode.ndc
+        : SceneStageMode.soft;
+  }
+
+  static String labelOf(SceneStageMode mode) => switch (mode) {
+        SceneStageMode.soft => 'Soft',
+        SceneStageMode.ndc => 'NDC',
+        SceneStageMode.gpu => 'GPU',
+      };
+
+  static String _hintOf(SceneStageMode mode) => switch (mode) {
+        SceneStageMode.soft => 'Soft depth — default, cheapest for 2 GB phones',
+        SceneStageMode.ndc => 'NDC perspective — matrix camera, still CPU',
+        SceneStageMode.gpu => 'GPU preview — native GLES2, falls back to Soft',
+      };
+
+  static IconData _iconOf(SceneStageMode mode) => switch (mode) {
+        SceneStageMode.soft => Icons.view_in_ar_outlined,
+        SceneStageMode.ndc => Icons.view_in_ar,
+        SceneStageMode.gpu => Icons.memory,
+      };
 
   @override
   Widget build(BuildContext context) {
     final drawN = SceneBudget.drawableCount(doc);
     final budgetWarn = SceneBudget.warningMessage(doc);
     final labelColor = budgetWarn != null ? scheme.error : scheme.outline;
+    final current = mode;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Row(
@@ -70,44 +104,90 @@ class SceneStageToolbar extends StatelessWidget {
             visualDensity: VisualDensity.compact,
             onPressed: onTogglePlay,
           ),
-          IconButton(
-            tooltip: projectMode == SceneProjectMode.soft
-                ? 'Projection: Soft (tap → NDC)'
-                : 'Projection: NDC (tap → Soft)',
-            icon: Icon(
-              projectMode == SceneProjectMode.soft
-                  ? Icons.view_in_ar_outlined
-                  : Icons.view_in_ar,
-              size: 18,
-              color: projectMode == SceneProjectMode.ndc
-                  ? scheme.primary
-                  : null,
+          // One tap target instead of three tiny icons: Soft / NDC / GPU.
+          PopupMenuButton<SceneStageMode>(
+            key: const ValueKey('scene-stage-mode'),
+            tooltip: 'Stage mode: ${labelOf(current)}',
+            initialValue: current,
+            padding: EdgeInsets.zero,
+            position: PopupMenuPosition.under,
+            onSelected: onSelectMode,
+            itemBuilder: (context) => [
+              for (final m in SceneStageMode.values)
+                PopupMenuItem<SceneStageMode>(
+                  key: ValueKey('scene-stage-mode-${m.name}'),
+                  value: m,
+                  height: 44,
+                  child: Row(
+                    children: [
+                      Icon(_iconOf(m), size: 18),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              labelOf(m),
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: m == current
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                              ),
+                            ),
+                            Text(
+                              _hintOf(m),
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: scheme.outline,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (m == current)
+                        Icon(Icons.check, size: 16, color: scheme.primary),
+                    ],
+                  ),
+                ),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    _iconOf(current),
+                    size: 18,
+                    color: current == SceneStageMode.soft ? null : scheme.primary,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    labelOf(current),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color:
+                              current == SceneStageMode.soft ? null : scheme.primary,
+                        ),
+                  ),
+                ],
+              ),
             ),
-            visualDensity: VisualDensity.compact,
-            onPressed: onToggleProjectMode,
           ),
           IconButton(
-            tooltip: doc.showGrid ? 'Hide grid' : 'Show grid',
+            tooltip: current == SceneStageMode.gpu
+                ? 'Grid is CPU-canvas only'
+                : (doc.showGrid ? 'Hide grid' : 'Show grid'),
             icon: Icon(
               doc.showGrid ? Icons.grid_on : Icons.grid_off,
               size: 18,
             ),
             visualDensity: VisualDensity.compact,
-            onPressed: playing ? null : onToggleGrid,
+            onPressed:
+                (playing || current == SceneStageMode.gpu) ? null : onToggleGrid,
           ),
-          if (onToggleGpu != null)
-            IconButton(
-              tooltip: gpuEnabled
-                  ? 'GPU preview ON (tap to use CPU canvas)'
-                  : 'GPU preview OFF (tap for native GLES)',
-              icon: Icon(
-                gpuEnabled ? Icons.memory : Icons.memory_outlined,
-                size: 18,
-                color: gpuEnabled ? scheme.primary : null,
-              ),
-              visualDensity: VisualDensity.compact,
-              onPressed: onToggleGpu,
-            ),
         ],
       ),
     );
