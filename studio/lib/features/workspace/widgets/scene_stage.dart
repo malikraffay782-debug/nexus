@@ -108,40 +108,42 @@ class SceneStage extends StatelessWidget {
         final scaleX = w / docW;
         final scaleY = h / docH;
 
-        final stageBody = (gpuEnabled && gpuTextureId != null)
-            ? SizedBox(
-                width: w,
-                height: h,
-                child: ColoredBox(
-                  color: const Color(0xFF0D0F17),
-                  child: Texture(textureId: gpuTextureId!),
-                ),
+        // GPU preview: the native texture becomes the stage background instead
+        // of replacing the whole canvas, so edit handles, gestures and the play
+        // HUD keep working. Null → the CPU painter path (the default).
+        final Widget? gpuBackground = (gpuEnabled && gpuTextureId != null)
+            ? ColoredBox(
+                color: const Color(0xFF0D0F17),
+                child: Texture(textureId: gpuTextureId!),
               )
-            : SceneStageCanvas(
-                doc: doc,
-                width: w,
-                height: h,
-                scaleX: scaleX,
-                scaleY: scaleY,
-                scheme: scheme,
-                playing: playing,
-                play: play,
-                sprites: sprites,
-                meshes: meshes,
-                selectedNodeId: selectedNodeId,
-                editPointIndex: editPointIndex,
-                poseDrag: poseDrag,
-                onSelect: onSelect,
-                onMove: onMove,
-                onResize: onResize,
-                onSpinDegrees: onSpinDegrees,
-                onBeginPoseDrag: onBeginPoseDrag,
-                onEndPoseDrag: onEndPoseDrag,
-                onSelectPoint: onSelectPoint,
-                onMovePoint: onMovePoint,
-                onAddPoint: onAddPoint,
-                resolveNode: resolveNode,
-              );
+            : null;
+
+        final stageBody = SceneStageCanvas(
+          doc: doc,
+          width: w,
+          height: h,
+          scaleX: scaleX,
+          scaleY: scaleY,
+          scheme: scheme,
+          playing: playing,
+          play: play,
+          sprites: sprites,
+          meshes: meshes,
+          selectedNodeId: selectedNodeId,
+          editPointIndex: editPointIndex,
+          poseDrag: poseDrag,
+          onSelect: onSelect,
+          onMove: onMove,
+          onResize: onResize,
+          onSpinDegrees: onSpinDegrees,
+          onBeginPoseDrag: onBeginPoseDrag,
+          onEndPoseDrag: onEndPoseDrag,
+          onSelectPoint: onSelectPoint,
+          onMovePoint: onMovePoint,
+          onAddPoint: onAddPoint,
+          resolveNode: resolveNode,
+          background: gpuBackground,
+        );
 
         return Center(
           child: Column(

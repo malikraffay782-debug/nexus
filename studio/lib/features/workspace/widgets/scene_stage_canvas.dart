@@ -41,6 +41,7 @@ class SceneStageCanvas extends StatelessWidget {
     required this.onMovePoint,
     required this.onAddPoint,
     required this.resolveNode,
+    this.background,
   });
 
   final SceneDoc doc;
@@ -76,6 +77,11 @@ class SceneStageCanvas extends StatelessWidget {
   final VoidCallback onAddPoint;
   final SceneNode? Function(String id) resolveNode;
 
+  /// Scene content behind the edit chrome. Null → the CPU [SceneStagePainter].
+  /// Non-null (native GLES `Texture`) → GPU preview, same stage box and the
+  /// same chrome/gestures/play HUD on top.
+  final Widget? background;
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -94,28 +100,31 @@ class SceneStageCanvas extends StatelessWidget {
         onKeyEvent: play.onKey,
         child: Stack(
           children: [
-            // Graphical 2D stage (play ticker only rebuilds this layer).
+            // Stage content: CPU painter by default, native GLES texture when
+            // the GPU preview is on. Edit chrome and play HUD stay on top, so
+            // the GPU path changes how the scene is drawn, not how it is used.
             Positioned.fill(
-              child: ListenableBuilder(
-                listenable: Listenable.merge([play, play.playTime]),
-                builder: (context, _) {
-                  return CustomPaint(
-                    painter: SceneStagePainter(
-                      doc: doc,
-                      selectedId: playing ? null : selectedNodeId,
-                      editPointIndex: playing ? null : editPointIndex,
-                      showGrid: doc.showGrid,
-                      playTime: playing ? play.playTime.value : 0.0,
-                      projectMode: play.projectMode,
-                      playState: playing ? play.playState : null,
-                      spriteCache: sprites,
-                      meshCache: meshes,
-                    ),
-                  );
-                },
-              ),
+              child: background ??
+                  ListenableBuilder(
+                    listenable: Listenable.merge([play, play.playTime]),
+                    builder: (context, _) {
+                      return CustomPaint(
+                        painter: SceneStagePainter(
+                          doc: doc,
+                          selectedId: playing ? null : selectedNodeId,
+                          editPointIndex: playing ? null : editPointIndex,
+                          showGrid: doc.showGrid,
+                          playTime: playing ? play.playTime.value : 0.0,
+                          projectMode: play.projectMode,
+                          playState: playing ? play.playState : null,
+                          spriteCache: sprites,
+                          meshCache: meshes,
+                        ),
+                      );
+                    },
+                  ),
             ),
-            if (doc.nodes.isEmpty)
+            if (doc.nodes.isEmpty && background == null)
               Center(
                 child: Text(
                   'Dark void — add sprites, cameras, meshes as you build',
