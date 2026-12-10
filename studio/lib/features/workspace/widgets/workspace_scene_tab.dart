@@ -128,12 +128,14 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
 
   void _onEdit() {
     widget.onDirtyChanged?.call(_edit.dirty);
-    if (mounted) setState(() {});
+    // No setState needed: dirty is a getter, the stage rebuilds via
+    // ValueListenableBuilder on playTime/edit selections. GPU sync stays.
     unawaited(_syncGpu());
   }
 
   void _onPlay() {
-    if (mounted) setState(() {});
+    // No setState needed: _playing is a getter, playTime drives its own
+    // ValueListenableBuilder rebuild. GPU sync with 33 ms throttle stays.
     // Throttle while the ticker fires; do not flood the method channel. The
     // notification that ends play is never throttled, or a stop within one
     // interval of the last frame would leave the GPU on the follow camera.
