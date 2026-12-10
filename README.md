@@ -381,9 +381,20 @@ or stores a chain; it talks to **one node you trust** (your own server), over an
 6. ~~**Custom mesh JSON load**~~ **DONE** — `SceneMeshCache` + `assets/meshes/{id}.json` (≤64 edges, 16KB)  
 7. Optional languages on demand / heavier mesh formats later  
 8. **Pin Flutter in CI** — **DONE** (3.50.2).  
-9. **GL spike on a real low-end phone** — needs an APK (owner must ask). Record GPU name, fps, app PSS from the spike screen. Decide GLES2 vs anything heavier **only after** these numbers.  
+9. **GL spike on a real low-end phone** — a CI-built debug APK now exists (see 10b), so this is no longer blocked on a build, only on a device. Record GPU name, fps, app PSS from the spike screen. Decide GLES2 vs anything heavier **only after** these numbers.
+   ```bash
+   adb install -r nexus-debug-apk.apk
+   adb shell getprop ro.hardware.egl          # GPU / driver family
+   adb logcat -d -s SceneGlRenderer SceneGlPlugin | grep -iE "fps|egl|error|dispose"
+   # open Scene tab, GPU mode ON, play ~30 s, then:
+   adb shell dumpsys gfxinfo com.nexus.studio | head -30   # janky frames + framestats
+   adb shell dumpsys meminfo com.nexus.studio | grep -E "TOTAL|Dalvik|Native|GL"
+   # switch tabs / background the app, then check dispose joined within 1.5 s:
+   adb logcat -d | grep -iE "SceneGlRenderer.*(dispose|join|stall|eglSwapBuffers)"
+   ```
+   Pass bar for a 2 GB phone: no jank spike on tab switch, PSS under ~250 MB, no ANR from `eglSwapBuffers` parking the render thread.  
 10. **GL mesh path (priority D)** — after step 9: indexed VBO upload once, per-frame MVP only, +Z→GL convention conversion once, low-poly defaults, hard caps on scene size, unload unused meshes.  
-10b. **Best next big step — unify the GPU path** (part 1 DONE: `SceneGlFramePacker` + tests; part 2 DONE: Kotlin consumes the packed frame via `syncFrame`, old per-node Map path and Kotlin camera math removed (not yet compiled in CI: needs the next APK build); part 3 DONE: width×height render target (G11); part 4 DONE: back-face culling `GL_CCW`+`GL_BACK` + background pause/resume on the GL thread; part 5 DONE: `SceneGlController` wired into Scene tab behind a default-OFF GPU toggle + lifecycle pause; part 6 DONE: parity tests for node rotations + rotated camera node vs CPU `toNdc`. Remaining: APK measure fps/PSS on a 2 GB phone — owner must ask).  
+10b. **Best next big step — unify the GPU path** (part 1 DONE: `SceneGlFramePacker` + tests; part 2 DONE: Kotlin consumes the packed frame via `syncFrame`, old per-node Map path and Kotlin camera math removed (COMPILED IN CI 2026-12-09: `Build Nexus Debug APK` run 48314764621 on 9163731 succeeded, artifact `nexus-debug-apk` 77.3 MB; the earlier attempt on c15998e failed on `resume()` hiding `Thread.resume`); part 3 DONE: width×height render target (G11); part 4 DONE: back-face culling `GL_CCW`+`GL_BACK` + background pause/resume on the GL thread; part 5 DONE: `SceneGlController` wired into Scene tab behind a default-OFF GPU toggle + lifecycle pause; part 6 DONE: parity tests for node rotations + rotated camera node vs CPU `toNdc`. Remaining: APK measure fps/PSS on a 2 GB phone — owner must ask).  
 11. Small hygiene (optional, no behaviour change): remove 3 unnecessary imports; migrate off deprecated `material.dart`; run `dart format`.  
 12. Language downloader UX (priority E) — only after the 3D loop is stable.  
 
