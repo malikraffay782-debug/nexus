@@ -176,7 +176,7 @@ void main() {
       expect(loaded.showGrid, isTrue);
       expect(loaded.nodes.length, 5);
       expect(loaded.nodes.first.mesh, SceneMeshes.none);
-      expect(loaded.nodes[1].mesh, SceneMeshes.crate);
+      expect(loaded.nodes[2].mesh, SceneMeshes.crate);
     });
   });
 }
