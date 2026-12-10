@@ -482,14 +482,30 @@ class SceneDoc {
 
   static SceneDoc empty(String name) => SceneDoc(name: name);
 
-  /// A small, visible starter scene so a new stage is never an empty void:
-  /// ground slab, two crates, a sword and a camera. Built-in meshes only,
-  /// no textures, 5 nodes — far inside the 2 GB budget (≤128 nodes/frame,
-  /// ≤16 cached meshes).
+  /// Minimal demo content — 1 default camera + 4 sample nodes.
+  ///
+  /// Keeps the "dark void" philosophy: built-in meshes only, no textures,
+  /// ~5 nodes total (far inside the 2 GB budget ≤128 nodes/frame).
+  /// Camera is positioned overhead with a slight tilt so the scene has
+  /// immediate 3D context when play starts.
   static SceneDoc starter(String name) => SceneDoc(
         name: name,
         showGrid: true,
         nodes: const [
+          // ── default camera ──────────────────────────────────
+          SceneNode(
+            id: 'n_camera',
+            type: SceneNodeTypes.camera,
+            name: 'Default',
+            x: 360,
+            y: 640,
+            w: 96,
+            h: 96,
+            z: 500,
+            ry: 15, // slight overhead yaw
+            color: 0xFFBDBDBD,
+          ),
+          // ── ground slab (colour only, no mesh) ──────────────
           SceneNode(
             id: 'n_ground',
             type: SceneNodeTypes.sprite,
@@ -500,6 +516,7 @@ class SceneDoc {
             h: 340,
             color: 0xFF2E7D32,
           ),
+          // ── sample crates ───────────────────────────────────
           SceneNode(
             id: 'n_crate_a',
             type: SceneNodeTypes.sprite,
@@ -523,6 +540,7 @@ class SceneDoc {
             mesh: SceneMeshes.crate,
             color: 0xFF42A5F5,
           ),
+          // ── sample sword marker ─────────────────────────────
           SceneNode(
             id: 'n_sword',
             type: SceneNodeTypes.sprite,
@@ -532,16 +550,6 @@ class SceneDoc {
             w: 70,
             h: 200,
             mesh: SceneMeshes.sword,
-            color: 0xFFBDBDBD,
-          ),
-          SceneNode(
-            id: 'n_camera',
-            type: SceneNodeTypes.camera,
-            name: 'Camera',
-            x: 300,
-            y: 300,
-            w: 96,
-            h: 96,
             color: 0xFFBDBDBD,
           ),
         ],
