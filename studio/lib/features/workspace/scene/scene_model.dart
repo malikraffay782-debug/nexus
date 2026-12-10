@@ -424,8 +424,9 @@ class SceneDoc {
     this.width = 720,
     this.height = 1280,
     this.nodes = const [],
-    // Dark void by default — grid is opt-in; user places content.
-    this.showGrid = false,
+    // Grid on by default so an empty stage never reads as a dark void.
+    // Step 40 on a 720×1280 doc = ~18+33 drawLine calls: cheap on 2 GB phones.
+    this.showGrid = true,
   });
 
   final int version;
@@ -473,12 +474,78 @@ class SceneDoc {
       name: json['name'] as String? ?? 'untitled',
       width: (json['width'] as num?)?.toInt() ?? 720,
       height: (json['height'] as num?)?.toInt() ?? 1280,
-      showGrid: json['showGrid'] as bool? ?? false,
+      // Files written before the grid existed get it; explicit `false` wins.
+      showGrid: json['showGrid'] as bool? ?? true,
       nodes: unique,
     );
   }
 
   static SceneDoc empty(String name) => SceneDoc(name: name);
+
+  /// A small, visible starter scene so a new stage is never an empty void:
+  /// ground slab, two crates, a sword and a camera. Built-in meshes only,
+  /// no textures, 5 nodes — far inside the 2 GB budget (≤128 nodes/frame,
+  /// ≤16 cached meshes).
+  static SceneDoc starter(String name) => SceneDoc(
+        name: name,
+        showGrid: true,
+        nodes: const [
+          SceneNode(
+            id: 'n_ground',
+            type: SceneNodeTypes.sprite,
+            name: 'Ground',
+            x: 0,
+            y: 940,
+            w: 720,
+            h: 340,
+            color: 0xFF2E7D32,
+          ),
+          SceneNode(
+            id: 'n_crate_a',
+            type: SceneNodeTypes.sprite,
+            name: 'Crate A',
+            x: 120,
+            y: 800,
+            w: 120,
+            h: 140,
+            mesh: SceneMeshes.crate,
+            color: 0xFFFFCA28,
+          ),
+          SceneNode(
+            id: 'n_crate_b',
+            type: SceneNodeTypes.sprite,
+            name: 'Crate B',
+            x: 420,
+            y: 760,
+            w: 140,
+            h: 160,
+            ry: 25,
+            mesh: SceneMeshes.crate,
+            color: 0xFF42A5F5,
+          ),
+          SceneNode(
+            id: 'n_sword',
+            type: SceneNodeTypes.sprite,
+            name: 'Sword',
+            x: 560,
+            y: 600,
+            w: 70,
+            h: 200,
+            mesh: SceneMeshes.sword,
+            color: 0xFFBDBDBD,
+          ),
+          SceneNode(
+            id: 'n_camera',
+            type: SceneNodeTypes.camera,
+            name: 'Camera',
+            x: 300,
+            y: 300,
+            w: 96,
+            h: 96,
+            color: 0xFFBDBDBD,
+          ),
+        ],
+      );
 
   SceneDoc copyWith({
     int? version,

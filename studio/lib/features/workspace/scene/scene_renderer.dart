@@ -162,7 +162,19 @@ class SceneStagePainter extends CustomPainter {
     }
   }
 
-  void _paintGrid(Canvas canvas, Size size, double scaleX, double scaleY) {
+  void _paintGrid(Canvas canvas, Size size, double scaleX, double scaleY) =>
+      paintGrid(canvas, size, scaleX, scaleY, doc);
+
+  /// Shared grid draw. Static so the GPU-mode overlay
+  /// ([SceneGridOverlayPainter]) renders the identical lines over the native
+  /// texture: no extra GL work, ~33 drawLine calls on a 720×1280 doc.
+  static void paintGrid(
+    Canvas canvas,
+    Size size,
+    double scaleX,
+    double scaleY,
+    SceneDoc doc,
+  ) {
     final paint = _gridPaint;
     const step = 40.0;
     final maxX = doc.width.toDouble();
@@ -807,3 +819,30 @@ class SceneStagePainter extends CustomPainter {
     return (old.playTime - playTime).abs() > 0.008;
   }
 }
+
+/// Grid overlay for the native GLES preview (GPU mode).
+///
+/// The GPU path renders into a `Texture` and replaces the CPU painter, so the
+/// stage would otherwise lose its grid. This draws the exact same lines as
+/// [SceneStagePainter.paintGrid] on top of the texture — pure Canvas work, no
+/// extra GL allocation, which keeps the 2 GB / ~30 fps budget intact.
+class SceneGridOverlayPainter extends CustomPainter {
+  const SceneGridOverlayPainter({
+    required this.doc,
+    required this.scaleX,
+    required this.scaleY,
+  });
+
+  final SceneDoc doc;
+  final double scaleX;
+  final double scaleY;
+
+  @override
+  void paint(Canvas canvas, Size size) =>
+      SceneStagePainter.paintGrid(canvas, size, scaleX, scaleY, doc);
+
+  @override
+  bool shouldRepaint(covariant SceneGridOverlayPainter old) =>
+      old.doc != doc || old.scaleX != scaleX || old.scaleY != scaleY;
+}
+

@@ -157,7 +157,8 @@ class SceneService {
     if (WorkspacePaths.typeOf(abs) != FileSystemEntityType.notFound) {
       throw const WorkspaceException('A scene with that name already exists');
     }
-    final doc = SceneDoc.empty(clean);
+    // Seed with the visible starter scene — a new scene must not be a void.
+    final doc = SceneDoc.starter(clean);
     final file = File(abs);
     await file.parent.create(recursive: true);
     await _atomicWrite(abs, doc.encodePretty());

@@ -124,6 +124,21 @@ class SceneStageCanvas extends StatelessWidget {
                     },
                   ),
             ),
+            // GPU mode swaps the CPU painter for the native texture, so draw
+            // the grid as a cheap Canvas overlay — same lines as Soft/NDC,
+            // no extra GL work, skipped while playing.
+            if (background != null && doc.showGrid && !playing)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: SceneGridOverlayPainter(
+                      doc: doc,
+                      scaleX: scaleX,
+                      scaleY: scaleY,
+                    ),
+                  ),
+                ),
+              ),
             if (doc.nodes.isEmpty && background == null)
               Center(
                 child: Text(

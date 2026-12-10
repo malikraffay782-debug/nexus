@@ -142,4 +142,41 @@ void main() {
       expect(SceneSprites.normalize('assets/x.gif'), SceneSprites.none);
     });
   });
+
+  group('stage is never a dark void', () {
+    test('grid is on by default, including for files written before it', () {
+      expect(SceneDoc(name: 'fresh').showGrid, isTrue);
+      expect(SceneDoc.fromJson({'name': 'legacy'}).showGrid, isTrue);
+      // An explicit opt-out in the file still wins.
+      expect(
+        SceneDoc.fromJson({'name': 'quiet', 'showGrid': false}).showGrid,
+        isFalse,
+      );
+    });
+
+    test('starter scene has visible geometry inside the stage', () {
+      final doc = SceneDoc.starter('jl');
+      expect(doc.showGrid, isTrue);
+      expect(doc.nodes.length, 5);
+      expect(doc.nodes.map((n) => n.id).toSet().length, 5);
+      expect(doc.nodes.where((n) => n.isCamera).length, 1);
+      expect(doc.nodes.where((n) => n.mesh != SceneMeshes.none).length, 3);
+      for (final n in doc.nodes) {
+        // Every node must land on (or span) the stage, not off-screen.
+        expect(n.x < doc.width && n.y < doc.height, isTrue, reason: n.id);
+        expect(n.w > 0 && n.h > 0, isTrue, reason: n.id);
+      }
+      // 2 GB budget: starter is deliberately tiny.
+      expect(doc.nodes.length, lessThanOrEqualTo(8));
+    });
+
+    test('starter survives a JSON round-trip (what create() writes)', () {
+      final loaded = SceneDoc.decode(SceneDoc.starter('main').encodePretty());
+      expect(loaded.name, 'main');
+      expect(loaded.showGrid, isTrue);
+      expect(loaded.nodes.length, 5);
+      expect(loaded.nodes.first.mesh, SceneMeshes.none);
+      expect(loaded.nodes[1].mesh, SceneMeshes.crate);
+    });
+  });
 }

@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../domain/project.dart';
+import '../../workspace/scene/scene_model.dart';
 import '../../../services/embedded_runtime.dart';
 
 class ProjectRepository {
@@ -219,15 +220,8 @@ class ProjectRepository {
           _kGameMainPy,
         );
         await File(p.join(staging.path, 'scenes', 'main.json')).writeAsString(
-          const JsonEncoder.withIndent('  ').convert({
-            'version': 1,
-            'name': 'main',
-            'width': 720,
-            'height': 1280,
-            // Dark void stage — no grid/ground; user adds content.
-            'showGrid': false,
-            'nodes': <dynamic>[],
-          }),
+          // Same starter as "new scene": ground + crates + camera, grid on.
+          SceneDoc.starter('main').encodePretty(),
           flush: true,
         );
       } else {
