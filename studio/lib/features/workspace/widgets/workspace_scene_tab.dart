@@ -914,6 +914,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       onTogglePlay: _togglePlay,
       onSelectMode: _selectMode,
       onToggleGrid: _edit.toggleGrid,
+      onAddStarter: _edit.addStarterStage,
       onSelect: _edit.selectNode,
       onMove: _edit.moveNode,
       onResize: (id, {required w, required h, x, y, lockCenter = false}) =>

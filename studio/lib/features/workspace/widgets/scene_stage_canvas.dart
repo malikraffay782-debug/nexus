@@ -42,6 +42,7 @@ class SceneStageCanvas extends StatelessWidget {
     required this.onAddPoint,
     required this.resolveNode,
     this.background,
+    this.onAddStarter,
   });
 
   final SceneDoc doc;
@@ -81,6 +82,8 @@ class SceneStageCanvas extends StatelessWidget {
   /// Non-null (native GLES `Texture`) → GPU preview, same stage box and the
   /// same chrome/gestures/play HUD on top.
   final Widget? background;
+  /// When set, the empty-stage hint offers a one-tap "Add starter scene".
+  final VoidCallback? onAddStarter;
 
   @override
   Widget build(BuildContext context) {
@@ -141,9 +144,22 @@ class SceneStageCanvas extends StatelessWidget {
               ),
             if (doc.nodes.isEmpty && background == null)
               Center(
-                child: Text(
-                  'Dark void — add sprites, cameras, meshes as you build',
-                  style: TextStyle(color: scheme.outline),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Empty stage — place nodes or start from the sample',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: scheme.outline),
+                    ),
+                    if (onAddStarter != null) ...[
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: onAddStarter,
+                        child: const Text('Add starter scene'),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             // Interactive edit handles only when not in play loop.

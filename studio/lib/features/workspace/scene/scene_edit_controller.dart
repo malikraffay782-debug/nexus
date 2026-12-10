@@ -138,6 +138,23 @@ class SceneEditController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Fills an existing (already-saved) empty scene with the visible starter
+  /// stage: ground, crates, sword, camera + grid on. Ids already present are
+  /// skipped, so pressing it twice is harmless and it never clobbers content.
+  void addStarterStage() {
+    final doc = _doc;
+    if (doc == null) return;
+    final have = doc.nodes.map((n) => n.id).toSet();
+    final extra = SceneDoc.starter(doc.name)
+        .nodes
+        .where((n) => !have.contains(n.id))
+        .toList();
+    if (extra.isEmpty && doc.showGrid) return;
+    _doc = doc.copyWith(nodes: [...doc.nodes, ...extra], showGrid: true);
+    dirty = true;
+    notifyListeners();
+  }
+
   void removeSelectedNode() {
     final doc = _doc;
     final id = selectedNodeId;

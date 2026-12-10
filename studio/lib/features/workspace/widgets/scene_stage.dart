@@ -42,6 +42,7 @@ class SceneStage extends StatelessWidget {
     required this.resolveNode,
     this.gpuEnabled = false,
     this.gpuTextureId,
+    this.onAddStarter,
   });
 
   final SceneDoc doc;
@@ -63,6 +64,8 @@ class SceneStage extends StatelessWidget {
   final bool gpuEnabled;
   /// When non-null and [gpuEnabled], the stage shows this native Texture.
   final int? gpuTextureId;
+  /// Fills an empty stage with the starter scene (one-tap fix from the hint).
+  final VoidCallback? onAddStarter;
   final ValueChanged<String> onSelect;
   final void Function(String id, double x, double y) onMove;
   final void Function(
@@ -142,6 +145,7 @@ class SceneStage extends StatelessWidget {
           onAddPoint: onAddPoint,
           resolveNode: resolveNode,
           background: gpuBackground,
+          onAddStarter: onAddStarter,
         );
 
         return Center(
