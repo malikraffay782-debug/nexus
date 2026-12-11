@@ -75,6 +75,8 @@ class ScenePlayController extends ChangeNotifier {
   final Set<LogicalKeyboardKey> _keys = {};
   Ticker? _ticker;
   Duration _lastElapsed = Duration.zero;
+  /// Fixed-timestep accumulator for deterministic physics.
+  double _accumulator = 0;
   bool _disposed = false;
 
   /// Unit steer from keyboard (WASD / arrows). Touch stick calls [setSteer].
@@ -170,6 +172,7 @@ class ScenePlayController extends ChangeNotifier {
     _triggerEvents.clear();
     _playWon = false;
     _lastElapsed = Duration.zero;
+    _accumulator = 0;
     if (playTime.value != 0) {
       playTime.value = 0;
     }
@@ -191,6 +194,7 @@ class ScenePlayController extends ChangeNotifier {
     _steerZ = 0;
     _keys.clear();
     _lastElapsed = Duration.zero;
+    _accumulator = 1.0 / 60.0;
     _playDoc = doc;
     _playState = ScenePlayState.fromDoc(doc);
     if (checkpoint != null) {
@@ -201,8 +205,21 @@ class ScenePlayController extends ChangeNotifier {
       final rawDt =
           (elapsed - _lastElapsed).inMicroseconds / 1000000.0;
       _lastElapsed = elapsed;
-      final dt = rawDt.clamp(0.0, ScenePlayState.maxDt);
-      _playState?.update(dt, _steer, _steerZ, _playDoc);
+
+      // Fixed timestep physics (60 Hz) for deterministic simulation.
+      _accumulator += rawDt;
+      const fixedDt = 1.0 / 60.0;
+      int steps = 0;
+      while (_accumulator >= fixedDt && steps < 5) {
+        _playState?.update(fixedDt, _steer, _steerZ, _playDoc);
+        _accumulator -= fixedDt;
+        steps++;
+      }
+
+      // Interpolation alpha for smooth rendering between physics frames.
+      final alpha = _accumulator / fixedDt;
+      _playState?.setInterpolation(alpha);
+
       final t = elapsed.inMilliseconds / 1000.0;
       final ps = _playState;
       final doc = _playDoc;
@@ -210,8 +227,8 @@ class ScenePlayController extends ChangeNotifier {
       if (ps != null && doc != null) {
         hadTrigger = _collectTriggerEvents(ps, doc, t);
       }
-      // ~30 fps paint throttle; trigger edges always notify.
-      if ((t - playTime.value).abs() < 1 / 30 && !hadTrigger) return;
+      // 60 fps paint throttle; trigger edges always notify.
+      if ((t - playTime.value).abs() < 1 / 60 && !hadTrigger) return;
       playTime.value = t;
       if (hadTrigger) notifyListeners();
     })

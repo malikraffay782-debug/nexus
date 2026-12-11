@@ -123,6 +123,13 @@ class ScenePlayState {
   double _playerZ;
   double _playerZVel;
 
+  /// Previous physics state for interpolation (captured each step).
+  Map<String, Offset> _prevPositions = <String, Offset>{};
+  double _prevPlayerZ = 0.0;
+
+  /// Interpolation alpha [0, 1] where 0 = prev state, 1 = curr state.
+  double _interpAlpha = 0;
+
   /// Trigger node ids the player footprint overlaps this frame.
   final Set<String> _insideTriggers = {};
   final Set<String> _enteredTriggers = {};
@@ -203,23 +210,35 @@ class ScenePlayState {
   /// Left this frame (cleared next update start).
   Set<String> get exitedTriggers => Set.unmodifiable(_exitedTriggers);
 
-  /// Authoring pose + runtime offset for drawing (Player moves; others stay).
+  /// Runtime offset for drawing (interpolated for smooth motion).
   Offset runtimeOffset(SceneNode n) {
     if (n.isCamera) return Offset.zero;
-    final p = _positions[n.id];
-    if (p == null) return Offset.zero;
-    return Offset(p.dx - n.x, p.dy - n.y);
+    final curr = _positions[n.id];
+    final prev = _prevPositions[n.id];
+    if (curr == null || prev == null) return Offset.zero;
+    if (_interpAlpha <= 0.0) return Offset(curr.dx - n.x, curr.dy - n.y);
+    final t = _interpAlpha;
+    return Offset(
+      prev.dx + (curr.dx - prev.dx) * t - n.x,
+      prev.dy + (curr.dy - prev.dy) * t - n.y,
+    );
   }
 
-  /// Runtime Z offset for drawing/projection (Player only).
+  /// Runtime Z offset for drawing/projection (Player only, interpolated).
   double runtimeZOffset(SceneNode n) {
     if (playerId == null || n.id != playerId) return 0;
-    return _playerZ - playerAuthoredZ;
+    final t = _interpAlpha;
+    if (t <= 0.0) return _playerZ - playerAuthoredZ;
+    return (_prevPlayerZ + (_playerZ - _prevPlayerZ) * t) - playerAuthoredZ;
   }
 
-  /// World Z for a node during play (Player uses runtime Z).
+  /// World Z for a node during play (Player uses interpolated Z).
   double worldZ(SceneNode n) {
-    if (playerId != null && n.id == playerId) return _playerZ;
+    if (playerId != null && n.id == playerId) {
+      final t = _interpAlpha;
+      if (t <= 0.0) return _playerZ;
+      return _prevPlayerZ + (_playerZ - _prevPlayerZ) * t;
+    }
     return n.z;
   }
 
@@ -239,6 +258,11 @@ class ScenePlayState {
     return Offset(p.dx + node.w * 0.5, p.dy + node.h * 0.5);
   }
 
+  /// Set interpolation alpha for smooth rendering [0, 1].
+  void setInterpolation(double alpha) {
+    _interpAlpha = alpha.clamp(0.0, 1.0);
+  }
+
   /// Integrate one frame.
   /// [steer] XY unit-ish (−1…1), stage axes (y down).
   /// [steerZ] −1…1 (Q/E or future pad); 0 = no depth input.
@@ -246,6 +270,10 @@ class ScenePlayState {
     var step = dt;
     if (!step.isFinite || step <= 0) return;
     if (step > maxDt) step = maxDt;
+
+    // Capture pre-step snapshot for interpolation.
+    _prevPositions = Map<String, Offset>.of(_positions);
+    _prevPlayerZ = _playerZ;
 
     final id = playerId;
     if (id == null) return;
