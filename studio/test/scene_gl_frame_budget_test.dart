@@ -1,9 +1,11 @@
-import 'package:flutter/material.dart' show Offset;
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_budget.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_gl_frame.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_mesh_cache.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_model.dart';
+import 'package:nexus_studio/features/workspace/scene/scene_play_state.dart';
 
 // ── helpers ─────────────────────────────────────────────────────────────
 
