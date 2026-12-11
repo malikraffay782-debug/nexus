@@ -18,7 +18,6 @@ class _LanguageManagerScreenState extends State<LanguageManagerScreen> {
   bool _ready = false;
   bool _hasPython = false;
   bool _hasCpp = false;
-  bool _loadingProbe = true;
   bool _installingPython = false;
   bool _installingCpp = false;
   bool _upgrading = false;
@@ -32,7 +31,6 @@ class _LanguageManagerScreenState extends State<LanguageManagerScreen> {
 
   Future<void> _refreshProbe() async {
     setState(() {
-      _loadingProbe = true;
       _statusNote = null;
     });
     final probe = await EmbeddedRuntime.probeStatus();
@@ -41,7 +39,6 @@ class _LanguageManagerScreenState extends State<LanguageManagerScreen> {
       _ready = probe.ready;
       _hasPython = probe.hasPython;
       _hasCpp = probe.hasCpp;
-      _loadingProbe = false;
       if (probe.error != null) {
         _statusNote = probe.error;
       }
