@@ -116,6 +116,7 @@ void main() {
     });
 
     test('parseMeshAsset rejects oversized vertices', () {
+      // 257 xyz triples exceeds maxVertices 256
       final vertices = List<double>.generate(257 * 3, (i) => 0.0);
       final indices = List<int>.generate(3, (i) => i);
       final json = {'vertices': vertices, 'indices': indices};
@@ -142,6 +143,16 @@ void main() {
       expect(parsed, isNull, reason: '4 indices not divisible by 3');
     });
 
+    test('parseMeshAsset rejects coord values beyond maxCoord', () {
+      // Vertex coords must be within [-maxCoord, maxCoord] = [-2.0, 2.0]
+      final vertices = [3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+      final indices = List<int>.generate(3, (i) => i);
+      final json = {'vertices': vertices, 'indices': indices};
+      final text = const JsonEncoder().convert(json);
+      final parsed = SceneMeshCache.parseMeshAsset(text);
+      expect(parsed, isNull, reason: 'coord 3.0 exceeds maxCoord 2.0');
+    });
+
     test('parseMeshAsset accepts at cap (510 indices = 170 triangles)', () {
       // 512 % 3 != 0, so the largest valid multiple-of-3 under 512 is 510.
       final vertices = List<double>.generate(256 * 3, (i) => 0.0);
@@ -159,8 +170,9 @@ void main() {
     });
 
     test('parseMeshAsset accepts small valid mesh', () {
-      final vertices = List<double>.generate(9, (i) => i.toDouble());
-      final indices = List<int>.generate(3, (i) => i);
+      // Triangle with coords within [-maxCoord, maxCoord]
+      final vertices = [-1.0, -1.0, 0.0, 1.0, -1.0, 0.0, 0.0, 1.0, 0.0];
+      final indices = [0, 1, 2];
       final json = {'vertices': vertices, 'indices': indices};
       final text = const JsonEncoder().convert(json);
       final parsed = SceneMeshCache.parseMeshAsset(text);
