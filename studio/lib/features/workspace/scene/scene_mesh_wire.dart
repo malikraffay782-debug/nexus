@@ -4,7 +4,7 @@
 /// Box meshes use a fixed depth cue (back face offset) — not a full GPU mesh.
 
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 import 'scene_model.dart';
 
