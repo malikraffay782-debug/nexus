@@ -42,8 +42,8 @@ class SceneMeshCache extends ChangeNotifier {
 
   static const int maxBytes = 16 * 1024; // 16 KB JSON
   static const int maxEdges = 64;
-  static const int maxVertices = 512; // xyz triples → ≤ 1536 floats
-  static const int maxIndices = 2048;
+  static const int maxVertices = 256; // xyz triples → ≤ 768 floats (low-poly default)
+  static const int maxIndices = 512; // ≤ 170 triangles (low-poly default)
   static const int maxEntries = 12;
   static const double maxCoord = 2.0;
 

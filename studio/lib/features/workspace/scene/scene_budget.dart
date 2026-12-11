@@ -11,6 +11,21 @@ class SceneBudget {
   /// Soft warning threshold — editor still allows more until [hardNodeCap].
   static const int softNodeWarn = 96;
 
+  /// Max vertices per packed frame (2 GB safe: ~256 KB for 128 nodes × 2 verts each).
+  static const int maxVertsPerFrame = 32768;
+
+  /// Max indices per packed frame (16-bit unsigned short: ~192 KB at 49152).
+  static const int maxIndicesPerFrame = 49152;
+
+  /// Max cached meshes (matches Kotlin MAX_CACHED_MESHES = 16).
+  static const int maxMeshes = 16;
+
+  /// Max vertices per individual mesh (matches Dart SceneMeshCache low-poly default).
+  static const int maxVertsPerMesh = 256;
+
+  /// Max indices per individual mesh (matches Dart SceneMeshCache low-poly default).
+  static const int maxIndicesPerMesh = 512;
+
   /// Skip nodes whose approximate on-screen radius is below this many
   /// stage pixels (distance / size LOD). Keeps fill cheap on low-end GPUs.
   static const double minLodStagePx = 3.0;

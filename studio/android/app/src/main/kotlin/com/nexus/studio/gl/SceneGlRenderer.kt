@@ -41,9 +41,13 @@ class SceneGlRenderer(
     companion object {
         // Hard caps for 2 GB low-end Android devices
         const val MAX_CACHED_MESHES = 16
-        const val MAX_VERTICES_PER_MESH = 2048
-        const val MAX_INDICES_PER_MESH = 4096
+        const val MAX_VERTICES_PER_MESH = 256   // low-poly default (matches Dart)
+        const val MAX_INDICES_PER_MESH = 512     // ≤ 170 triangles (matches Dart)
         const val MAX_NODES_PER_FRAME = 128
+
+        // Frame-level caps: total verts and indices across all nodes in a single packed frame.
+        const val MAX_VERTS_PER_FRAME = 32768
+        const val MAX_INDICES_PER_FRAME = 49152
 
         // Packed frame layout: must match SceneGlFramePacker (Dart).
         const val VP_FLOATS = 16
@@ -308,7 +312,22 @@ class SceneGlRenderer(
         }
         val data = frame.data
 
+        // Enforce frame-level caps: early-out if verts/indices budget exceeded.
+        var totalVerts = 0
+        var totalIdx = 0
+        var drawCount = 0
         for (i in 0 until frame.count) {
+            val o = VP_FLOATS + i * NODE_STRIDE
+            val meshId = frame.meshes.getOrNull(data[o + MESH_OFFSET].toInt()) ?: "crate"
+            val mesh = meshCache[meshId] ?: meshCache["crate"] ?: continue
+            val meshVerts = mesh.indexCount * 3 // approximate: each index → 1 vert
+            if (totalVerts + meshVerts > MAX_VERTS_PER_FRAME || totalIdx + mesh.indexCount > MAX_INDICES_PER_FRAME) break
+            totalVerts += meshVerts
+            totalIdx += mesh.indexCount
+            drawCount++
+        }
+
+        for (i in 0 until drawCount.coerceAtMost(frame.count)) {
             val o = VP_FLOATS + i * NODE_STRIDE
             val meshId = frame.meshes.getOrNull(data[o + MESH_OFFSET].toInt()) ?: "crate"
             val mesh = meshCache[meshId] ?: meshCache["crate"] ?: continue
