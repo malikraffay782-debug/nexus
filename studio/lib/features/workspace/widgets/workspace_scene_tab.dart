@@ -128,17 +128,15 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
 
   void _onEdit() {
     widget.onDirtyChanged?.call(_edit.dirty);
-    // No setState needed: dirty is a getter, the stage rebuilds via
-    // ValueListenableBuilder on playTime/edit selections. GPU sync stays.
+    // Rebuilds for selection / dirty / node list come from ListenableBuilder
+    // on [_edit] in build() — not a full setState here (2 GB budget).
     unawaited(_syncGpu());
   }
 
   void _onPlay() {
-    // No setState needed: _playing is a getter, playTime drives its own
-    // ValueListenableBuilder rebuild. GPU sync with 33 ms throttle stays.
-    // Throttle while the ticker fires; do not flood the method channel. The
-    // notification that ends play is never throttled, or a stop within one
-    // interval of the last frame would leave the GPU on the follow camera.
+    // playTime ValueNotifier drives the stage painter; start/stop and mode
+    // chrome rebuild via ListenableBuilder on [_play]. GPU sync stays throttled.
+    // Never throttle the post-stop sync (caller uses throttle: false when idle).
     unawaited(_syncGpu(throttle: _playing));
   }
 
@@ -581,82 +579,89 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       return const Center(child: CircularProgressIndicator());
     }
 
-    return Column(
-      children: [
-        SceneFileStrip(
-          files: _files,
-          selected: _selected,
-          dirty: _dirty,
-          saving: _saving,
-          scheme: scheme,
-          onSelect: _select,
-          onSave: () {
-            if (_dirty && !_saving) _save();
-          },
-          onNew: _createScene,
-          onReload: () async {
-            if (_dirty) {
-              final d = await _confirmDiscard();
-              if (!d || !mounted) return;
-            }
-            await _reload();
-          },
-          onAddSprite: () => _edit.addNode(type: SceneNodeTypes.sprite),
-          onAddCamera: () => _edit.addNode(type: SceneNodeTypes.camera),
-        ),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: Text(_error!, style: TextStyle(color: scheme.error)),
-          ),
-        Expanded(
-          child: _doc == null
-              ? _emptyScenes(scheme)
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    // Side-by-side only when both axes have room; else stack.
-                    final wide = constraints.maxWidth >= 560 &&
-                        constraints.maxHeight >= 300;
-                    // Pad only while a vertex is active — Done hides it without dropping points.
-                    final pointsPad = _edit.pointsEditNode != null &&
-                        _edit.editPointIndex != null;
-                    final selected = _edit.selectedNodeId != null;
-                    if (wide) {
-                      return Row(
-                        children: [
-                          SizedBox(
-                            width: 200,
-                            child: _nodeSidebar(scheme),
-                          ),
-                          const VerticalDivider(width: 1),
-                          Expanded(
-                            child: Column(
-                              children: [
-                                Expanded(child: _stage(scheme)),
-                                if (pointsPad) _pointsControlPad(scheme),
-                              ],
-                            ),
-                          ),
-                        ],
-                      );
-                    }
-                    // Phone / portrait: stage is king. Tools live in a fixed
-                    // bottom dock (video-editor style) — never a tall top panel.
-                    return Column(
-                      children: [
-                        _phoneNodesBar(scheme),
-                        const Divider(height: 1),
-                        Expanded(child: _stage(scheme)),
-                        if (pointsPad)
-                          _pointsControlPad(scheme)
-                        else if (selected)
-                          _phoneInspector(scheme),
-                      ],
-                    );
-                  },
-                ),
-        ),
-      ],
+    // _edit + _play notify on selection/mode/start-stop — not every play tick
+    // (playTime is a separate ValueNotifier). Avoids full-State setState flood.
+    return ListenableBuilder(
+      listenable: Listenable.merge([_edit, _play]),
+      builder: (context, _) {
+        return Column(
+          children: [
+            SceneFileStrip(
+              files: _files,
+              selected: _selected,
+              dirty: _dirty,
+              saving: _saving,
+              scheme: scheme,
+              onSelect: _select,
+              onSave: () {
+                if (_dirty && !_saving) _save();
+              },
+              onNew: _createScene,
+              onReload: () async {
+                if (_dirty) {
+                  final d = await _confirmDiscard();
+                  if (!d || !mounted) return;
+                }
+                await _reload();
+              },
+              onAddSprite: () => _edit.addNode(type: SceneNodeTypes.sprite),
+              onAddCamera: () => _edit.addNode(type: SceneNodeTypes.camera),
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Text(_error!, style: TextStyle(color: scheme.error)),
+              ),
+            Expanded(
+              child: _doc == null
+                  ? _emptyScenes(scheme)
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        // Side-by-side only when both axes have room; else stack.
+                        final wide = constraints.maxWidth >= 560 &&
+                            constraints.maxHeight >= 300;
+                        // Pad only while a vertex is active — Done hides it without dropping points.
+                        final pointsPad = _edit.pointsEditNode != null &&
+                            _edit.editPointIndex != null;
+                        final selected = _edit.selectedNodeId != null;
+                        if (wide) {
+                          return Row(
+                            children: [
+                              SizedBox(
+                                width: 200,
+                                child: _nodeSidebar(scheme),
+                              ),
+                              const VerticalDivider(width: 1),
+                              Expanded(
+                                child: Column(
+                                  children: [
+                                    Expanded(child: _stage(scheme)),
+                                    if (pointsPad) _pointsControlPad(scheme),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          );
+                        }
+                        // Phone / portrait: stage is king. Tools live in a fixed
+                        // bottom dock (video-editor style) — never a tall top panel.
+                        return Column(
+                          children: [
+                            _phoneNodesBar(scheme),
+                            const Divider(height: 1),
+                            Expanded(child: _stage(scheme)),
+                            if (pointsPad)
+                              _pointsControlPad(scheme)
+                            else if (selected)
+                              _phoneInspector(scheme),
+                          ],
+                        );
+                      },
+                    ),
+            ),
+          ],
+        );
+      },
     );
   }
 

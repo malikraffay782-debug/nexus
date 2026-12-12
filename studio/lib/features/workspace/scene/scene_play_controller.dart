@@ -227,8 +227,9 @@ class ScenePlayController extends ChangeNotifier {
       if (ps != null && doc != null) {
         hadTrigger = _collectTriggerEvents(ps, doc, t);
       }
-      // 60 fps paint throttle; trigger edges always notify.
-      if ((t - playTime.value).abs() < 1 / 60 && !hadTrigger) return;
+      // ~30 fps paint throttle for 2 GB phones; physics still 60 Hz.
+      // Trigger edges always notify so enter/exit HUD stays instant.
+      if ((t - playTime.value).abs() < 1 / 30 && !hadTrigger) return;
       playTime.value = t;
       if (hadTrigger) notifyListeners();
     })

@@ -124,7 +124,8 @@ class ScenePlayState {
   double _playerZVel;
 
   /// Previous physics state for interpolation (captured each step).
-  Map<String, Offset> _prevPositions = <String, Offset>{};
+  /// Reused map — no per-step allocation on the play loop (2 GB).
+  final Map<String, Offset> _prevPositions = <String, Offset>{};
   double _prevPlayerZ = 0.0;
 
   /// Interpolation alpha [0, 1] where 0 = prev state, 1 = curr state.
@@ -271,8 +272,10 @@ class ScenePlayState {
     if (!step.isFinite || step <= 0) return;
     if (step > maxDt) step = maxDt;
 
-    // Capture pre-step snapshot for interpolation.
-    _prevPositions = Map<String, Offset>.of(_positions);
+    // Capture pre-step snapshot for interpolation (reuse map).
+    _prevPositions
+      ..clear()
+      ..addAll(_positions);
     _prevPlayerZ = _playerZ;
 
     final id = playerId;
