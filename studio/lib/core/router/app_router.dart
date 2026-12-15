@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/projects/presentation/create_project_screen.dart';
 import '../../features/projects/presentation/projects_screen.dart';
 import '../../features/runtime_debug/runtime_debug_screen.dart';
+import '../../features/languages/language_manager_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/wallet/wallet_screen.dart';
 import '../../features/workspace/presentation/workspace_screen.dart';
@@ -48,6 +49,11 @@ final GoRouter appRouter = GoRouter(
       path: '/wallet',
       parentNavigatorKey: _rootKey,
       builder: (_, __) => const WalletScreen(),
+    ),
+    GoRoute(
+      path: '/languages',
+      parentNavigatorKey: _rootKey,
+      builder: (_, __) => const LanguageManagerScreen(),
     ),
     GoRoute(
       path: '/workspace/:id',

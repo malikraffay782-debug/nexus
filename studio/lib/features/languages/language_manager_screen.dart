@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../services/embedded_runtime.dart';
 
@@ -104,6 +105,20 @@ class _LanguageManagerScreenState extends State<LanguageManagerScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (!_ready) ...[
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.warning_amber_outlined),
+                title: const Text('Runtime not initialized'),
+                subtitle: const Text(
+                  'Open Runtime and tap Initialize before installing languages.',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.go('/runtime'),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           // Python tile
           _LanguageTile(
             title: 'Python 3',
