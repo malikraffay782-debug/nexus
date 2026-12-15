@@ -70,6 +70,9 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   /// Skip MethodChannel when play/edit did not change what the GPU draws.
   int _lastGpuContentKey = 0;
 
+  /// Cached merge — do not allocate Listenable.merge every build (2 GB).
+  late final Listenable _editPlayListenable;
+
   bool get _playing => _play.playing;
   SceneDoc? get _doc => _edit.doc;
   bool get _dirty => _edit.dirty;
@@ -84,6 +87,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     WidgetsBinding.instance.addObserver(this);
     _edit = SceneEditController()..addListener(_onEdit);
     _play = ScenePlayController(this)..addListener(_onPlay);
+    _editPlayListenable = Listenable.merge([_edit, _play]);
     _sprites = SceneSpriteCache(widget.projectPath);
     _sprites.addListener(_onSprites);
     _bindMeshCache(SceneMeshCache(widget.projectPath)..addListener(_onMeshes));
@@ -248,7 +252,8 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     // While playing the camera follows the Player and honours the selected
     // camera, so the mode and the pick are part of what gets uploaded.
     h = 0x1fffffff & (h * 31 + (_playing ? 1 : 0));
-    h = 0x1fffffff & (h * 31 + (_playing ? (_selected?.hashCode ?? 0) : 0));
+    final camPref = _playing ? _preferredPlayCameraId(doc) : null;
+    h = 0x1fffffff & (h * 31 + (camPref?.hashCode ?? 0));
     for (final n in doc.nodes) {
       h = 0x1fffffff & (h * 31 + n.id.hashCode);
       if (n.isCamera) {
@@ -346,6 +351,17 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     }
   }
 
+  /// Camera node id for play follow, or null → first camera in the doc.
+  /// Never pass the scene *file* name ([_selected]) — that is not a node id.
+  String? _preferredPlayCameraId(SceneDoc doc) {
+    final id = _edit.selectedNodeId;
+    if (id == null || id.isEmpty) return null;
+    for (final n in doc.nodes) {
+      if (n.id == id && n.isCamera) return id;
+    }
+    return null;
+  }
+
   Future<void> _syncGpu({bool throttle = false}) async {
     final gl = _gl;
     final doc = _doc;
@@ -366,7 +382,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
         doc,
         playState,
         follow: _playing,
-        cameraId: _selected,
+        cameraId: _preferredPlayCameraId(doc),
       );
       _lastGpuContentKey = key;
     } catch (e) {
@@ -582,7 +598,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     // _edit + _play notify on selection/mode/start-stop — not every play tick
     // (playTime is a separate ValueNotifier). Avoids full-State setState flood.
     return ListenableBuilder(
-      listenable: Listenable.merge([_edit, _play]),
+      listenable: _editPlayListenable,
       builder: (context, _) {
         return Column(
           children: [

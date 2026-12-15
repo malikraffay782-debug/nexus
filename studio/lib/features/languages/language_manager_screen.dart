@@ -129,7 +129,7 @@ class _LanguageManagerScreenState extends State<LanguageManagerScreen> {
             busy: _installingPython,
             enabled: _ready && !_hasPython && !_installingPython,
             actionLabel: _hasPython ? 'Installed' : 'Install',
-            onInstall: _ready ? _installPython : null,
+            onInstall: (_ready && !_hasPython) ? _installPython : null,
             scheme: scheme,
           ),
           const SizedBox(height: 12),
@@ -143,7 +143,7 @@ class _LanguageManagerScreenState extends State<LanguageManagerScreen> {
             busy: _installingCpp,
             enabled: _ready && !_hasCpp && !_installingCpp,
             actionLabel: _hasCpp ? 'Installed' : 'Install',
-            onInstall: _ready ? _installCpp : null,
+            onInstall: (_ready && !_hasCpp) ? _installCpp : null,
             scheme: scheme,
           ),
           if (_statusNote != null) ...[
