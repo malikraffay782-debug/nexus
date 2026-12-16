@@ -1,3 +1,5 @@
+import 'project_settings.dart';
+
 enum ProjectType {
   game,
   app;
@@ -21,6 +23,7 @@ class Project {
     required this.type,
     required this.createdAt,
     required this.path,
+    this.settings = const ProjectSettings(),
   });
 
   final String id;
@@ -28,6 +31,7 @@ class Project {
   final ProjectType type;
   final DateTime createdAt;
   final String path;
+  final ProjectSettings settings;
 
   static final idPattern = RegExp(r'^[a-zA-Z0-9_-]+$');
 
@@ -36,6 +40,7 @@ class Project {
         'name': name,
         'type': type.name,
         'createdAt': createdAt.toUtc().toIso8601String(),
+        'settings': settings.toJson(),
       };
 
   factory Project.fromJson(Map<String, dynamic> json, {required String path}) {
@@ -57,12 +62,18 @@ class Project {
         ? (DateTime.tryParse(createdRaw)?.toLocal() ?? DateTime.now())
         : DateTime.now();
 
+    final rawSettings = json['settings'];
+    final settings = ProjectSettings.fromJson(
+      rawSettings is Map<String, dynamic> ? rawSettings : null,
+    );
+
     return Project(
       id: id.trim(),
       name: name.trim(),
       type: type,
       createdAt: createdAt,
       path: path,
+      settings: settings,
     );
   }
 
@@ -72,6 +83,16 @@ class Project {
         type: type,
         createdAt: createdAt,
         path: newPath,
+        settings: settings,
+      );
+
+  Project copyWithSettings(ProjectSettings newSettings) => Project(
+        id: id,
+        name: name,
+        type: type,
+        createdAt: createdAt,
+        path: path,
+        settings: newSettings,
       );
 
   static String? validateName(String? raw) {
