@@ -29,8 +29,7 @@ private class PackedFrame(
 
 private class GpuMesh(
     val vboId: Int,
-    val iboId: Int,
-    val indexCount: Int
+    val vertexCount: Int
 )
 
 class SceneGlRenderer(
@@ -58,17 +57,27 @@ class SceneGlRenderer(
 
         private const val VERTEX_SHADER = """
             uniform mat4 uMvp;
+            uniform mat4 uModel;
             attribute vec3 aPos;
+            attribute vec3 aNormal;
+            varying vec3 vWorldNormal;
             void main() {
                 gl_Position = uMvp * vec4(aPos, 1.0);
+                vWorldNormal = vec3(uModel * vec4(aNormal, 0.0));
             }
         """
 
         private const val FRAGMENT_SHADER = """
             precision mediump float;
             uniform vec4 uColor;
+            uniform vec3 uLightDir;
+            varying vec3 vWorldNormal;
             void main() {
-                gl_FragColor = uColor;
+                float nLen = length(vWorldNormal);
+                vec3 n = nLen > 0.0001 ? (vWorldNormal / nLen) : vec3(0.0, 0.0, 1.0);
+                float diff = max(dot(n, uLightDir), 0.0);
+                float shade = 0.32 + 0.68 * diff;
+                gl_FragColor = vec4(uColor.rgb * shade, uColor.a);
             }
         """
     }
@@ -93,8 +102,11 @@ class SceneGlRenderer(
     private var eglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
     private var program = 0
     private var uMvpLoc = -1
+    private var uModelLoc = -1
     private var uColorLoc = -1
+    private var uLightDirLoc = -1
     private var aPosLoc = -1
+    private var aNormalLoc = -1
 
     private var thread: Thread? = null
 
@@ -265,10 +277,13 @@ class SceneGlRenderer(
         }
 
         uMvpLoc = GLES20.glGetUniformLocation(program, "uMvp")
+        uModelLoc = GLES20.glGetUniformLocation(program, "uModel")
         uColorLoc = GLES20.glGetUniformLocation(program, "uColor")
+        uLightDirLoc = GLES20.glGetUniformLocation(program, "uLightDir")
         aPosLoc = GLES20.glGetAttribLocation(program, "aPos")
-        if (uMvpLoc < 0 || uColorLoc < 0 || aPosLoc < 0) {
-            lastError = "Shader locations missing (uMvp/uColor/aPos)"
+        aNormalLoc = GLES20.glGetAttribLocation(program, "aNormal")
+        if (uMvpLoc < 0 || uModelLoc < 0 || uColorLoc < 0 || uLightDirLoc < 0 || aPosLoc < 0 || aNormalLoc < 0) {
+            lastError = "Shader locations missing (uMvp/uModel/uColor/uLightDir/aPos/aNormal)"
             return false
         }
 
@@ -305,14 +320,16 @@ class SceneGlRenderer(
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glUseProgram(program)
         GLES20.glEnableVertexAttribArray(aPosLoc)
+        GLES20.glEnableVertexAttribArray(aNormalLoc)
+        GLES20.glUniform3f(uLightDirLoc, 0.4466f, 0.7444f, 0.4963f)
 
         val frame = frameRef.get() ?: run {
             GLES20.glDisableVertexAttribArray(aPosLoc)
+            GLES20.glDisableVertexAttribArray(aNormalLoc)
             return
         }
         val data = frame.data
 
-        // Enforce frame-level caps: early-out if verts/indices budget exceeded.
         var totalVerts = 0
         var totalIdx = 0
         var drawCount = 0
@@ -320,10 +337,10 @@ class SceneGlRenderer(
             val o = VP_FLOATS + i * NODE_STRIDE
             val meshId = frame.meshes.getOrNull(data[o + MESH_OFFSET].toInt()) ?: "crate"
             val mesh = meshCache[meshId] ?: meshCache["crate"] ?: continue
-            val meshVerts = mesh.indexCount * 3 // approximate: each index → 1 vert
-            if (totalVerts + meshVerts > MAX_VERTS_PER_FRAME || totalIdx + mesh.indexCount > MAX_INDICES_PER_FRAME) break
+            val meshVerts = mesh.vertexCount * 3
+            if (totalVerts + meshVerts > MAX_VERTS_PER_FRAME || totalIdx + mesh.vertexCount > MAX_INDICES_PER_FRAME) break
             totalVerts += meshVerts
-            totalIdx += mesh.indexCount
+            totalIdx += mesh.vertexCount
             drawCount++
         }
 
@@ -332,10 +349,9 @@ class SceneGlRenderer(
             val meshId = frame.meshes.getOrNull(data[o + MESH_OFFSET].toInt()) ?: "crate"
             val mesh = meshCache[meshId] ?: meshCache["crate"] ?: continue
 
-            // mvp = viewProjection (data[0..15]) x model (this record).
-            // No convention is derived here; Dart decided all of them.
             Matrix.multiplyMM(mvpMatrix, 0, data, 0, data, o)
             GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+            GLES20.glUniformMatrix4fv(uModelLoc, 1, false, data, o)
             GLES20.glUniform4f(
                 uColorLoc,
                 data[o + COLOR_OFFSET],
@@ -345,14 +361,14 @@ class SceneGlRenderer(
             )
 
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, mesh.vboId)
-            GLES20.glVertexAttribPointer(aPosLoc, 3, GLES20.GL_FLOAT, false, 12, 0)
-            GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, mesh.iboId)
-            GLES20.glDrawElements(GLES20.GL_TRIANGLES, mesh.indexCount, GLES20.GL_UNSIGNED_SHORT, 0)
+            GLES20.glVertexAttribPointer(aPosLoc, 3, GLES20.GL_FLOAT, false, 24, 0)
+            GLES20.glVertexAttribPointer(aNormalLoc, 3, GLES20.GL_FLOAT, false, 24, 12)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, mesh.vertexCount)
         }
 
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
-        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
         GLES20.glDisableVertexAttribArray(aPosLoc)
+        GLES20.glDisableVertexAttribArray(aNormalLoc)
     }
 
     private fun uploadMeshInternal(meshId: String, vertices: FloatArray, indices: ShortArray) {
@@ -364,29 +380,45 @@ class SceneGlRenderer(
             meshCache.remove(eldest.key)
         }
 
-        val vboBuf = ByteBuffer.allocateDirect(vertices.size * 4)
+        val expanded = FloatArray(indices.size * 6)
+        var out = 0
+        var i = 0
+        while (i + 2 < indices.size) {
+            val i0 = (indices[i].toInt() and 0xFFFF) * 3
+            val i1 = (indices[i + 1].toInt() and 0xFFFF) * 3
+            val i2 = (indices[i + 2].toInt() and 0xFFFF) * 3
+            val x0 = vertices[i0]; val y0 = vertices[i0 + 1]; val z0 = vertices[i0 + 2]
+            val x1 = vertices[i1]; val y1 = vertices[i1 + 1]; val z1 = vertices[i1 + 2]
+            val x2 = vertices[i2]; val y2 = vertices[i2 + 1]; val z2 = vertices[i2 + 2]
+            val e1x = x1 - x0; val e1y = y1 - y0; val e1z = z1 - z0
+            val e2x = x2 - x0; val e2y = y2 - y0; val e2z = z2 - z0
+            var nx = e1y * e2z - e1z * e2y
+            var ny = e1z * e2x - e1x * e2z
+            var nz = e1x * e2y - e1y * e2x
+            val len = kotlin.math.sqrt((nx * nx + ny * ny + nz * nz).toDouble()).toFloat()
+            if (len > 1e-6f) { nx /= len; ny /= len; nz /= len } else { nx = 0f; ny = 0f; nz = 1f }
+            expanded[out++] = x0; expanded[out++] = y0; expanded[out++] = z0
+            expanded[out++] = nx; expanded[out++] = ny; expanded[out++] = nz
+            expanded[out++] = x1; expanded[out++] = y1; expanded[out++] = z1
+            expanded[out++] = nx; expanded[out++] = ny; expanded[out++] = nz
+            expanded[out++] = x2; expanded[out++] = y2; expanded[out++] = z2
+            expanded[out++] = nx; expanded[out++] = ny; expanded[out++] = nz
+            i += 3
+        }
+
+        val vboBuf = ByteBuffer.allocateDirect(expanded.size * 4)
             .order(ByteOrder.nativeOrder()).asFloatBuffer().apply {
-                put(vertices)
-                position(0)
-            }
-        val iboBuf = ByteBuffer.allocateDirect(indices.size * 2)
-            .order(ByteOrder.nativeOrder()).asShortBuffer().apply {
-                put(indices)
+                put(expanded)
                 position(0)
             }
 
-        val ids = IntArray(2)
-        GLES20.glGenBuffers(2, ids, 0)
+        val ids = IntArray(1)
+        GLES20.glGenBuffers(1, ids, 0)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, ids[0])
-        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, vertices.size * 4, vboBuf, GLES20.GL_STATIC_DRAW)
-
-        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, ids[1])
-        GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, indices.size * 2, iboBuf, GLES20.GL_STATIC_DRAW)
-
+        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, expanded.size * 4, vboBuf, GLES20.GL_STATIC_DRAW)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
-        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
 
-        meshCache[meshId] = GpuMesh(ids[0], ids[1], indices.size)
+        meshCache[meshId] = GpuMesh(ids[0], indices.size)
     }
 
     private fun uploadBuiltinMeshes() {
@@ -431,8 +463,8 @@ class SceneGlRenderer(
         meshId == "crate" || meshId == "metalcase" || meshId == "chest" || meshId == "sword"
 
     private fun deleteGpuMesh(mesh: GpuMesh) {
-        val ids = intArrayOf(mesh.vboId, mesh.iboId)
-        GLES20.glDeleteBuffers(2, ids, 0)
+        val ids = intArrayOf(mesh.vboId)
+        GLES20.glDeleteBuffers(1, ids, 0)
     }
 
     private fun releaseGl() {
