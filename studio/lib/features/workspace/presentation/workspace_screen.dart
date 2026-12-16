@@ -13,6 +13,7 @@ import '../widgets/run_output_panel.dart';
 import '../files/workspace_files_provider.dart';
 import '../widgets/workspace_code_tab.dart';
 import '../widgets/workspace_scene_tab.dart';
+import 'package:nexus_studio/features/workspace/widgets/project_settings_sheet.dart';
 
 class WorkspaceScreen extends ConsumerStatefulWidget {
   const WorkspaceScreen({super.key, required this.projectId});
