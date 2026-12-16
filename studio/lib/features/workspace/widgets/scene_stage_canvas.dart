@@ -214,6 +214,111 @@ class SceneStageCanvas extends StatelessWidget {
                   ],
                 ),
               ),
+            // Play HUD: Score, Deaths, and Gravity toggle (top-left).
+            if (playing)
+              Positioned(
+                left: 10,
+                top: 10,
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([play, play.playTime]),
+                  builder: (context, _) {
+                    final ps = play.playState;
+                    final score = ps?.score ?? 0;
+                    final deaths = ps?.deaths ?? 0;
+                    final gravOn = play.gravityEnabled;
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _hudPill(
+                          key: const ValueKey('play_hud_score'),
+                          icon: Icons.monetization_on_outlined,
+                          label: 'Score: $score',
+                          color: Colors.amber.shade800,
+                        ),
+                        const SizedBox(width: 6),
+                        _hudPill(
+                          key: const ValueKey('play_hud_deaths'),
+                          icon: Icons.heart_broken_outlined,
+                          label: 'Deaths: $deaths',
+                          color: deaths > 0
+                              ? Colors.red.shade700
+                              : Colors.blueGrey.shade700,
+                        ),
+                        const SizedBox(width: 6),
+                        Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            key: const ValueKey('play_hud_gravity'),
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: play.toggleGravity,
+                            child: _hudPill(
+                              icon: Icons.south,
+                              label: gravOn ? 'Grav: ON' : 'Grav: OFF',
+                              color: gravOn
+                                  ? Colors.deepPurple.shade600
+                                  : Colors.blueGrey.shade800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            // Mobile sample control: Jump button (bottom-right).
+            if (playing)
+              Positioned(
+                right: 10,
+                bottom: 10,
+                child: ListenableBuilder(
+                  listenable: play,
+                  builder: (context, _) {
+                    final gravOn = play.gravityEnabled;
+                    return Material(
+                      color: (gravOn
+                              ? scheme.primary
+                              : scheme.surfaceContainerHighest)
+                          .withValues(alpha: gravOn ? 0.92 : 0.7),
+                      borderRadius: BorderRadius.circular(28),
+                      elevation: 2,
+                      child: InkWell(
+                        key: const ValueKey('play_jump_button'),
+                        borderRadius: BorderRadius.circular(28),
+                        onTap: play.requestJump,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.arrow_upward,
+                                size: 18,
+                                color: gravOn
+                                    ? scheme.onPrimary
+                                    : scheme.onSurface,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'JUMP',
+                                style: TextStyle(
+                                  color: gravOn
+                                      ? scheme.onPrimary
+                                      : scheme.onSurface,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
             // Trigger feedback: edge event + Stay-style Inside (low-end).
             if (playing)
               Positioned(

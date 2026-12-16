@@ -52,6 +52,25 @@ class ScenePlayController extends ChangeNotifier {
 
   bool get hasCheckpoint => _playState?.hasCheckpoint ?? false;
 
+  static const double defaultGravity = 680.0;
+  bool _gravityEnabled = false;
+  bool get gravityEnabled => _gravityEnabled;
+  bool _jumpQueued = false;
+
+  void toggleGravity() {
+    _gravityEnabled = !_gravityEnabled;
+    final ps = _playState;
+    if (ps != null) {
+      ps.gravity = _gravityEnabled ? defaultGravity : 0.0;
+    }
+    notifyListeners();
+  }
+
+  void requestJump() {
+    if (!_playing) return;
+    _jumpQueued = true;
+  }
+
   SceneService? _ckptService;
   String? _ckptScene;
 
@@ -129,6 +148,12 @@ class ScenePlayController extends ChangeNotifier {
   KeyEventResult onKey(FocusNode node, KeyEvent event) {
     if (!_playing) return KeyEventResult.ignored;
     final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.space) {
+      if (event is KeyDownEvent) {
+        requestJump();
+      }
+      return KeyEventResult.handled;
+    }
     final interesting = key == LogicalKeyboardKey.arrowLeft ||
         key == LogicalKeyboardKey.arrowRight ||
         key == LogicalKeyboardKey.arrowUp ||
@@ -199,6 +224,8 @@ class ScenePlayController extends ChangeNotifier {
     _accumulator = 1.0 / 60.0;
     _playDoc = doc;
     _playState = ScenePlayState.fromDoc(doc);
+    _playState!.gravity = _gravityEnabled ? defaultGravity : 0.0;
+    _jumpQueued = false;
     if (checkpoint != null) {
       _playState!.applyPersistedCheckpoint(checkpoint);
     }
@@ -213,7 +240,9 @@ class ScenePlayController extends ChangeNotifier {
       const fixedDt = 1.0 / 60.0;
       int steps = 0;
       while (_accumulator >= fixedDt && steps < 5) {
-        _playState?.update(fixedDt, _steer, _steerZ, _playDoc);
+        final doJump = _jumpQueued;
+        _jumpQueued = false;
+        _playState?.update(fixedDt, _steer, _steerZ, _playDoc, doJump);
         _accumulator -= fixedDt;
         steps++;
       }
