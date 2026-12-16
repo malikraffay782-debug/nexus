@@ -384,6 +384,39 @@ class SceneStageCanvas extends StatelessWidget {
     );
   }
 
+  static Widget _hudPill({
+    Key? key,
+    required IconData icon,
+    required String label,
+    required Color color,
+  }) {
+    return DecoratedBox(
+      key: key,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 13, color: Colors.white),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   static Widget _triggerChip(String label, Color color) {
     return DecoratedBox(
       decoration: BoxDecoration(
