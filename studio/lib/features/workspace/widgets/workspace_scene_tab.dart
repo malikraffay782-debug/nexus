@@ -34,6 +34,7 @@ class WorkspaceSceneTab extends StatefulWidget {
     required this.projectPath,
     this.onDirtyChanged,
     this.bridge,
+    this.initialRenderMode = 'soft',
   });
 
   final String projectPath;
@@ -41,6 +42,7 @@ class WorkspaceSceneTab extends StatefulWidget {
   /// Notifies parent when scene dirty flag flips (leave-guard / PopScope).
   final ValueChanged<bool>? onDirtyChanged;
   final SceneBridgeController? bridge;
+  final String initialRenderMode;
 
   @override
   State<WorkspaceSceneTab> createState() => _WorkspaceSceneTabState();
@@ -92,6 +94,9 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     WidgetsBinding.instance.addObserver(this);
     _edit = SceneEditController()..addListener(_onEdit);
     _play = ScenePlayController(this)..addListener(_onPlay);
+    if (widget.initialRenderMode == 'ndc') {
+      _play.setProjectMode(SceneProjectMode.ndc);
+    }
     _editPlayListenable = Listenable.merge([_edit, _play]);
     _sprites = SceneSpriteCache(widget.projectPath);
     _sprites.addListener(_onSprites);
@@ -133,6 +138,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       // Project switched without disposing this State — rebind service + reload.
       _play.stop();
       _teardownGpu();
+      _gpuAutoStarted = false;
       _service = SceneService(widget.projectPath);
       _selected = null;
       _edit.bindDoc(null);
@@ -340,6 +346,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   }
 
   bool _gpuStarting = false;
+  bool _gpuAutoStarted = false;
 
   /// GPU preview failed (native error / no plugin): drop back to the CPU
   /// preview and tell the user, instead of a blank texture or an error loop.
@@ -507,6 +514,10 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       _refreshAssetImages();
       _refreshAssetMeshes();
       _play.playTime.value = 0;
+      if (doc != null && widget.initialRenderMode == 'gpu' && !_gpuEnabled && !_gpuAutoStarted) {
+        _gpuAutoStarted = true;
+        unawaited(_enableGpu());
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {

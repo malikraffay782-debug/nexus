@@ -284,6 +284,7 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
                         key: ValueKey('scene-${project.path}'),
                         projectPath: project.path,
                         bridge: _sceneBridge,
+                        initialRenderMode: project.settings.renderMode,
                         onDirtyChanged: (dirty) {
                           if (_sceneDirty == dirty) return;
                           setState(() => _sceneDirty = dirty);

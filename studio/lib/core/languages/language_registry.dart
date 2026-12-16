@@ -30,13 +30,20 @@ class LanguageSpec {
   String buildRunCommand(String entryPath) =>
       runTemplate.replaceAll('{entry}', entryPath);
 
+  static String _quotePkgArg(String clean) {
+    if (RegExp(r'[=<>!~*?\[\]]').hasMatch(clean)) {
+      return "'$clean'";
+    }
+    return clean;
+  }
+
   String? buildInstallPackageCommand(String pkg) {
     final tmpl = installPackageTemplate;
     final clean = pkg.trim();
     if (tmpl == null || !LanguageRegistry.isValidPackageName(clean)) {
       return null;
     }
-    return tmpl.replaceAll('{pkg}', clean);
+    return tmpl.replaceAll('{pkg}', _quotePkgArg(clean));
   }
 
   String? buildRemovePackageCommand(String pkg) {
@@ -45,7 +52,7 @@ class LanguageSpec {
     if (tmpl == null || !LanguageRegistry.isValidPackageName(clean)) {
       return null;
     }
-    return tmpl.replaceAll('{pkg}', clean);
+    return tmpl.replaceAll('{pkg}', _quotePkgArg(clean));
   }
 }
 

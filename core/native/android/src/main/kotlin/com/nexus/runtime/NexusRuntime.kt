@@ -134,22 +134,21 @@ class NexusRuntime private constructor(context: Context) {
                         ?: return@read ProotExecutor.CommandResult(-1, "", "Invalid entryPoint: $entryPoint", false)
                 } else null
                 val lang = language.trim().lowercase().ifEmpty { "python" }
-                val mount = ProjectMount.resolve(projectsRootDir(), projectId)
+                val entryRel = safeEntry ?: when (lang) {
+                    "cpp" -> "src/main.cpp"
+                    else -> ProjectMount.ENTRY_REL
+                }
+                val mount = ProjectMount.resolve(projectsRootDir(), projectId, entryRel)
                 ProjectMount.ensureGuestMountPoint(bootstrapManager.prefixDir)
                 val guestArgv = when (lang) {
-                    "python" -> if (safeEntry == null || safeEntry == "src/main.py") {
-                        mount.guestCommand()
-                    } else {
-                        listOf("python3", safeEntry)
-                    }
+                    "python" -> mount.guestCommand(entryRel)
                     "cpp" -> {
                         if (!bootstrapManager.hasClangBinary()) {
                             return@read ProotExecutor.CommandResult(
                                 127, "", "C++17 (clang++) is not installed. Open Settings -> Languages to install it.", false
                             )
                         }
-                        val cppEntry = safeEntry ?: "src/main.cpp"
-                        listOf("/bin/sh", "-c", "clang++ -std=c++17 -O2 \"$cppEntry\" -o /tmp/nexus_cpp_bin && /tmp/nexus_cpp_bin")
+                        listOf("/bin/sh", "-c", "clang++ -std=c++17 -O2 \"$entryRel\" -o /tmp/nexus_cpp_bin && /tmp/nexus_cpp_bin")
                     }
                     else -> return@read ProotExecutor.CommandResult(-1, "", "Unsupported language: $lang", false)
                 }

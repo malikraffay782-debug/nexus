@@ -18,12 +18,12 @@ class ProjectMount private constructor(
 
     fun prootArgs(): List<String> = listOf("-b", bindSpec, "-w", GUEST_DIR)
 
-    fun guestCommand(): List<String> = listOf(
+    fun guestCommand(entryRel: String = ENTRY_REL): List<String> = listOf(
         "env",
         "PYTHONUNBUFFERED=1",
         "PYTHONDONTWRITEBYTECODE=1",
         "python3",
-        GUEST_SCRIPT,
+        "$GUEST_DIR/${entryRel.trim().removePrefix("./")}",
     )
 
     companion object {
@@ -33,7 +33,7 @@ class ProjectMount private constructor(
 
         private val ID_RE = Regex("^[A-Za-z0-9_-]{1,64}$")
 
-        fun resolve(projectsRoot: File, projectId: String): ProjectMount {
+        fun resolve(projectsRoot: File, projectId: String, entryRel: String = ENTRY_REL): ProjectMount {
             if (!ID_RE.matches(projectId)) {
                 throw ProjectMountException("Invalid project id")
             }
@@ -67,35 +67,45 @@ class ProjectMount private constructor(
                 throw ProjectMountException("Unsupported characters in project path")
             }
 
-            checkEntry(canon)
+            checkEntry(canon, entryRel)
             return ProjectMount(projectId, canon)
         }
 
         /** Max size for the project entry script (low-end / DoS guard). */
         private const val MAX_ENTRY_BYTES = 2L * 1024L * 1024L // 2 MB
 
-        private fun checkEntry(projectDir: File) {
-            val src = File(projectDir, "src")
-            val script = File(src, "main.py")
-            if (isSymlink(src) || isSymlink(script)) {
-                throw ProjectMountException("src/main.py must not be a symlink")
+        private fun checkEntry(projectDir: File, entryRel: String) {
+            val rel = entryRel.trim().removePrefix("./")
+            if (rel.isEmpty() || rel.startsWith("/") || rel.contains("\\") || rel.contains("..")) {
+                throw ProjectMountException("Invalid entry path: $entryRel")
+            }
+            val segments = rel.split('/')
+            if (segments.any { it.isEmpty() || it == "." || it == ".." }) {
+                throw ProjectMountException("Invalid entry path: $entryRel")
+            }
+            var script = projectDir
+            for (seg in segments) {
+                script = File(script, seg)
+                if (isSymlink(script)) {
+                    throw ProjectMountException("$rel must not be a symlink")
+                }
             }
             if (!script.isFile) {
-                throw ProjectMountException("src/main.py not found")
+                throw ProjectMountException("$rel not found")
             }
             val len = script.length()
             if (len <= 0L) {
-                throw ProjectMountException("src/main.py is empty")
+                throw ProjectMountException("$rel is empty")
             }
             if (len > MAX_ENTRY_BYTES) {
                 throw ProjectMountException(
-                    "src/main.py is too large (max ${MAX_ENTRY_BYTES / (1024 * 1024)} MB)"
+                    "$rel is too large (max ${MAX_ENTRY_BYTES / (1024 * 1024)} MB)"
                 )
             }
             val sc = try {
                 script.canonicalFile
             } catch (e: IOException) {
-                throw ProjectMountException("Cannot resolve src/main.py")
+                throw ProjectMountException("Cannot resolve $rel")
             }
             val projectCanon = try {
                 projectDir.canonicalFile
@@ -104,7 +114,7 @@ class ProjectMount private constructor(
             }
             val prefix = projectCanon.path + File.separator
             if (sc != projectCanon && !sc.path.startsWith(prefix)) {
-                throw ProjectMountException("src/main.py is outside the project")
+                throw ProjectMountException("$rel is outside the project")
             }
         }
 
