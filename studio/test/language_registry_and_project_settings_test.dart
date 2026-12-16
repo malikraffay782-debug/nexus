@@ -49,6 +49,6 @@ void main() {
     );
     expect(legacy.settings.enabledLanguages, ['python']);
     expect(legacy.settings.activeLanguage, 'python');
-    expect(legacy.toJson()['settings'], isA>());
+    expect(legacy.toJson()['settings'] is Map<String, dynamic>, isTrue);
   });
 }

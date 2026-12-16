@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../domain/project.dart';
+import '../domain/project_settings.dart';
 import '../../workspace/scene/scene_model.dart';
 import '../../../services/embedded_runtime.dart';
 
@@ -323,12 +324,32 @@ def main():
                 continue
             x = float(n.get("x") or 0) + dx
             y = float(n.get("y") or 0) + dy
-            print(f"tick {i}: Player @ ({x:.1f}, {y:.1f})")
-    draw_scene(scene)
-    export_mesh_stub(scene)
+            print(f"tick {i}: Player @ ({x:.1f}, {y:.1f
+  /// Persists updated [ProjectSettings] atomically into project.json.
+  Future<Project> updateProjectSettings(
+    Project current,
+    ProjectSettings settings,
+  ) async {
+    final updated = current.copyWithSettings(settings);
+    final manifest = File('${updated.path}/$_manifest');
+    final tmp = File('${updated.path}/$_manifest.tmp');
+    await tmp.writeAsString(
+      const JsonEncoder.withIndent('  ').convert(updated.toJson()),
+      flush: true,
+    );
+    await tmp.rename(manifest.path);
+    return updated;
+  }
 
-if __name__ == "__main__":
-    main()
-''';
-
-/// Minimal scene JSON reader + ASCII stage for embedded runtime.
+  /// Loads [projectId] and persists updated [ProjectSettings].
+  Future<Project> updateSettings(
+    String projectId,
+    ProjectSettings settings,
+  ) async {
+    final current = await getById(projectId);
+    if (current == null) {
+      throw StateError('Project not found: $projectId');
+    }
+    return updateProjectSettings(current, settings);
+  }
+}
