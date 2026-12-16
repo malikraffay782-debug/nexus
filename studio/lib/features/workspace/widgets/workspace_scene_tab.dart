@@ -383,6 +383,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
         playState,
         follow: _playing,
         cameraId: _preferredPlayCameraId(doc),
+        sprites: _sprites,
       );
       _lastGpuContentKey = key;
     } catch (e) {
