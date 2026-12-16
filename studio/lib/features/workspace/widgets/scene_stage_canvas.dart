@@ -245,19 +245,16 @@ class SceneStageCanvas extends StatelessWidget {
                               : Colors.blueGrey.shade700,
                         ),
                         const SizedBox(width: 6),
-                        Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            key: const ValueKey('play_hud_gravity'),
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: play.toggleGravity,
-                            child: _hudPill(
-                              icon: Icons.south,
-                              label: gravOn ? 'Grav: ON' : 'Grav: OFF',
-                              color: gravOn
-                                  ? Colors.deepPurple.shade600
-                                  : Colors.blueGrey.shade800,
-                            ),
+                        GestureDetector(
+                          key: const ValueKey('play_hud_gravity'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: play.toggleGravity,
+                          child: _hudPill(
+                            icon: Icons.south,
+                            label: gravOn ? 'Grav: ON' : 'Grav: OFF',
+                            color: gravOn
+                                ? Colors.deepPurple.shade600
+                                : Colors.blueGrey.shade800,
                           ),
                         ),
                       ],
@@ -274,17 +271,18 @@ class SceneStageCanvas extends StatelessWidget {
                   listenable: play,
                   builder: (context, _) {
                     final gravOn = play.gravityEnabled;
-                    return Material(
-                      color: (gravOn
-                              ? scheme.primary
-                              : scheme.surfaceContainerHighest)
-                          .withValues(alpha: gravOn ? 0.92 : 0.7),
-                      borderRadius: BorderRadius.circular(28),
-                      elevation: 2,
-                      child: InkWell(
-                        key: const ValueKey('play_jump_button'),
-                        borderRadius: BorderRadius.circular(28),
-                        onTap: play.requestJump,
+                    return GestureDetector(
+                      key: const ValueKey('play_jump_button'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: play.requestJump,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: (gravOn
+                                  ? scheme.primary
+                                  : scheme.surfaceContainerHighest)
+                              .withValues(alpha: gravOn ? 0.92 : 0.75),
+                          borderRadius: BorderRadius.circular(28),
+                        ),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,

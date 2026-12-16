@@ -35,8 +35,8 @@ void main() {
         home: Scaffold(
           body: SceneStageCanvas(
             doc: doc,
-            width: 360,
-            height: 640,
+            width: 300,
+            height: 500,
             scaleX: 0.5,
             scaleY: 0.5,
             scheme: ColorScheme.fromSeed(seedColor: Colors.blue),
