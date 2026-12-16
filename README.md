@@ -38,7 +38,7 @@ This README is for **humans and agents** continuing the project. Prefer small st
 **Not done yet (do not describe as finished)**
 
 * GL spike / `SceneGlRenderer` / `SceneGlPlugin` have not been measured on a real phone (fps, PSS, GPU name, `dispose()` 1.5s thread-join check). Needs an APK.
-* GPU mesh pipeline is still solid-colour only (no textures, no lighting yet).
+* GPU mesh pipeline now has flat directional + ambient lighting and texture upload, but is not yet measured on a real device.
 * In-app export/package flow.
 * Remaining `package:flutter/material.dart` deprecation cleanup and `dart format` drift.
 
@@ -199,7 +199,7 @@ Goal: prove a cheap native OpenGL ES 2.0 path before building a real mesh pipeli
 - **State:** plugin registered in `MainActivity`; `SceneGlController` is **wired into the Scene tab** behind a default-OFF **Soft / NDC / GPU** mode selector in the stage toolbar (Soft first, GPU falls back to Soft + snackbar), with lifecycle pause/resume, ~30 fps sync cap in play, content-key dedupe and a CPU fallback + snackbar on any error. The native texture is the stage **background**, not a replacement for the canvas: edit chrome, gestures and the play HUD stay on top (the GPU path has no textures/lighting — solid-colour meshes only — while the editor grid is drawn as a Canvas overlay on top of the texture, so Soft/NDC/GPU look alike), and picking Soft/NDC drops the GPU preview so only one renderer is ever active.
 - **Audit 2026-12-05:** see §12 (G1–G9). A syntax error in the controller had turned `Flutter check` red on `1781ad3`; fixed in commit `fix(gl)`.
 - **Unified payload (Dart packs, Kotlin only draws via `syncFrame`):** `scene_gl_frame.dart` — `SceneGlFramePacker.pack(cam, doc, play)` returns one reusable `Float32List`: 16 floats view-projection, then per node 21 floats (model 16 column-major, rgba 4, mesh-table index 1) plus a small mesh-id table. Dart owns all conventions: node `(x, y)` is the **top-left** of its bounds (mesh placed at the bounds centre), `z` is the slab centre, flat nodes get 8 px thickness, `model = T · Rz·Ry·Rx · diag(w, −h, −d)` (proper rotation, so `GL_CCW` + back-face culling is correct), positive `rz` is clockwise like the editor. `fitStageCam(doc)` frames the whole stage plane. Covered by `scene_gl_frame_test.dart` (parity with CPU `toNdc`, winding for several rotations, rz direction, caps, buffer reuse) and `scene_gl_matrix_test.dart` (real doc + camera node → pack → `SceneGlBridge.writeMvp` → NDC matches the CPU projection for every corner, with a rotated camera and in play-follow). Kotlin consumes this payload (`SceneGlRenderer.updateFrame`) and keeps no camera/model math of its own (G7).
-- **Known gaps:** solid-colour meshes only (no textures, no lighting); no on-device fps/PSS numbers yet — that still needs an APK on a 2 GB phone (§10b).
+- **Known gaps:** no on-device fps/PSS numbers yet — that still needs an APK on a 2 GB phone (§10b).
 
 ---
 

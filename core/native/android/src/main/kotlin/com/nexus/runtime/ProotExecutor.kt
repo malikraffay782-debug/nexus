@@ -17,9 +17,7 @@ class ProotExecutor(
     @Volatile
     private var activeProcess: Process? = null
 
-    /** Set by stopActive(); execute() reports stoppedByUser when true. */
-    @Volatile
-    private var stopRequested: Boolean = false
+    private val stopGate = StopGate()
 
 
     companion object {
@@ -111,6 +109,21 @@ class ProotExecutor(
     }
 
     private fun execute(
+        guestArgv: List<String>,
+        extraProotArgs: List<String>,
+        guestWorkDir: String,
+        timeoutSec: Long,
+        skipDefaultW: Boolean = false
+    ): CommandResult {
+        stopGate.beginRun()
+        try {
+            return executeInternal(guestArgv, extraProotArgs, guestWorkDir, timeoutSec, skipDefaultW)
+        } finally {
+            stopGate.endRun()
+        }
+    }
+
+    private fun executeInternal(
         guestArgv: List<String>,
         extraProotArgs: List<String>,
         guestWorkDir: String,
@@ -363,15 +376,13 @@ class ProotExecutor(
             val pbEnv = pb.environment()
             pbEnv.putAll(env)
             pb.redirectErrorStream(false)
-            // Capture any stop that arrived before we own the process, then clear.
-            val stopBeforeStart = stopRequested
-            stopRequested = false
+            if (stopGate.isStopRequested()) {
+                return SpawnResult(-1, "", "Stopped by user", timedOut = false, stoppedByUser = true)
+            }
             process = pb.start()
             activeProcess = process
 
-            // Honour stop that raced with start (before or right after activeProcess set).
-            if (stopBeforeStart || stopRequested) {
-                stopRequested = true
+            if (stopGate.isStopRequested()) {
                 killProcessTree(process!!)
                 return SpawnResult(-1, "", "Stopped by user", timedOut = false, stoppedByUser = true)
             }
@@ -406,7 +417,7 @@ class ProotExecutor(
                 stdout.toString(),
                 (stderr.toString() + errExtra),
                 timedOut = timedOut,
-                stoppedByUser = stopRequested && !timedOut
+                stoppedByUser = stopGate.isStopRequested() && !timedOut
             )
         } catch (e: Exception) {
             RuntimeLogger.e("Execution failed", e)
@@ -474,21 +485,10 @@ class ProotExecutor(
         return null
     }
 
-    /**
-     * Best-effort stop of the active proot process (TERM then KILL via killProcessTree).
-     * Always latches stopRequested so a process that starts a moment later is also killed.
-     * Safe to call without holding runMutex; only signals the process.
-     * Returns true if a stop was accepted (latched and/or process signalled).
-     * Avoid Process.toHandle()/ProcessHandle — not in the Android SDK stubs.
-     */
-    fun stopActive(): Boolean {
-        stopRequested = true
+    fun stopActive(latchIfIdle: Boolean = true): Boolean {
+        if (!stopGate.requestStop(latchIfIdle)) return false
         val p = activeProcess
-        if (p == null || !p.isAlive) {
-            // No live process yet — latch is enough; spawnOnce will see the flag.
-            return true
-        }
-        killProcessTree(p)
+        if (p != null && p.isAlive) killProcessTree(p)
         return true
     }
 

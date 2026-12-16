@@ -10,6 +10,9 @@ on:
       - 'studio/test/nxc_wallet_test.dart'
       - '.github/workflows/wallet-check.yml'
 
+permissions:
+  contents: read
+
 jobs:
   wallet:
     name: wallet analyze + test
@@ -25,6 +28,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: "3.50.2"
           cache: true
 
       - name: pub get

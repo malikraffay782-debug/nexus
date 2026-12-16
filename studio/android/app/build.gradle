@@ -80,6 +80,11 @@ android {
             assets.srcDirs += ['src/main/assets']
             jniLibs.srcDirs += ['src/main/jniLibs']
         }
+        test {
+            java.srcDirs += [
+                '../../../core/native/android/src/test/kotlin'
+            ]
+        }
     }
 }
 
@@ -87,4 +92,6 @@ flutter {
     source = "../.."
 }
 
-dependencies {}
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}

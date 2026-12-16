@@ -69,7 +69,9 @@ class ScenePlayController extends ChangeNotifier {
     if (ckpt == null) return;
     // Fire-and-forget — play tick must stay allocation-light.
     // ignore: unawaited_futures
-    service.savePlayCheckpoint(ckpt);
+    service.savePlayCheckpoint(ckpt).catchError((Object e, StackTrace st) {
+      debugPrint('Checkpoint save failed: $e');
+    });
   }
 
   final Set<LogicalKeyboardKey> _keys = {};

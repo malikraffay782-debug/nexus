@@ -207,7 +207,7 @@ class NexusRuntime private constructor(context: Context) {
      */
     fun wipeRuntime(): WipeResult {
         return try {
-            executor.stopActive()
+            executor.stopActive(latchIfIdle = false)
             runtimeLock.write {
                 bootstrapManager.wipeRuntimeData()
             }
