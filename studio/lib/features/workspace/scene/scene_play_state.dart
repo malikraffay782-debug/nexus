@@ -136,6 +136,24 @@ class ScenePlayState {
   final Set<String> _enteredTriggers = {};
   final Set<String> _exitedTriggers = {};
 
+  double gravity = 0.0;
+  double jumpSpeed = 380.0;
+  bool _isGrounded = false;
+  bool get isGrounded => _isGrounded;
+
+  int _score = 0;
+  int get score => _score;
+
+  int _deaths = 0;
+  int get deaths => _deaths;
+
+  final Set<String> _collectedIds = {};
+  Set<String> get collectedIds => Set.unmodifiable(_collectedIds);
+  bool isCollected(String nodeId) => _collectedIds.contains(nodeId);
+
+  Offset? _spawnPos;
+  double _spawnZ = 0.0;
+
   /// Max simulation step (avoids huge jumps after a hitch). ~1/20 s.
   static const double maxDt = 1.0 / 20.0;
 
@@ -267,7 +285,7 @@ class ScenePlayState {
   /// Integrate one frame.
   /// [steer] XY unit-ish (−1…1), stage axes (y down).
   /// [steerZ] −1…1 (Q/E or future pad); 0 = no depth input.
-  void update(double dt, Offset steer, [double steerZ = 0, SceneDoc? doc]) {
+  void update(double dt, Offset steer, [double steerZ = 0, SceneDoc? doc, bool jump = false]) {
     var step = dt;
     if (!step.isFinite || step <= 0) return;
     if (step > maxDt) step = maxDt;
@@ -308,6 +326,15 @@ class ScenePlayState {
 
     final prev = pos;
     final prevZ = _playerZ;
+    _spawnPos ??= pos;
+    if (gravity > 0) {
+      if (jump && _isGrounded) {
+        vel = Offset(vel.dx, -jumpSpeed);
+        _isGrounded = false;
+      } else {
+        vel = Offset(vel.dx, vel.dy + gravity * step);
+      }
+    }
     pos = Offset(pos.dx + vel.dx * step, pos.dy + vel.dy * step);
 
     // Clamp top-left using the player's real footprint.
@@ -368,6 +395,11 @@ class ScenePlayState {
     _positions[id] = pos;
     _velocities[id] = vel;
 
+    if (gravity > 0) {
+      final floorY = (doc?.height ?? 1280.0) - playerH - 8.0;
+      _isGrounded = pos.dy >= floorY - 0.5 && vel.dy >= 0;
+      if (_isGrounded) vel = Offset(vel.dx, 0);
+    }
     if (doc != null) {
       _scanTriggers(doc, id, pos.dx, pos.dy, playerW, playerH, _playerZ);
     } else {
@@ -402,6 +434,29 @@ class ScenePlayState {
     _insideTriggers
       ..clear()
       ..addAll(now);
+
+    for (final o in doc.nodes) {
+      if (!now.contains(o.id)) continue;
+      final lower = o.name.toLowerCase();
+      if ((lower.startsWith('triggercoin') ||
+              lower.startsWith('coin') ||
+              lower.startsWith('collect')) &&
+          _collectedIds.add(o.id)) {
+        _score++;
+      } else if ((lower.startsWith('triggerhazard') ||
+              lower.startsWith('hazard')) &&
+          _enteredTriggers.contains(o.id)) {
+        _deaths++;
+        if (hasCheckpoint) {
+          restoreCheckpoint();
+        } else if (_spawnPos != null) {
+          _positions[playerId] = _spawnPos!;
+          _velocities[playerId] = Offset.zero;
+          _playerZ = _spawnZ;
+          _playerZVel = 0;
+        }
+      }
+    }
   }
 
   /// Shared XY + Z slab test (solids and triggers).
