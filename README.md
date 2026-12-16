@@ -22,18 +22,19 @@ This README is for **humans and agents** continuing the project. Prefer small st
 | --- | --- |
 | App | Flutter Studio + embedded proot runtime (Python + optional C++17 `clang++`). Projects, file tree, code editor, run panel, Language Manager (Settings), and scene editor (Soft/NDC/GPU) all working. |
 | 3D | Scene view defaults to CPU wireframe (`CustomPainter`, Soft↔NDC). Optional GPU path (`SceneGl`) renders via GLES2 with LRU mesh cache, node/vertex/index caps, and CPU fallback. Play loop runs 60Hz fixed-timestep physics + interpolation (`ScenePlayController` / `ScenePlayState`, 60fps paint throttle). |
-| CI | `Flutter check` green on `main` (`b5bba89`). `audit-deep.yml` (manual) and `build-debug-apk.yml` (manual) active. Flutter pinned to **3.50.2**. |
-| Bugs | §11 list: all FIXED except **B25** (GPU mesh, intentional foundation gap). |
+| CI | `Flutter check`, `Native check` (Kotlin compile + JUnit) and `Wallet check` green on `main` (`748401e`). `audit-deep.yml` is red only on 44 info-level lints (38 `material.dart` deprecations, 6 unnecessary imports) plus `dart format` drift; no errors or warnings. `build-debug-apk.yml` is manual. Flutter pinned to **3.50.2**. |
+| Bugs | §11 list: all FIXED except **B25** (GPU mesh, intentional foundation gap). New in 2026-12-16 review: **B28** (stop latch blocked later runs) and **B29** (unhandled checkpoint-save error) both FIXED. |
 | Security | §12: proot download sha256-pinned, proot `.so` files untracked, workflows run with `contents: read`. |
 | APK | Not built for latest `main` yet. Build only when the owner says "APK ready karo". |
 
 **What was done most recently (newest first)**
 
-1. **GPU play camera ID + Language Manager polish (`b5bba89`, `c598d74`, `18759dd`):** Fixed GPU play-follow to pass the selected camera node ID instead of scene filename; wired `LanguageManagerScreen` (Python + C++17) into Settings navigation.
-2. **Edit UI performance (`b9774d2`):** Restored edit UI rebuilds without full `setState` flood and cached `Listenable.merge` in `workspace_scene_tab.dart`.
-3. **60Hz fixed-timestep physics + interpolation (`2c926c1`):** Added 60Hz fixed-timestep accumulator (max 5 steps/frame), `_prevPositions` / `setInterpolation(alpha)`, and 60fps paint throttle.
-4. **Optional C++17 (`clang++`) & proot timeout (`CppInstaller.kt`, `ProotExecutor.kt`):** Added C++17 installation path and increased proot max timeout to 15 minutes.
-5. **3D core integration + `scene_sprite_cache.dart` + partial `widgets.dart` migration:** Soft/NDC/GPU selector, `SceneGlBridge` matrix parity, VBOs, texture clamp (360×640 default), and partial migration off `material.dart`.
+1. **Stop latch fix + native CI (`748401e`):** `StopGate` scopes the stop flag to a run (idle stop expires after 5 s and fires once), so one Stop no longer cancels every later run. Checkpoint save errors are caught in `scene_play_controller.dart`. New `native-check.yml` compiles Kotlin and runs `StopGateTest` (5 JUnit tests). `wallet-check.yml` pinned to Flutter 3.50.2 with `contents: read`. README GPU notes synced.
+2. **GPU play camera ID + Language Manager polish (`b5bba89`, `c598d74`, `18759dd`):** Fixed GPU play-follow to pass the selected camera node ID instead of scene filename; wired `LanguageManagerScreen` (Python + C++17) into Settings navigation.
+3. **Edit UI performance (`b9774d2`):** Restored edit UI rebuilds without full `setState` flood and cached `Listenable.merge` in `workspace_scene_tab.dart`.
+4. **60Hz fixed-timestep physics + interpolation (`2c926c1`):** Added 60Hz fixed-timestep accumulator (max 5 steps/frame), `_prevPositions` / `setInterpolation(alpha)`, and 60fps paint throttle.
+5. **Optional C++17 (`clang++`) & proot timeout (`CppInstaller.kt`, `ProotExecutor.kt`):** Added C++17 installation path and increased proot max timeout to 15 minutes.
+6. **3D core integration + `scene_sprite_cache.dart` + partial `widgets.dart` migration:** Soft/NDC/GPU selector, `SceneGlBridge` matrix parity, VBOs, texture clamp (360×640 default), and partial migration off `material.dart`.
 
 **Not done yet (do not describe as finished)**
 
@@ -96,6 +97,7 @@ nexus/
 ├── README.md
 ├── .github/workflows/
 │   ├── flutter-check.yml                  ← push: analyze + test (no APK)
+│   ├── native-check.yml                   ← push: Kotlin compile + JUnit (no APK)
 │   ├── audit-deep.yml                     ← manual deep audit (no APK)
 │   ├── build-debug-apk.yml                ← APK: workflow_dispatch ONLY
 │   └── wallet-check.yml                   ← NXC wallet checks (owned separately)
@@ -253,9 +255,10 @@ Workflow: `.github/workflows/build-debug-apk.yml` → **`workflow_dispatch` only
 | Workflow | Trigger | What it does | Cost |
 |----------|---------|--------------|------|
 | `flutter-check.yml` | push / PR on `studio/**` | analyze (`--no-fatal-infos`), tests, python golden | small |
+| `native-check.yml` | push / PR on `core/**`, `embedded-runtime/**`, `scripts/**`, `studio/android/**` | Kotlin `compileDebugKotlin` + `testDebugUnitTest` (`StopGateTest`), no APK | medium (~6 min) |
 | `audit-deep.yml` | **manual** | secret scan (tree + full history, prints names only), shellcheck, workflow YAML parse, python golden, strict analyze (`--fatal-infos`), `dart format` drift (info only), **Kotlin `compileDebugKotlin`** (no APK), then a Verdict summary | medium (~5 min) |
 | `build-debug-apk.yml` | **manual**, only on explicit owner request | prepares runtime (`scripts/ci-prepare-runtime.sh`: sha256-verified bootstrap + proot), builds arm64 debug APK, uploads artifact | heavy |
-| `wallet-check.yml` | push | NXC wallet checks (owned separately, do not edit) | small |
+| `wallet-check.yml` | push | NXC wallet checks (owned separately; only toolchain pin + `contents: read` added 2026-12-16) | small |
 
 **Why Flutter is pinned:** `channel: stable` alone drifts; the pinned 3.50.2 already marks `package:flutter/material.dart` as deprecated, so an unpinned CI could break without any repo change. Bump the pin deliberately and re-run `audit-deep`.
 
@@ -348,6 +351,8 @@ or stores a chain; it talks to **one node you trust** (your own server), over an
 5. **Phone mesh assign** — DONE (mesh chips on phone inspector; desktop already had them)  
 6. ~~**Custom mesh JSON load**~~ **DONE** — `SceneMeshCache` + `assets/meshes/{id}.json` (≤64 edges, 16KB)  
 7. Optional languages on demand / heavier mesh formats later  
+8. **Build APK (owner says "APK ready karo") and measure GL on a real 2 GB phone** — fps, PSS, GPU name, `dispose()` join check, plus Run → Stop → Run on device.  
+9. Make `audit-deep` green: migrate off deprecated `package:flutter/material.dart`, drop unnecessary imports, run `dart format` (needs a machine with Flutter; not available in Termux).  
 8. **Pin Flutter in CI** — **DONE** (3.50.2).  
 9. **GL spike on a real low-end phone** — a CI-built debug APK now exists (see 10b), so this is no longer blocked on a build, only on a device. Record GPU name, fps, app PSS from the spike screen. Decide GLES2 vs anything heavier **only after** these numbers.
    ```bash
@@ -396,6 +401,8 @@ Severity: **H** = blocks stability / 3D / 2 GB phones, **M** = real bug or clear
 |----|-----|-------|---------|---------------|
 | B1 | H | `RuntimePlugin.kt` / `ProotExecutor` | FIXED — stopRun on dedicated `nexus-stop` daemon thread; kill waits cut to ~400ms+300ms (was ~4s). | — |
 | B2 | H | `ProotExecutor.spawnOnce` / `run_session_controller` | FIXED — stop always latches; spawn checks pre/post-start race; Dart forces cancelled if native reports idle while still stopping. | — |
+| B28 | H | `ProotExecutor` / `StopGate` | FIXED (`748401e`) — the stop flag was never cleared after a run, so every later run was killed until app restart. Now run-scoped; idle stop has a 5 s one-shot grace. Regression: `StopGateTest`. | — |
+| B29 | L | `scene_play_controller._persistCheckpoint` | FIXED (`748401e`) — fire-and-forget `savePlayCheckpoint` now has `catchError` + `debugPrint`. | — |
 | B3 | H (2 GB) | `ProotExecutor.MAX_OUTPUT_CHARS` | FIXED — capped at 200_000 chars to match Dart `kMaxOutputChars` (was 2 MB per stream). | — |
 | B14 | M | RuntimePlugin executors | FIXED — longExecutor for install/run; short pool for probes. | — |
 | B24 | L | run_session_controller | FIXED — _launching cleared only by owning generation. | — |
@@ -475,7 +482,7 @@ Read-only review of manifest, Gradle, workflows, scripts, Kotlin runtime and `Wo
 |----|-----|---------|--------|
 | S1 | M | `proot-aarch64.zip` (third-party release, executed on device) was downloaded without a hash check. | **FIXED** — sha256 pinned in `scripts/ci-prepare-runtime.sh` (trust-on-first-use of the current release; re-pin deliberately when updating `PROOT_REL`). |
 | S2 | L | `libproot*.so` were tracked although `.gitignore` ignores them (CI re-downloads them anyway). | **FIXED** — untracked (`git rm --cached`). |
-| S3 | L | Workflows had no `permissions:` block (default token rights). | **FIXED** for `flutter-check`, `build-debug-apk`, `audit-deep` (`contents: read`). `wallet-check.yml` left untouched (NXC). |
+| S3 | L | Workflows had no `permissions:` block (default token rights). | **FIXED** for `flutter-check`, `build-debug-apk`, `audit-deep` (`contents: read`). `wallet-check.yml` got the same on 2026-12-16 (plus Flutter pinned to 3.50.2). |
 | S4 | info | `RuntimePlugin.runCommand` can run any shell string, inside proot, from the app only. Fine today; never feed it user/network input. | OPEN (by design) |
 | S5 | info | NXC Dart wrappers are committed in a public repo. | OPEN — owner decision (§0) |
 | S6 | info | Repo is public; `debug.keystore` is committed. Debug only, never for release. | OPEN — owner decision |
