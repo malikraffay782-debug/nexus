@@ -22,7 +22,7 @@ void main() {
       ps.update(1 / 60.0, Offset.zero, 0, doc);
     }
     expect(ps.isGrounded, isTrue);
-    final floorY = ps.positionOf('p1')!.dy;
+    final floorY = ps.positionOf('p1').dy;
 
     // Jump upward
     ps.update(1 / 60.0, Offset.zero, 0, doc, true);
@@ -30,7 +30,7 @@ void main() {
     for (var i = 0; i < 5; i++) {
       ps.update(1 / 60.0, Offset.zero, 0, doc);
     }
-    expect(ps.positionOf('p1')!.dy, lessThan(floorY));
+    expect(ps.positionOf('p1').dy, lessThan(floorY));
   });
 
   test('ScenePlayState counts collectible coins once and respawns on hazards', () {
@@ -45,7 +45,7 @@ void main() {
     );
     const coin = SceneNode(
       id: 'c1',
-      type: SceneNodeTypes.trigger,
+      type: SceneNodeTypes.sprite,
       name: 'TriggerCoin_1',
       x: 100,
       y: 100,
@@ -54,7 +54,7 @@ void main() {
     );
     const hazard = SceneNode(
       id: 'h1',
-      type: SceneNodeTypes.trigger,
+      type: SceneNodeTypes.sprite,
       name: 'TriggerHazard_1',
       x: 160,
       y: 100,
@@ -83,6 +83,6 @@ void main() {
       if (ps.deaths > 0) break;
     }
     expect(ps.deaths, 1);
-    expect(ps.positionOf('p1')!.dx, lessThan(120));
+    expect(ps.positionOf('p1').dx, lessThan(120));
   });
 }
