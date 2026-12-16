@@ -74,6 +74,7 @@ class SceneGlRenderer(
             precision mediump float;
             uniform vec4 uColor;
             uniform vec3 uLightDir;
+    uniform float uAmbient;
             uniform sampler2D uTex;
             uniform float uHasTex;
             varying vec3 vWorldNormal;
@@ -82,7 +83,7 @@ class SceneGlRenderer(
                 float nLen = length(vWorldNormal);
                 vec3 n = nLen > 0.0001 ? (vWorldNormal / nLen) : vec3(0.0, 0.0, 1.0);
                 float diff = max(dot(n, uLightDir), 0.0);
-                float shade = 0.32 + 0.68 * diff;
+                float shade = uAmbient + (1.0 - uAmbient) * diff;
                 vec4 tex = uHasTex > 0.5 ? texture2D(uTex, vUv) : vec4(1.0);
                 gl_FragColor = vec4(uColor.rgb * tex.rgb * shade, uColor.a * tex.a);
             }
@@ -112,6 +113,7 @@ class SceneGlRenderer(
     private var uModelLoc = -1
     private var uColorLoc = -1
     private var uLightDirLoc = -1
+    private var uAmbientLoc = -1
     private var uTexLoc = -1
     private var uHasTexLoc = -1
     private var aPosLoc = -1
@@ -119,6 +121,7 @@ class SceneGlRenderer(
     private var aUvLoc = -1
     private val textureCache = mutableMapOf<String, Int>()
     private val nodeTexturesRef = AtomicReference<List<String>>(emptyList())
+    private val lightRef = AtomicReference(floatArrayOf(0.4466f, 0.7444f, 0.4963f, 0.32f))
 
     private var thread: Thread? = null
 
@@ -292,12 +295,13 @@ class SceneGlRenderer(
         uModelLoc = GLES20.glGetUniformLocation(program, "uModel")
         uColorLoc = GLES20.glGetUniformLocation(program, "uColor")
         uLightDirLoc = GLES20.glGetUniformLocation(program, "uLightDir")
+        uAmbientLoc = GLES20.glGetUniformLocation(program, "uAmbient")
         uTexLoc = GLES20.glGetUniformLocation(program, "uTex")
         uHasTexLoc = GLES20.glGetUniformLocation(program, "uHasTex")
         aPosLoc = GLES20.glGetAttribLocation(program, "aPos")
         aNormalLoc = GLES20.glGetAttribLocation(program, "aNormal")
         aUvLoc = GLES20.glGetAttribLocation(program, "aUv")
-        if (uMvpLoc < 0 || uModelLoc < 0 || uColorLoc < 0 || uLightDirLoc < 0 || uTexLoc < 0 || uHasTexLoc < 0 || aPosLoc < 0 || aNormalLoc < 0 || aUvLoc < 0) {
+        if (uMvpLoc < 0 || uModelLoc < 0 || uColorLoc < 0 || uLightDirLoc < 0 || uAmbientLoc < 0 || uTexLoc < 0 || uHasTexLoc < 0 || aPosLoc < 0 || aNormalLoc < 0 || aUvLoc < 0) {
             lastError = "Shader locations missing"
             return false
         }
@@ -337,7 +341,9 @@ class SceneGlRenderer(
         GLES20.glEnableVertexAttribArray(aPosLoc)
         GLES20.glEnableVertexAttribArray(aNormalLoc)
         GLES20.glEnableVertexAttribArray(aUvLoc)
-        GLES20.glUniform3f(uLightDirLoc, 0.4466f, 0.7444f, 0.4963f)
+        val lt = lightRef.get()
+        GLES20.glUniform3f(uLightDirLoc, lt[0], lt[1], lt[2])
+        GLES20.glUniform1f(uAmbientLoc, lt[3])
 
         val frame = frameRef.get() ?: run {
             GLES20.glDisableVertexAttribArray(aPosLoc)
@@ -401,6 +407,20 @@ class SceneGlRenderer(
         GLES20.glDisableVertexAttribArray(aPosLoc)
         GLES20.glDisableVertexAttribArray(aNormalLoc)
         GLES20.glDisableVertexAttribArray(aUvLoc)
+    }
+
+    fun setLight(lx: Float, ly: Float, lz: Float, ambient: Float) {
+        val len = kotlin.math.sqrt((lx * lx + ly * ly + lz * lz).toDouble()).toFloat()
+        val nx: Float
+        val ny: Float
+        val nz: Float
+        if (len > 1e-6f && len.isFinite()) {
+            nx = lx / len; ny = ly / len; nz = lz / len
+        } else {
+            nx = 0.4466f; ny = 0.7444f; nz = 0.4963f
+        }
+        val amb = if (ambient.isFinite()) ambient.coerceIn(0f, 1f) else 0.32f
+        lightRef.set(floatArrayOf(nx, ny, nz, amb))
     }
 
     fun setNodeTextures(textures: List<String>) {

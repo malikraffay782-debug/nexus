@@ -105,6 +105,14 @@ class SceneGlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 renderer?.queueUnloadUnusedTextures(active)
                 result.success(null)
             }
+            "setLight" -> {
+                val lx = (call.argument<Any>("lx") as? Number)?.toFloat() ?: 0.45f
+                val ly = (call.argument<Any>("ly") as? Number)?.toFloat() ?: 0.75f
+                val lz = (call.argument<Any>("lz") as? Number)?.toFloat() ?: 0.50f
+                val amb = (call.argument<Any>("ambient") as? Number)?.toFloat() ?: 0.32f
+                renderer?.setLight(lx, ly, lz, amb)
+                result.success(null)
+            }
             "setNodeTextures" -> {
                 val raw = call.argument<Any>("textureIds") as? List<*> ?: emptyList<Any>()
                 val list = raw.map { it as? String ?: "" }

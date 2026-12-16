@@ -435,7 +435,16 @@ class SceneDoc {
     // Grid on by default so an empty stage never reads as a dark void.
     // Step 40 on a 720×1280 doc = ~18+33 drawLine calls: cheap on 2 GB phones.
     this.showGrid = true,
+    this.lightX = defaultLightX,
+    this.lightY = defaultLightY,
+    this.lightZ = defaultLightZ,
+    this.ambient = defaultAmbient,
   });
+
+  static const double defaultLightX = 0.45;
+  static const double defaultLightY = 0.75;
+  static const double defaultLightZ = 0.50;
+  static const double defaultAmbient = 0.32;
 
   final int version;
   final String name;
@@ -443,6 +452,10 @@ class SceneDoc {
   final int height;
   final List<SceneNode> nodes;
   final bool showGrid;
+  final double lightX;
+  final double lightY;
+  final double lightZ;
+  final double ambient;
 
   Map<String, dynamic> toJson() => {
         'version': version,
@@ -450,6 +463,10 @@ class SceneDoc {
         'width': width,
         'height': height,
         'showGrid': showGrid,
+        if (lightX != defaultLightX) 'lightX': lightX,
+        if (lightY != defaultLightY) 'lightY': lightY,
+        if (lightZ != defaultLightZ) 'lightZ': lightZ,
+        if (ambient != defaultAmbient) 'ambient': ambient,
         'nodes': nodes.map((n) => n.toJson()).toList(),
       };
 
@@ -484,6 +501,10 @@ class SceneDoc {
       height: (json['height'] as num?)?.toInt() ?? 1280,
       // Files written before the grid existed get it; explicit `false` wins.
       showGrid: json['showGrid'] as bool? ?? true,
+      lightX: (json['lightX'] as num?)?.toDouble() ?? defaultLightX,
+      lightY: (json['lightY'] as num?)?.toDouble() ?? defaultLightY,
+      lightZ: (json['lightZ'] as num?)?.toDouble() ?? defaultLightZ,
+      ambient: ((json['ambient'] as num?)?.toDouble() ?? defaultAmbient).clamp(0.0, 1.0),
       nodes: unique,
     );
   }
@@ -570,6 +591,10 @@ class SceneDoc {
     int? height,
     List<SceneNode>? nodes,
     bool? showGrid,
+    double? lightX,
+    double? lightY,
+    double? lightZ,
+    double? ambient,
   }) {
     return SceneDoc(
       version: version ?? this.version,
@@ -578,6 +603,10 @@ class SceneDoc {
       height: height ?? this.height,
       nodes: nodes ?? this.nodes,
       showGrid: showGrid ?? this.showGrid,
+      lightX: lightX ?? this.lightX,
+      lightY: lightY ?? this.lightY,
+      lightZ: lightZ ?? this.lightZ,
+      ambient: (ambient ?? this.ambient).clamp(0.0, 1.0),
     );
   }
 

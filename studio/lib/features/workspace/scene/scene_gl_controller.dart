@@ -25,6 +25,7 @@ class SceneGlController extends ChangeNotifier {
   final Set<String> _uploadedTextures = <String>{};
   final Set<String> _uploadingTextures = <String>{};
   List<String> _lastNodeTextures = const <String>[];
+  (double, double, double, double)? _lastLight;
   final SceneGlFramePacker _packer = SceneGlFramePacker();
 
   static const int minTextureSide = 64;
@@ -118,6 +119,17 @@ class SceneGlController extends ChangeNotifier {
         'activeMeshIds': frame.meshes,
       });
       _uploadedCustomMeshes.retainWhere(frame.meshes.contains);
+    }
+
+    final curLight = (doc.lightX, doc.lightY, doc.lightZ, doc.ambient);
+    if (_lastLight != curLight) {
+      _lastLight = curLight;
+      await _channel.invokeMethod<void>('setLight', {
+        'lx': doc.lightX,
+        'ly': doc.lightY,
+        'lz': doc.lightZ,
+        'ambient': doc.ambient,
+      });
     }
 
     if (sprites != null) {
@@ -272,6 +284,7 @@ class SceneGlController extends ChangeNotifier {
     _uploadedTextures.clear();
     _uploadingTextures.clear();
     _lastNodeTextures = const <String>[];
+    _lastLight = null;
     unawaited(_channel.invokeMethod<void>('dispose').catchError((_) {}));
     super.dispose();
   }
