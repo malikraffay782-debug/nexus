@@ -86,6 +86,31 @@ class SceneGlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 renderer?.queueMeshUpload(meshId, verts, idx)
                 result.success(null)
             }
+            "uploadTexture" -> {
+                val texId = call.argument<String>("textureId")
+                    ?: return result.error("ARG", "Missing textureId", null)
+                val w = (call.argument<Any>("width") as? Number)?.toInt() ?: 0
+                val h = (call.argument<Any>("height") as? Number)?.toInt() ?: 0
+                val rgba = call.argument<Any>("rgba") as? ByteArray
+                    ?: return result.error("ARG", "rgba must be a Uint8List", null)
+                if (w !in 1..512 || h !in 1..512 || rgba.size != w * h * 4) {
+                    return result.error("ARG", "Invalid texture dimensions or RGBA byte count", null)
+                }
+                renderer?.queueTextureUpload(texId, w, h, rgba)
+                result.success(null)
+            }
+            "unloadTextures" -> {
+                val rawActive = call.argument<Any>("activeTextureIds") as? List<*> ?: emptyList<Any>()
+                val active = rawActive.mapNotNull { it as? String }.toSet()
+                renderer?.queueUnloadUnusedTextures(active)
+                result.success(null)
+            }
+            "setNodeTextures" -> {
+                val raw = call.argument<Any>("textureIds") as? List<*> ?: emptyList<Any>()
+                val list = raw.map { it as? String ?: "" }
+                renderer?.setNodeTextures(list)
+                result.success(null)
+            }
             "unloadMeshes" -> {
                 val rawActive = call.argument<Any>("activeMeshIds") as? List<*> ?: emptyList<Any>()
                 val active = rawActive.mapNotNull { it as? String }.toSet()

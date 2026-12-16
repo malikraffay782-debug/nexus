@@ -60,10 +60,13 @@ class SceneGlRenderer(
             uniform mat4 uModel;
             attribute vec3 aPos;
             attribute vec3 aNormal;
+            attribute vec2 aUv;
             varying vec3 vWorldNormal;
+            varying vec2 vUv;
             void main() {
                 gl_Position = uMvp * vec4(aPos, 1.0);
                 vWorldNormal = vec3(uModel * vec4(aNormal, 0.0));
+                vUv = aUv;
             }
         """
 
@@ -71,13 +74,17 @@ class SceneGlRenderer(
             precision mediump float;
             uniform vec4 uColor;
             uniform vec3 uLightDir;
+            uniform sampler2D uTex;
+            uniform float uHasTex;
             varying vec3 vWorldNormal;
+            varying vec2 vUv;
             void main() {
                 float nLen = length(vWorldNormal);
                 vec3 n = nLen > 0.0001 ? (vWorldNormal / nLen) : vec3(0.0, 0.0, 1.0);
                 float diff = max(dot(n, uLightDir), 0.0);
                 float shade = 0.32 + 0.68 * diff;
-                gl_FragColor = vec4(uColor.rgb * shade, uColor.a);
+                vec4 tex = uHasTex > 0.5 ? texture2D(uTex, vUv) : vec4(1.0);
+                gl_FragColor = vec4(uColor.rgb * tex.rgb * shade, uColor.a * tex.a);
             }
         """
     }
@@ -105,8 +112,13 @@ class SceneGlRenderer(
     private var uModelLoc = -1
     private var uColorLoc = -1
     private var uLightDirLoc = -1
+    private var uTexLoc = -1
+    private var uHasTexLoc = -1
     private var aPosLoc = -1
     private var aNormalLoc = -1
+    private var aUvLoc = -1
+    private val textureCache = mutableMapOf<String, Int>()
+    private val nodeTexturesRef = AtomicReference<List<String>>(emptyList())
 
     private var thread: Thread? = null
 
@@ -280,10 +292,13 @@ class SceneGlRenderer(
         uModelLoc = GLES20.glGetUniformLocation(program, "uModel")
         uColorLoc = GLES20.glGetUniformLocation(program, "uColor")
         uLightDirLoc = GLES20.glGetUniformLocation(program, "uLightDir")
+        uTexLoc = GLES20.glGetUniformLocation(program, "uTex")
+        uHasTexLoc = GLES20.glGetUniformLocation(program, "uHasTex")
         aPosLoc = GLES20.glGetAttribLocation(program, "aPos")
         aNormalLoc = GLES20.glGetAttribLocation(program, "aNormal")
-        if (uMvpLoc < 0 || uModelLoc < 0 || uColorLoc < 0 || uLightDirLoc < 0 || aPosLoc < 0 || aNormalLoc < 0) {
-            lastError = "Shader locations missing (uMvp/uModel/uColor/uLightDir/aPos/aNormal)"
+        aUvLoc = GLES20.glGetAttribLocation(program, "aUv")
+        if (uMvpLoc < 0 || uModelLoc < 0 || uColorLoc < 0 || uLightDirLoc < 0 || uTexLoc < 0 || uHasTexLoc < 0 || aPosLoc < 0 || aNormalLoc < 0 || aUvLoc < 0) {
+            lastError = "Shader locations missing"
             return false
         }
 
@@ -321,14 +336,17 @@ class SceneGlRenderer(
         GLES20.glUseProgram(program)
         GLES20.glEnableVertexAttribArray(aPosLoc)
         GLES20.glEnableVertexAttribArray(aNormalLoc)
+        GLES20.glEnableVertexAttribArray(aUvLoc)
         GLES20.glUniform3f(uLightDirLoc, 0.4466f, 0.7444f, 0.4963f)
 
         val frame = frameRef.get() ?: run {
             GLES20.glDisableVertexAttribArray(aPosLoc)
             GLES20.glDisableVertexAttribArray(aNormalLoc)
+            GLES20.glDisableVertexAttribArray(aUvLoc)
             return
         }
         val data = frame.data
+        val nodeTextures = nodeTexturesRef.get()
 
         var totalVerts = 0
         var totalIdx = 0
@@ -349,6 +367,17 @@ class SceneGlRenderer(
             val meshId = frame.meshes.getOrNull(data[o + MESH_OFFSET].toInt()) ?: "crate"
             val mesh = meshCache[meshId] ?: meshCache["crate"] ?: continue
 
+            val texKey = nodeTextures.getOrNull(i)
+            val texId = if (!texKey.isNullOrEmpty()) textureCache[texKey] else null
+            if (texId != null) {
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+                GLES20.glUniform1i(uTexLoc, 0)
+                GLES20.glUniform1f(uHasTexLoc, 1f)
+            } else {
+                GLES20.glUniform1f(uHasTexLoc, 0f)
+            }
+
             Matrix.multiplyMM(mvpMatrix, 0, data, 0, data, o)
             GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
             GLES20.glUniformMatrix4fv(uModelLoc, 1, false, data, o)
@@ -361,14 +390,63 @@ class SceneGlRenderer(
             )
 
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, mesh.vboId)
-            GLES20.glVertexAttribPointer(aPosLoc, 3, GLES20.GL_FLOAT, false, 24, 0)
-            GLES20.glVertexAttribPointer(aNormalLoc, 3, GLES20.GL_FLOAT, false, 24, 12)
+            GLES20.glVertexAttribPointer(aPosLoc, 3, GLES20.GL_FLOAT, false, 32, 0)
+            GLES20.glVertexAttribPointer(aNormalLoc, 3, GLES20.GL_FLOAT, false, 32, 12)
+            GLES20.glVertexAttribPointer(aUvLoc, 2, GLES20.GL_FLOAT, false, 32, 24)
             GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, mesh.vertexCount)
         }
 
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
         GLES20.glDisableVertexAttribArray(aPosLoc)
         GLES20.glDisableVertexAttribArray(aNormalLoc)
+        GLES20.glDisableVertexAttribArray(aUvLoc)
+    }
+
+    fun setNodeTextures(textures: List<String>) {
+        nodeTexturesRef.set(textures)
+    }
+
+    fun queueTextureUpload(texId: String, width: Int, height: Int, rgba: ByteArray) {
+        if (width !in 1..512 || height !in 1..512) return
+        if (rgba.size != width * height * 4) return
+        glTasks.add(Runnable { uploadTextureInternal(texId, width, height, rgba) })
+    }
+
+    fun queueUnloadUnusedTextures(activeIds: Set<String>) {
+        glTasks.add(Runnable {
+            val it = textureCache.entries.iterator()
+            while (it.hasNext()) {
+                val e = it.next()
+                if (e.key !in activeIds) {
+                    GLES20.glDeleteTextures(1, intArrayOf(e.value), 0)
+                    it.remove()
+                }
+            }
+        })
+    }
+
+    private fun uploadTextureInternal(texId: String, width: Int, height: Int, rgba: ByteArray) {
+        textureCache.remove(texId)?.let { GLES20.glDeleteTextures(1, intArrayOf(it), 0) }
+        while (textureCache.size >= 8) {
+            val eldest = textureCache.entries.firstOrNull() ?: break
+            GLES20.glDeleteTextures(1, intArrayOf(eldest.value), 0)
+            textureCache.remove(eldest.key)
+        }
+        val buf = ByteBuffer.allocateDirect(rgba.size).order(ByteOrder.nativeOrder()).apply {
+            put(rgba)
+            position(0)
+        }
+        val ids = IntArray(1)
+        GLES20.glGenTextures(1, ids, 0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ids[0])
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, width, height, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        textureCache[texId] = ids[0]
     }
 
     private fun uploadMeshInternal(meshId: String, vertices: FloatArray, indices: ShortArray) {
@@ -380,7 +458,7 @@ class SceneGlRenderer(
             meshCache.remove(eldest.key)
         }
 
-        val expanded = FloatArray(indices.size * 6)
+        val expanded = FloatArray(indices.size * 8)
         var out = 0
         var i = 0
         while (i + 2 < indices.size) {
@@ -397,12 +475,24 @@ class SceneGlRenderer(
             var nz = e1x * e2y - e1y * e2x
             val len = kotlin.math.sqrt((nx * nx + ny * ny + nz * nz).toDouble()).toFloat()
             if (len > 1e-6f) { nx /= len; ny /= len; nz /= len } else { nx = 0f; ny = 0f; nz = 1f }
+            val ax = kotlin.math.abs(nx); val ay = kotlin.math.abs(ny); val az = kotlin.math.abs(nz)
+            fun uv(x: Float, y: Float, z: Float): Pair<Float, Float> = when {
+                ax >= ay && ax >= az -> (y + 0.5f) to (z + 0.5f)
+                ay >= ax && ay >= az -> (x + 0.5f) to (z + 0.5f)
+                else -> (x + 0.5f) to (y + 0.5f)
+            }
+            val (u0, v0) = uv(x0, y0, z0)
+            val (u1, v1) = uv(x1, y1, z1)
+            val (u2, v2) = uv(x2, y2, z2)
             expanded[out++] = x0; expanded[out++] = y0; expanded[out++] = z0
             expanded[out++] = nx; expanded[out++] = ny; expanded[out++] = nz
+            expanded[out++] = u0; expanded[out++] = v0
             expanded[out++] = x1; expanded[out++] = y1; expanded[out++] = z1
             expanded[out++] = nx; expanded[out++] = ny; expanded[out++] = nz
+            expanded[out++] = u1; expanded[out++] = v1
             expanded[out++] = x2; expanded[out++] = y2; expanded[out++] = z2
             expanded[out++] = nx; expanded[out++] = ny; expanded[out++] = nz
+            expanded[out++] = u2; expanded[out++] = v2
             i += 3
         }
 
@@ -472,6 +562,8 @@ class SceneGlRenderer(
             deleteGpuMesh(mesh)
         }
         meshCache.clear()
+        textureCache.values.forEach { GLES20.glDeleteTextures(1, intArrayOf(it), 0) }
+        textureCache.clear()
         if (program != 0) {
             GLES20.glDeleteProgram(program)
             program = 0
