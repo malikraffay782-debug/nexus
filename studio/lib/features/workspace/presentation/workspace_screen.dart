@@ -214,6 +214,7 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
       },
       child: DefaultTabController(
       length: tabs.length,
+      animationDuration: Duration.zero,
       child: Scaffold(
         resizeToAvoidBottomInset: true,
         appBar: AppBar(

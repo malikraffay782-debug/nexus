@@ -715,8 +715,8 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
                               Expanded(
                                 child: Column(
                                   children: [
-                                    Expanded(child: _stage(scheme)),
-                                    if (pointsPad) _pointsControlPad(scheme),
+                                    Expanded(child: RepaintBoundary(child: _stage(scheme))),
+                                    if (pointsPad) RepaintBoundary(child: _pointsControlPad(scheme)),
                                   ],
                                 ),
                               ),
@@ -729,9 +729,9 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
                           children: [
                             _phoneNodesBar(scheme),
                             const Divider(height: 1),
-                            Expanded(child: _stage(scheme)),
+                            Expanded(child: RepaintBoundary(child: _stage(scheme))),
                             if (pointsPad)
-                              _pointsControlPad(scheme)
+                              RepaintBoundary(child: _pointsControlPad(scheme))
                             else if (selected)
                               _phoneInspector(scheme),
                           ],

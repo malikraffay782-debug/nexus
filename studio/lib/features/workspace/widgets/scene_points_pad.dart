@@ -40,7 +40,7 @@ class ScenePointsPad extends StatelessWidget {
         : (screenH < 560 ? 240.0 : 320.0);
     return Material(
       color: scheme.surfaceContainerHighest.withValues(alpha: 0.98),
-      elevation: 8,
+      elevation: 0,
       child: SafeArea(
         top: false,
         child: SizedBox(
