@@ -223,7 +223,9 @@ class RuntimePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamHandl
                     30L
                 }
                 onWorker(result, "runProject", longJob = true) {
-                    val cmdResult = runtime.runProject(projectId, timeoutSec)
+                    val language = call.argument<String>("language")?.trim()?.lowercase()?.ifEmpty { "python" } ?: "python"
+                    val entryPoint = call.argument<String>("entryPoint")?.trim()?.ifEmpty { null }
+                    val cmdResult = runtime.runProject(projectId, timeoutSec, language, entryPoint)
                     mapOf(
                         "exitCode" to cmdResult.exitCode,
                         "stdout" to cmdResult.stdout,

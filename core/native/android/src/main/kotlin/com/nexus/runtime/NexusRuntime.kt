@@ -107,7 +107,20 @@ class NexusRuntime private constructor(context: Context) {
      * Run project src/main.py under proot with host project dir bound at /home/project.
      * [projectId] only — host path is resolved and validated in Kotlin.
      */
-    fun runProject(projectId: String, timeoutSec: Long = 30): ProotExecutor.CommandResult {
+    private fun safeRelativeEntry(entryPoint: String?): String? {
+        if (entryPoint == null) return null
+        val e = entryPoint.trim()
+        if (e.isEmpty() || e.startsWith("/") || e.contains("..")) return null
+        val ok = e.all { it.isLetterOrDigit() || it == '_' || it == '-' || it == '.' || it == '/' }
+        return if (ok) e else null
+    }
+
+    fun runProject(
+        projectId: String,
+        timeoutSec: Long = 30,
+        language: String = "python",
+        entryPoint: String? = null
+    ): ProotExecutor.CommandResult {
         return runtimeLock.read {
             if (!bootstrapManager.isReady) {
                 return@read ProotExecutor.CommandResult(
@@ -116,10 +129,32 @@ class NexusRuntime private constructor(context: Context) {
             }
             runMutex.lock()
             try {
+                val safeEntry = if (entryPoint != null) {
+                    safeRelativeEntry(entryPoint)
+                        ?: return@read ProotExecutor.CommandResult(-1, "", "Invalid entryPoint: $entryPoint", false)
+                } else null
+                val lang = language.trim().lowercase().ifEmpty { "python" }
                 val mount = ProjectMount.resolve(projectsRootDir(), projectId)
                 ProjectMount.ensureGuestMountPoint(bootstrapManager.prefixDir)
+                val guestArgv = when (lang) {
+                    "python" -> if (safeEntry == null || safeEntry == "src/main.py") {
+                        mount.guestCommand()
+                    } else {
+                        listOf("python3", safeEntry)
+                    }
+                    "cpp" -> {
+                        if (!bootstrapManager.hasClangBinary()) {
+                            return@read ProotExecutor.CommandResult(
+                                127, "", "C++17 (clang++) is not installed. Open Settings -> Languages to install it.", false
+                            )
+                        }
+                        val cppEntry = safeEntry ?: "src/main.cpp"
+                        listOf("/bin/sh", "-c", "clang++ -std=c++17 -O2 \"$cppEntry\" -o /tmp/nexus_cpp_bin && /tmp/nexus_cpp_bin")
+                    }
+                    else -> return@read ProotExecutor.CommandResult(-1, "", "Unsupported language: $lang", false)
+                }
                 executor.runGuest(
-                    guestArgv = mount.guestCommand(),
+                    guestArgv = guestArgv,
                     extraProotArgs = mount.prootArgs(),
                     timeoutSec = timeoutSec.coerceIn(1, 900)
                 )

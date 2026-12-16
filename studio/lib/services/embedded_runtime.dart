@@ -157,6 +157,8 @@ class EmbeddedRuntime {
   static Future<CommandResult> runProject(
     String projectId, {
     int timeoutSec = 30,
+    String language = 'python',
+    String? entryPoint,
   }) async {
     final sec = timeoutSec.clamp(1, maxTimeoutSec);
     try {
@@ -165,6 +167,8 @@ class EmbeddedRuntime {
         {
           'projectId': projectId,
           'timeoutSec': sec,
+          'language': language,
+          if (entryPoint != null) 'entryPoint': entryPoint,
         },
       ).timeout(Duration(seconds: sec + 15));
       if (result == null) {

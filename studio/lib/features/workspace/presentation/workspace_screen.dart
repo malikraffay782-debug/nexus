@@ -146,7 +146,13 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
     if (!proceed || !mounted) return;
     if (_runCtrl.state.phase.isBusy) return;
 
-    await _runCtrl.run(widget.project.id, timeoutSec: 60);
+    final settings = widget.project.settings;
+    await _runCtrl.run(
+      widget.project.id,
+      timeoutSec: 60,
+      language: settings.activeLanguage,
+      entryPoint: settings.entryFor(settings.activeLanguage),
+    );
   }
 
   @override
