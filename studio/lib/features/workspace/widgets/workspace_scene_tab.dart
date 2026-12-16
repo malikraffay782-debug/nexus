@@ -251,6 +251,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     h = 0x1fffffff & (h * 31 + doc.height);
     // While playing the camera follows the Player and honours the selected
     // camera, so the mode and the pick are part of what gets uploaded.
+    h = 0x1fffffff & (h * 31 + _sprites.epoch);
     h = 0x1fffffff & (h * 31 + (_playing ? 1 : 0));
     final camPref = _playing ? _preferredPlayCameraId(doc) : null;
     h = 0x1fffffff & (h * 31 + (camPref?.hashCode ?? 0));
@@ -283,6 +284,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       h = 0x1fffffff & (h * 31 + n.rz.hashCode);
       h = 0x1fffffff & (h * 31 + n.color);
       h = 0x1fffffff & (h * 31 + n.mesh.hashCode);
+      h = 0x1fffffff & (h * 31 + n.sprite.hashCode);
     }
     return h;
   }
