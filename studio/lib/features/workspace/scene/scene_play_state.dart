@@ -301,6 +301,7 @@ class ScenePlayState {
 
     var pos = _positions[id] ?? Offset.zero;
     var vel = _velocities[id] ?? Offset.zero;
+    final prevVy = vel.dy;
 
     final sx = steer.dx.clamp(-1.0, 1.0);
     final sy = steer.dy.clamp(-1.0, 1.0);
@@ -332,7 +333,7 @@ class ScenePlayState {
         vel = Offset(vel.dx, -jumpSpeed);
         _isGrounded = false;
       } else {
-        vel = Offset(vel.dx, vel.dy + gravity * step);
+        vel = Offset(vel.dx, prevVy + gravity * step);
       }
     }
     pos = Offset(pos.dx + vel.dx * step, pos.dy + vel.dy * step);
