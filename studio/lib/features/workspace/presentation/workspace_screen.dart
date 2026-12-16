@@ -14,6 +14,7 @@ import '../files/workspace_files_provider.dart';
 import '../widgets/workspace_code_tab.dart';
 import '../widgets/workspace_scene_tab.dart';
 import 'package:nexus_studio/features/workspace/widgets/project_settings_sheet.dart';
+import 'package:nexus_studio/features/workspace/widgets/workspace_terminal_tab.dart';
 
 class WorkspaceScreen extends ConsumerStatefulWidget {
   const WorkspaceScreen({super.key, required this.projectId});
@@ -172,6 +173,7 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
               hint: 'Screen designer goes here'
             ),
       (label: 'Code', icon: Icons.code, hint: 'Code editor goes here'),
+      (label: 'Terminal', icon: Icons.terminal, hint: 'proot shell'),
       (
         label: 'Assets',
         icon: Icons.image_outlined,
@@ -258,6 +260,8 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
                   for (final t in tabs)
                     if (t.label == 'Code')
                       WorkspaceCodeTab(controller: files)
+                      else if (t.label == 'Terminal')
+                        WorkspaceTerminalTab(key: ValueKey('term-${project.path}'))
                     else if (t.label == 'Scene')
                       WorkspaceSceneTab(
                         key: ValueKey('scene-${project.path}'),
