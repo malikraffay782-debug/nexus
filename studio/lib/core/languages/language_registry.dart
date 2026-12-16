@@ -9,6 +9,10 @@ class LanguageSpec {
     required this.probeCommand,
     required this.runTemplate,
     this.isCompiled = false,
+    this.packageManagerName,
+    this.listPackagesCmd,
+    this.installPackageTemplate,
+    this.removePackageTemplate,
   });
 
   final String id;
@@ -18,15 +22,43 @@ class LanguageSpec {
   final String probeCommand;
   final String runTemplate;
   final bool isCompiled;
+  final String? packageManagerName;
+  final String? listPackagesCmd;
+  final String? installPackageTemplate;
+  final String? removePackageTemplate;
 
   String buildRunCommand(String entryPath) =>
       runTemplate.replaceAll('{entry}', entryPath);
+
+  String? buildInstallPackageCommand(String pkg) {
+    final tmpl = installPackageTemplate;
+    final clean = pkg.trim();
+    if (tmpl == null || !LanguageRegistry.isValidPackageName(clean)) {
+      return null;
+    }
+    return tmpl.replaceAll('{pkg}', clean);
+  }
+
+  String? buildRemovePackageCommand(String pkg) {
+    final tmpl = removePackageTemplate;
+    final clean = pkg.trim();
+    if (tmpl == null || !LanguageRegistry.isValidPackageName(clean)) {
+      return null;
+    }
+    return tmpl.replaceAll('{pkg}', clean);
+  }
 }
 
 /// Central registry of all languages in Nexus Studio.
 /// Adding a new language only requires adding a [LanguageSpec] entry here.
 class LanguageRegistry {
   LanguageRegistry._();
+
+  static final RegExp _pkgPattern =
+      RegExp(r'^[a-zA-Z0-9._-]+([=<>!~]+[a-zA-Z0-9._*-]+)?$');
+
+  static bool isValidPackageName(String raw) =>
+      _pkgPattern.hasMatch(raw.trim());
 
   static const python = LanguageSpec(
     id: 'python',
@@ -35,6 +67,10 @@ class LanguageRegistry {
     defaultEntry: 'src/main.py',
     probeCommand: 'python3 --version',
     runTemplate: 'python3 {entry}',
+    packageManagerName: 'pip',
+    listPackagesCmd: 'pip list --format=columns',
+    installPackageTemplate: 'pip install {pkg}',
+    removePackageTemplate: 'pip uninstall -y {pkg}',
   );
 
   static const cpp = LanguageSpec(

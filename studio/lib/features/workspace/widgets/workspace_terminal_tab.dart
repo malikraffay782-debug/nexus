@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:nexus_studio/features/workspace/terminal/terminal_controller.dart';
+import 'package:nexus_studio/features/workspace/widgets/package_installer_sheet.dart';
 
 class WorkspaceTerminalTab extends StatefulWidget {
   const WorkspaceTerminalTab({super.key, this.controller});
@@ -90,6 +91,11 @@ class _WorkspaceTerminalTabState extends State<WorkspaceTerminalTab> {
                     icon: const Icon(Icons.stop, size: 16),
                     label: const Text('Stop'),
                   ),
+                IconButton(
+                  tooltip: 'Package installer',
+                  icon: const Icon(Icons.inventory_2_outlined, size: 18),
+                  onPressed: () => showPackageInstallerSheet(context),
+                ),
                 IconButton(
                   tooltip: 'Clear terminal',
                   icon: const Icon(Icons.delete_sweep_outlined, size: 18),
