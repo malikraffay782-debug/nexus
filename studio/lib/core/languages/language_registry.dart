@@ -31,7 +31,7 @@ class LanguageSpec {
       runTemplate.replaceAll('{entry}', entryPath);
 
   static String _quotePkgArg(String clean) {
-    if (RegExp(r'[<>]').hasMatch(clean)) {
+    if (RegExp(r'[=<>!~*?\[\]]').hasMatch(clean)) {
       return "'$clean'";
     }
     return clean;
