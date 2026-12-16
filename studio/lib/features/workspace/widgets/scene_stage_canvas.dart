@@ -108,10 +108,11 @@ class SceneStageCanvas extends StatelessWidget {
             // the GPU path changes how the scene is drawn, not how it is used.
             Positioned.fill(
               child: background ??
-                  ListenableBuilder(
-                    listenable: Listenable.merge([play, play.playTime]),
-                    builder: (context, _) {
-                      return CustomPaint(
+                  RepaintBoundary(
+                    child: ListenableBuilder(
+                      listenable: Listenable.merge([play, play.playTime]),
+                      builder: (context, _) {
+                        return CustomPaint(
                         painter: SceneStagePainter(
                           doc: doc,
                           selectedId: playing ? null : selectedNodeId,
@@ -122,9 +123,10 @@ class SceneStageCanvas extends StatelessWidget {
                           playState: playing ? play.playState : null,
                           spriteCache: sprites,
                           meshCache: meshes,
-                        ),
-                      );
-                    },
+                          ),
+                        );
+                      },
+                    ),
                   ),
             ),
             // GPU mode swaps the CPU painter for the native texture, so draw
@@ -220,7 +222,7 @@ class SceneStageCanvas extends StatelessWidget {
                 left: 10,
                 top: 10,
                 child: ListenableBuilder(
-                  listenable: Listenable.merge([play, play.playTime]),
+                  listenable: play,
                   builder: (context, _) {
                     final ps = play.playState;
                     final score = ps?.score ?? 0;
@@ -327,7 +329,7 @@ class SceneStageCanvas extends StatelessWidget {
                 right: 10,
                 top: 10,
                 child: ListenableBuilder(
-                  listenable: Listenable.merge([play, play.playTime]),
+                  listenable: play,
                   builder: (context, _) {
                     final ps = play.playState;
                     final inside = ps?.insideTriggers ?? const {};

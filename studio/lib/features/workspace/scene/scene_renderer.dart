@@ -54,6 +54,25 @@ class SceneStagePainter extends CustomPainter {
   static final Paint _gridPaint = Paint()
     ..color = const Color(0x3AFFFFFF)
     ..strokeWidth = 1;
+  static final Paint _fillPaint = Paint();
+  static final Paint _strokePaint = Paint()..style = PaintingStyle.stroke;
+  static final Paint _glyphPaint = Paint()
+    ..color = const Color(0xE6FFFFFF)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.5;
+  static final Paint _wirePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeJoin = StrokeJoin.round;
+  static final Paint _wireFillPaint = Paint();
+  static final Paint _axisXPaint = Paint()
+    ..color = const Color(0xFFFF5252)
+    ..strokeWidth = 1.6
+    ..strokeCap = StrokeCap.round;
+  static final Paint _axisYPaint = Paint()
+    ..color = const Color(0xFF69F0AE)
+    ..strokeWidth = 1.6
+    ..strokeCap = StrokeCap.round;
+  static final List<Offset?> _boxPts = List<Offset?>.filled(8, null);
 
   /// Play-frame camera (null in edit mode or when no camera node).
   SceneCamFrame? _cam;
@@ -381,21 +400,16 @@ class SceneStagePainter extends CustomPainter {
         if (!isCamera && n.sprite.isNotEmpty) {
           spriteCache?.prefer(n.sprite);
         }
-        canvas.drawRRect(rrect, Paint()..color = fill);
+        _fillPaint.color = fill;
+        canvas.drawRRect(rrect, _fillPaint);
       }
-      canvas.drawRRect(
-        rrect,
-        Paint()
-          ..color = stroke
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = selected ? 2.5 : 1.2,
-      );
+      _strokePaint
+        ..color = stroke
+        ..strokeWidth = selected ? 2.5 : 1.2;
+      canvas.drawRRect(rrect, _strokePaint);
     }
 
-    final glyph = Paint()
-      ..color = Colors.white.withValues(alpha: 0.9)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
+    final glyph = _glyphPaint;
     if (isCamera) {
       canvas.drawCircle(Offset.zero, 6, glyph);
       if (showPose) _paintLocalAxes(canvas, 16);
@@ -495,11 +509,9 @@ class SceneStagePainter extends CustomPainter {
       return Offset(pr.x * scaleX, pr.y * scaleY);
     }
 
-    final wire = Paint()
+    final wire = _wirePaint
       ..color = Colors.white.withValues(alpha: selected ? 0.95 : 0.8)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = selected ? 1.8 : 1.3
-      ..strokeJoin = StrokeJoin.round;
+      ..strokeWidth = selected ? 1.8 : 1.3;
 
     // Soft fill from projected unit fill path samples (polyline).
     final fillSrc = SceneMeshWire.fillPath(meshId);
@@ -525,7 +537,7 @@ class SceneStagePainter extends CustomPainter {
         path.close();
         canvas.drawPath(
           path,
-          Paint()..color = fill.withValues(alpha: selected ? 0.4 : 0.28),
+          _wireFillPaint..color = fill.withValues(alpha: selected ? 0.4 : 0.28),
         );
       }
     }
@@ -571,7 +583,10 @@ class SceneStagePainter extends CustomPainter {
     final cosR = math.cos(rad);
     final sinR = math.sin(rad);
 
-    final pts = List<Offset?>.filled(8, null);
+    final pts = _boxPts;
+    for (var i = 0; i < 8; i++) {
+      pts[i] = null;
+    }
     var any = false;
     for (var i = 0; i < 8; i++) {
       final lx = (i & 1) == 0 ? -hw : hw;
@@ -593,11 +608,9 @@ class SceneStagePainter extends CustomPainter {
     }
     if (!any) return;
 
-    final wire = Paint()
+    final wire = _wirePaint
       ..color = Colors.white.withValues(alpha: selected ? 0.95 : 0.8)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = selected ? 1.8 : 1.3
-      ..strokeJoin = StrokeJoin.round;
+      ..strokeWidth = selected ? 1.8 : 1.3;
 
     for (final e in SceneMeshWire.boxEdgeIndices) {
       final a = pts[e.$1];
@@ -628,7 +641,7 @@ class SceneStagePainter extends CustomPainter {
         ..close();
       canvas.drawPath(
         path,
-        Paint()..color = fill.withValues(alpha: selected ? 0.4 : 0.28),
+        _wireFillPaint..color = fill.withValues(alpha: selected ? 0.4 : 0.28),
       );
     }
   }
@@ -679,16 +692,8 @@ class SceneStagePainter extends CustomPainter {
 
   /// Local +X (red) / +Y (green, stage-down). Call inside the node transform.
   void _paintLocalAxes(Canvas canvas, double len) {
-    final xPaint = Paint()
-      ..color = const Color(0xFFFF5252)
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round;
-    final yPaint = Paint()
-      ..color = const Color(0xFF69F0AE)
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(Offset.zero, Offset(len, 0), xPaint);
-    canvas.drawLine(Offset.zero, Offset(0, len), yPaint);
+    canvas.drawLine(Offset.zero, Offset(len, 0), _axisXPaint);
+    canvas.drawLine(Offset.zero, Offset(0, len), _axisYPaint);
   }
 
   void _paintPoly(
@@ -727,14 +732,12 @@ class SceneStagePainter extends CustomPainter {
       }
     }
     path.close();
-    canvas.drawPath(path, Paint()..color = fill);
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = stroke
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = selected ? 2.5 : 1.2,
-    );
+    _fillPaint.color = fill;
+    canvas.drawPath(path, _fillPaint);
+    _strokePaint
+      ..color = stroke
+      ..strokeWidth = selected ? 2.5 : 1.2;
+    canvas.drawPath(path, _strokePaint);
     if (selected || n.rx != 0 || n.ry != 0 || n.rz != 0) {
       _paintLocalAxes(canvas, 18);
     }

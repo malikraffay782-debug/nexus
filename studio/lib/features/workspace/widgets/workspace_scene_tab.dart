@@ -148,6 +148,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   }
 
   int _lastBridgeWriteMs = 0;
+  bool _bridgeDirReady = false;
 
   Future<void> _onBridge() async {
     final b = widget.bridge;
@@ -171,8 +172,13 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     if (!force && now - _lastBridgeWriteMs < 200) return;
     _lastBridgeWriteMs = now;
     final dir = Directory('${widget.projectPath}/.nexus');
+    final ensureDir = _bridgeDirReady
+        ? Future<void>.value()
+        : dir.create(recursive: true).then((_) {
+            _bridgeDirReady = true;
+          });
     unawaited(
-      dir.create(recursive: true).then((_) {
+      ensureDir.then((_) {
         final file = File('${dir.path}/scene_state.json');
         return file.writeAsString(jsonEncode(ps.toBridgeSnapshot(doc)));
       }).catchError((Object _) => File('')),
