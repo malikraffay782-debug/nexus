@@ -23,26 +23,6 @@ class PythonInstaller(
         private const val BASE = "https://packages-cf.termux.dev/apt/termux-main"
         private const val PACKAGES_GZ = "$BASE/dists/stable/main/binary-aarch64/Packages.gz"
 
-        // python Depends — download even if some libs already exist in bootstrap;
-        // dpkg will unpack the rest and register the package.
-        private val NEED = listOf(
-            "libandroid-support",
-            "libandroid-posix-semaphore",
-            "libbz2",
-            "libcrypt",
-            "libexpat",
-            "libffi",
-            "liblzma",
-            "libsqlite",
-            "ncurses",
-            "ncurses-ui-libs",
-            "openssl",
-            "readline",
-            "gdbm",
-            "zlib",
-            "zstd",
-            "python"
-        )
     }
 
     private val debsDir: File
@@ -55,15 +35,10 @@ class PythonInstaller(
             val indexText = downloadPackagesIndex()
             log.appendLine("Index size=${indexText.length}")
 
-            val filenames = mutableListOf<String>()
-            for (pkg in NEED) {
-                val fn = findFilename(indexText, pkg)
-                if (fn == null) {
-                    log.appendLine("skip $pkg (not in index)")
-                    continue
-                }
-                filenames.add(fn)
-            }
+            val parsed = TermuxIndex.parse(indexText)
+            val order = TermuxIndex.installOrder(parsed, "python")
+            log.appendLine("Resolved ${order.size} packages: ${order.joinToString(" ")}")
+            val filenames = order.mapNotNull { parsed[it]?.filename }
             if (filenames.none { it.contains("/python_") }) {
                 return Result(false, log.toString(), "python package not found in Termux index")
             }
@@ -86,11 +61,12 @@ class PythonInstaller(
             val guestDebs = File(context.filesDir, "nexus-runtime/tmp/host-debs")
             guestDebs.mkdirs()
             // Copy debs into runtime tmp which is bound as /tmp in proot
-            debsDir.listFiles()?.forEach { src ->
-                if (src.name.endsWith(".deb")) {
-                    src.copyTo(File(guestDebs, src.name), overwrite = true)
-                }
+            guestDebs.listFiles()?.forEach { it.delete() }
+            val orderedNames = filenames.map { it.substringAfterLast('/') }
+            orderedNames.forEach { n ->
+                File(debsDir, n).copyTo(File(guestDebs, n), overwrite = true)
             }
+            File(guestDebs, "order.txt").writeText(orderedNames.joinToString("\n") + "\n")
 
             log.appendLine("Running dpkg -i inside proot...")
             val dpkg = runLocked(
@@ -99,26 +75,27 @@ class PythonInstaller(
                 export LD_LIBRARY_PATH="${'$'}PREFIX/lib:/lib"
                 export DEBIAN_FRONTEND=noninteractive
                 set +e
-                ls -la /tmp/host-debs/*.deb 2>/dev/null || ls -la /tmp/nexus-debs/*.deb 2>/dev/null
-                # Prefer copied path under bound /tmp
-                DEBS=""
-                if ls /tmp/host-debs/*.deb >/dev/null 2>&1; then
-                  DEBS=/tmp/host-debs/*.deb
-                elif ls /tmp/nexus-debs/*.deb >/dev/null 2>&1; then
-                  DEBS=/tmp/nexus-debs/*.deb
-                fi
-                if [ -z "${'$'}DEBS" ]; then
-                  echo "no deb files visible in guest" >&2
+                if [ ! -s /tmp/host-debs/order.txt ]; then
+                  echo "no install order file in guest" >&2
                   ls -la /tmp >&2
                   exit 1
                 fi
-                dpkg -i ${'$'}DEBS 2>/tmp/dpkg.err
-                dpkg --configure -a 2>>/tmp/dpkg.err
-                if command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1; then
-                  echo PYTHON_OK
-                  python3 --version 2>/dev/null || python --version
-                  exit 0
-                fi
+                : > /tmp/dpkg.err
+                for pass in normal force; do
+                  for f in ${'$'}(cat /tmp/host-debs/order.txt); do
+                    if [ "${'$'}pass" = force ]; then
+                      dpkg -i --force-depends "/tmp/host-debs/${'$'}f" 2>>/tmp/dpkg.err
+                    else
+                      dpkg -i "/tmp/host-debs/${'$'}f" 2>>/tmp/dpkg.err
+                    fi
+                  done
+                  dpkg --configure -a 2>>/tmp/dpkg.err
+                  if command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1; then
+                    echo PYTHON_OK
+                    python3 --version 2>/dev/null || python --version
+                    exit 0
+                  fi
+                done
                 echo "python missing after dpkg" >&2
                 tail -40 /tmp/dpkg.err >&2
                 exit 1
@@ -159,20 +136,6 @@ class PythonInstaller(
         }
     }
 
-    private fun findFilename(index: String, packageName: String): String? {
-        var found = false
-        for (line in index.lineSequence()) {
-            when {
-                line.startsWith("Package: ") -> {
-                    found = line.substringAfter("Package: ").trim() == packageName
-                }
-                found && line.startsWith("Filename: ") -> {
-                    return line.substringAfter("Filename: ").trim()
-                }
-            }
-        }
-        return null
-    }
 
     private fun downloadToFile(url: String, dest: File) {
         val tmp = File(dest.absolutePath + ".partial")
