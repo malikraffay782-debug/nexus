@@ -26,8 +26,14 @@ class PythonInstaller(
     )
 
     companion object {
-        private const val BASE = "https://packages-cf.termux.dev/apt/termux-main"
-        private const val PACKAGES_GZ = "$BASE/dists/stable/main/binary-aarch64/Packages.gz"
+        private val MIRRORS = listOf(
+            "https://packages.termux.dev/apt/termux-main",
+            "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main",
+            "https://mirror.fcix.net/termux/termux-main",
+            "https://grimler.se/termux/termux-main",
+            "https://packages-cf.termux.dev/apt/termux-main"
+        )
+        private const val PACKAGES_REL = "dists/stable/main/binary-aarch64/Packages.gz"
 
         private val NEED = listOf(
             "libandroid-support",
@@ -57,7 +63,7 @@ class PythonInstaller(
         val log = StringBuilder()
         try {
             log.appendLine("Downloading Termux package index (Android HTTP)...")
-            val indexText = downloadPackagesIndex()
+            val (activeBase, indexText) = downloadPackagesIndex(log)
             log.appendLine("Index size=${indexText.length}")
 
             val indexMap = parsePackagesIndex(indexText)
@@ -91,7 +97,7 @@ class PythonInstaller(
                     continue
                 }
                 log.appendLine("GET $fn")
-                downloadToFile("$BASE/$fn", out)
+                downloadDebWithFallback(activeBase, fn, out)
                 log.appendLine("saved $name (${out.length()} bytes)")
             }
 
@@ -157,22 +163,46 @@ class PythonInstaller(
         }
     }
 
-    private fun downloadPackagesIndex(): String {
-        val conn = (URL(PACKAGES_GZ).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 30_000
-            readTimeout = 60_000
-            instanceFollowRedirects = true
-            requestMethod = "GET"
-            setRequestProperty("User-Agent", "NexusStudio/1.0")
-        }
-        try {
-            if (conn.responseCode !in 200..299) {
-                throw IllegalStateException("Packages.gz HTTP ${conn.responseCode}")
+    private fun downloadPackagesIndex(log: StringBuilder): Pair<String, String> {
+        var lastError: Exception? = null
+        for (base in MIRRORS) {
+            val url = "$base/$PACKAGES_REL"
+            log.appendLine("Trying mirror: $base")
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10_000
+                readTimeout = 45_000
+                instanceFollowRedirects = true
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "NexusStudio/1.0")
             }
-            return GZIPInputStream(conn.inputStream).bufferedReader().use { it.readText() }
-        } finally {
-            conn.disconnect()
+            try {
+                if (conn.responseCode !in 200..299) {
+                    throw IllegalStateException("Packages.gz HTTP ${conn.responseCode}")
+                }
+                val text = GZIPInputStream(conn.inputStream).bufferedReader().use { it.readText() }
+                return base to text
+            } catch (e: Exception) {
+                lastError = e
+                log.appendLine("Mirror failed ($base): ${e.message}")
+            } finally {
+                conn.disconnect()
+            }
         }
+        throw IllegalStateException("All Termux mirrors failed: ${lastError?.message}", lastError)
+    }
+
+    private fun downloadDebWithFallback(preferredBase: String, relPath: String, dest: File) {
+        val ordered = listOf(preferredBase) + MIRRORS.filter { it != preferredBase }
+        var lastError: Exception? = null
+        for (base in ordered) {
+            try {
+                downloadToFile("$base/$relPath", dest)
+                return
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw IllegalStateException("Failed to download $relPath: ${lastError?.message}", lastError)
     }
 
     private fun parseDepList(raw: String): List<String> {
@@ -243,7 +273,7 @@ class PythonInstaller(
     private fun downloadToFile(url: String, dest: File) {
         val tmp = File(dest.absolutePath + ".partial")
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 30_000
+            connectTimeout = 10_000
             readTimeout = 120_000
             instanceFollowRedirects = true
             requestMethod = "GET"
