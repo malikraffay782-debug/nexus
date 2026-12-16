@@ -193,6 +193,19 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
         appBar: AppBar(
           title: Text(project.name, overflow: TextOverflow.ellipsis),
           actions: [
+            IconButton(
+              tooltip: 'Project settings',
+              icon: const Icon(Icons.tune),
+              onPressed: () async {
+                final saved = await showProjectSettingsSheet(
+                  context,
+                  project: project,
+                );
+                if (saved && context.mounted) {
+                  ref.invalidate(projectByIdProvider(project.id));
+                }
+              },
+            ),
             Padding(
               padding: const EdgeInsets.only(right: 12),
               child: ListenableBuilder(
