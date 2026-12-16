@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'scene_gl_frame.dart';
 import 'scene_model.dart';
 import 'scene_play_state.dart';
+import 'scene_sprite_cache.dart';
 
 class SceneGlController extends ChangeNotifier {
   static const MethodChannel _channel = MethodChannel('com.nexus/gl_scene');
@@ -20,6 +22,9 @@ class SceneGlController extends ChangeNotifier {
   /// from issuing two channel calls for one background transition.
   bool _paused = false;
   final Set<String> _uploadedCustomMeshes = <String>{};
+  final Set<String> _uploadedTextures = <String>{};
+  final Set<String> _uploadingTextures = <String>{};
+  List<String> _lastNodeTextures = const <String>[];
   final SceneGlFramePacker _packer = SceneGlFramePacker();
 
   static const int minTextureSide = 64;
@@ -86,6 +91,7 @@ class SceneGlController extends ChangeNotifier {
     ScenePlayState playState, {
     bool follow = false,
     String? cameraId,
+    SceneSpriteCache? sprites,
   }) async {
     if (_disposed || _textureId == null) return;
 
@@ -112,6 +118,78 @@ class SceneGlController extends ChangeNotifier {
         'activeMeshIds': frame.meshes,
       });
       _uploadedCustomMeshes.retainWhere(frame.meshes.contains);
+    }
+
+    if (sprites != null) {
+      await _syncNodeTextures(doc, sprites);
+    }
+  }
+
+  bool isTextureUploaded(String texId) => _uploadedTextures.contains(texId);
+
+  Future<void> uploadTexture(String texId, ui.Image image) async {
+    if (_disposed ||
+        _textureId == null ||
+        texId.isEmpty ||
+        _uploadedTextures.contains(texId) ||
+        _uploadingTextures.contains(texId)) {
+      return;
+    }
+    final w = image.width;
+    final h = image.height;
+    if (w < 1 || w > 512 || h < 1 || h > 512) return;
+
+    _uploadingTextures.add(texId);
+    try {
+      final bd = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      if (bd == null || _disposed || _textureId == null) return;
+      final rgba = bd.buffer.asUint8List(bd.offsetInBytes, bd.lengthInBytes);
+      await _channel.invokeMethod<void>('uploadTexture', {
+        'textureId': texId,
+        'width': w,
+        'height': h,
+        'rgba': rgba,
+      });
+      _uploadedTextures.add(texId);
+    } finally {
+      _uploadingTextures.remove(texId);
+    }
+  }
+
+  Future<void> _syncNodeTextures(SceneDoc doc, SceneSpriteCache sprites) async {
+    final active = <String>{};
+    final perNode = <String>[];
+    for (final node in doc.nodes) {
+      final key = SceneSprites.normalize(node.sprite);
+      if (key.isEmpty) {
+        perNode.add('');
+        continue;
+      }
+      final img = sprites.get(key);
+      if (img != null) {
+        active.add(key);
+        if (!isTextureUploaded(key)) {
+          await uploadTexture(key, img);
+        }
+        perNode.add(isTextureUploaded(key) ? key : '');
+      } else {
+        sprites.prefer(key);
+        perNode.add('');
+      }
+    }
+
+    if (!listEquals(perNode, _lastNodeTextures)) {
+      _lastNodeTextures = perNode;
+      await _channel.invokeMethod<void>('setNodeTextures', {
+        'textureIds': perNode,
+      });
+    }
+
+    if (_uploadedTextures.any((id) => !active.contains(id))) {
+      await _channel.invokeMethod<void>('unloadTextures', {
+        'activeTextureIds': active.toList(),
+      });
+      _uploadedTextures.retainWhere(active.contains);
     }
   }
 
@@ -191,6 +269,9 @@ class SceneGlController extends ChangeNotifier {
     _textureId = null;
     _paused = false;
     _uploadedCustomMeshes.clear();
+    _uploadedTextures.clear();
+    _uploadingTextures.clear();
+    _lastNodeTextures = const <String>[];
     unawaited(_channel.invokeMethod<void>('dispose').catchError((_) {}));
     super.dispose();
   }
