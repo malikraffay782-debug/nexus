@@ -9,6 +9,7 @@ import '../widgets/file_tree_panel.dart';
 import '../run/run_gateway.dart';
 import '../run/run_session.dart';
 import '../run/run_session_controller.dart';
+import '../scene/scene_code_bridge.dart';
 import '../widgets/run_output_panel.dart';
 import '../files/workspace_files_provider.dart';
 import '../widgets/workspace_code_tab.dart';
@@ -118,6 +119,7 @@ class _WorkspaceView extends ConsumerStatefulWidget {
 
 class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
   late final RunSessionController _runCtrl;
+  late final SceneBridgeController _sceneBridge;
   bool _sceneDirty = false;
 
   bool get _isGame => widget.project.type == ProjectType.game;
@@ -126,14 +128,29 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
   void initState() {
     super.initState();
     _runCtrl = RunSessionController(const DefaultRunGateway());
+    _sceneBridge = SceneBridgeController();
+    _runCtrl.addListener(_onRunForBridge);
   }
 
   @override
   void dispose() {
     // Best-effort: cancel in-flight proot when leaving workspace.
+    _runCtrl.removeListener(_onRunForBridge);
+    _sceneBridge.dispose();
     _runCtrl.detach();
     _runCtrl.dispose();
     super.dispose();
+  }
+
+  void _onRunForBridge() {
+    final s = _runCtrl.state;
+    if (s.phase == RunPhase.starting) {
+      _sceneBridge.resetOutputCursor();
+      return;
+    }
+    if (s.stdout.isNotEmpty) {
+      _sceneBridge.ingestOutput(s.stdout);
+    }
   }
 
   Future<void> _run() async {
@@ -266,6 +283,7 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
                       WorkspaceSceneTab(
                         key: ValueKey('scene-${project.path}'),
                         projectPath: project.path,
+                        bridge: _sceneBridge,
                         onDirtyChanged: (dirty) {
                           if (_sceneDirty == dirty) return;
                           setState(() => _sceneDirty = dirty);

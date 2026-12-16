@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 
 import '../files/workspace_paths.dart';
 import '../files/workspace_file_service.dart';
+import '../scene/scene_code_bridge.dart';
 import '../scene/scene_edit_controller.dart';
 import '../scene/scene_gl_controller.dart';
 import '../scene/scene_mesh_cache.dart';
@@ -30,12 +33,14 @@ class WorkspaceSceneTab extends StatefulWidget {
     super.key,
     required this.projectPath,
     this.onDirtyChanged,
+    this.bridge,
   });
 
   final String projectPath;
 
   /// Notifies parent when scene dirty flag flips (leave-guard / PopScope).
   final ValueChanged<bool>? onDirtyChanged;
+  final SceneBridgeController? bridge;
 
   @override
   State<WorkspaceSceneTab> createState() => _WorkspaceSceneTabState();
@@ -92,6 +97,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     _sprites.addListener(_onSprites);
     _bindMeshCache(SceneMeshCache(widget.projectPath)..addListener(_onMeshes));
     _service = SceneService(widget.projectPath);
+    widget.bridge?.addListener(_onBridge);
     _reload();
   }
 
@@ -112,6 +118,10 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   @override
   void didUpdateWidget(covariant WorkspaceSceneTab oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.bridge != widget.bridge) {
+      oldWidget.bridge?.removeListener(_onBridge);
+      widget.bridge?.addListener(_onBridge);
+    }
     if (oldWidget.projectPath != widget.projectPath) {
       _sprites.removeListener(_onSprites);
       _sprites.dispose();
@@ -137,11 +147,44 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     unawaited(_syncGpu());
   }
 
+  int _lastBridgeWriteMs = 0;
+
+  Future<void> _onBridge() async {
+    final b = widget.bridge;
+    if (b == null) return;
+    final cmds = b.drain();
+    if (cmds.isEmpty) return;
+    if (!_playing && _doc != null) {
+      await _togglePlay();
+    }
+    for (final c in cmds) {
+      _play.applyBridgeCommand(c);
+    }
+    _writeBridgeSnapshot(force: true);
+  }
+
+  void _writeBridgeSnapshot({bool force = false}) {
+    final doc = _doc;
+    final ps = _play.playState;
+    if (doc == null || ps == null || !_playing) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (!force && now - _lastBridgeWriteMs < 200) return;
+    _lastBridgeWriteMs = now;
+    final dir = Directory('${widget.projectPath}/.nexus');
+    unawaited(
+      dir.create(recursive: true).then((_) {
+        final file = File('${dir.path}/scene_state.json');
+        return file.writeAsString(jsonEncode(ps.toBridgeSnapshot(doc)));
+      }).catchError((Object _) => File('')),
+    );
+  }
+
   void _onPlay() {
     // playTime ValueNotifier drives the stage painter; start/stop and mode
     // chrome rebuild via ListenableBuilder on [_play]. GPU sync stays throttled.
     // Never throttle the post-stop sync (caller uses throttle: false when idle).
     unawaited(_syncGpu(throttle: _playing));
+    _writeBridgeSnapshot();
   }
 
   void _onSprites() {
@@ -229,6 +272,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     _sprites.dispose();
     _meshes.removeListener(_onMeshes);
     _meshes.dispose();
+    widget.bridge?.removeListener(_onBridge);
     _play.removeListener(_onPlay);
     _play.dispose();
     _gl?.dispose();

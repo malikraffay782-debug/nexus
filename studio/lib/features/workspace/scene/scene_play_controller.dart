@@ -2,6 +2,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'scene_code_bridge.dart';
 import 'scene_model.dart';
 import 'scene_play_state.dart';
 import 'scene_project.dart';
@@ -64,6 +65,55 @@ class ScenePlayController extends ChangeNotifier {
       ps.gravity = _gravityEnabled ? defaultGravity : 0.0;
     }
     notifyListeners();
+  }
+
+  void applyBridgeCommand(SceneBridgeCommand cmd) {
+    final ps = _playState;
+    switch (cmd.kind) {
+      case SceneBridgeKind.gravity:
+        _gravityEnabled = cmd.x > 0;
+        if (ps != null) ps.gravity = cmd.x > 0 ? cmd.x : 0.0;
+        notifyListeners();
+        break;
+      case SceneBridgeKind.jump:
+        requestJump();
+        break;
+      case SceneBridgeKind.steer:
+        setSteer(Offset(cmd.x, cmd.y));
+        setSteerZ(cmd.z);
+        break;
+      case SceneBridgeKind.move:
+        if (ps != null && cmd.target != null) {
+          ps.moveNode(
+            cmd.target!,
+            cmd.x,
+            cmd.y,
+            z: cmd.z.isFinite ? cmd.z : null,
+            doc: _playDoc,
+          );
+          notifyListeners();
+        }
+        break;
+      case SceneBridgeKind.addScore:
+        if (ps != null) {
+          ps.addScore(cmd.intValue);
+          notifyListeners();
+        }
+        break;
+      case SceneBridgeKind.checkpoint:
+        if (ps != null) {
+          ps.saveCheckpoint();
+          _persistCheckpoint(ps);
+          notifyListeners();
+        }
+        break;
+      case SceneBridgeKind.respawn:
+        if (ps != null) {
+          ps.respawnPlayer();
+          notifyListeners();
+        }
+        break;
+    }
   }
 
   void requestJump() {

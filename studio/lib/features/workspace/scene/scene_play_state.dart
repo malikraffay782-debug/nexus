@@ -210,6 +210,61 @@ class ScenePlayState {
     );
   }
 
+  void moveNode(String idOrName, double x, double y, {double? z, SceneDoc? doc}) {
+    var targetId = _positions.containsKey(idOrName) ? idOrName : null;
+    if (targetId == null && doc != null) {
+      final lower = idOrName.toLowerCase();
+      for (final n in doc.nodes) {
+        if (n.id == idOrName || n.name.toLowerCase() == lower) {
+          targetId = n.id;
+          break;
+        }
+      }
+    }
+    targetId ??= playerId;
+    if (targetId == null) return;
+    _positions[targetId] = Offset(x, y);
+    _velocities[targetId] = Offset.zero;
+    if (targetId == playerId && z != null && z.isFinite) {
+      _playerZ = z.clamp(zMin, zMax);
+      _playerZVel = 0;
+    }
+  }
+
+  void addScore(int delta) {
+    _score = math.max(0, _score + delta);
+  }
+
+  void respawnPlayer() {
+    final id = playerId;
+    if (id == null) return;
+    if (hasCheckpoint) {
+      restoreCheckpoint();
+    } else if (_spawnPos != null) {
+      _positions[id] = _spawnPos!;
+      _velocities[id] = Offset.zero;
+      _playerZ = _spawnZ;
+      _playerZVel = 0;
+    }
+  }
+
+  Map<String, Object?> toBridgeSnapshot(SceneDoc doc) {
+    final id = playerId;
+    final pos = id != null ? positionOf(id) : Offset.zero;
+    return {
+      'scene': doc.name,
+      'score': _score,
+      'deaths': _deaths,
+      'gravity': gravity,
+      'isGrounded': _isGrounded,
+      'hasCheckpoint': hasCheckpoint,
+      'insideTriggers': _insideTriggers.toList(),
+      'player': id == null
+          ? null
+          : {'id': id, 'x': pos.dx, 'y': pos.dy, 'z': _playerZ},
+    };
+  }
+
   void restoreCheckpoint() {
     final id = playerId;
     final cp = _checkpointPos;
