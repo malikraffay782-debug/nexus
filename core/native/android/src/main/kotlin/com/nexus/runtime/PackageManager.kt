@@ -262,12 +262,12 @@ class PackageManager(
             echo "Fetching Packages index via curl..."
             curl -fsSL "${'$'}BASE/dists/stable/main/binary-aarch64/Packages.gz" -o Packages.gz
             gzip -dc Packages.gz > Packages
-            NEED="python libandroid-posix-semaphore libandroid-support libbz2 libcrypt libexpat libffi liblzma libsqlite ncurses ncurses-ui-libs openssl readline gdbm zstd"
+            NEED="openssl3 openssl zlib python libandroid-posix-semaphore libandroid-support libbz2 libcrypt libexpat libffi liblzma libsqlite ncurses ncurses-ui-libs readline gdbm zstd"
             for p in ${'$'}NEED; do
               fn=${'$'}(awk -v pkg="${'$'}p" '
                 ${'$'}1=="Package:" && ${'$'}2==pkg {found=1}
                 found && ${'$'}1=="Filename:" {print ${'$'}2; exit}
-                found && ${'$'}1=="Package:" {exit}
+                found && ${'$'}1=="Package:" && ${'$'}2!=pkg {exit}
               ' Packages)
               if [ -z "${'$'}fn" ]; then
                 echo "skip ${'$'}p (no Filename)"
@@ -280,7 +280,11 @@ class PackageManager(
               }
             done
             echo "Installing debs..."
-            dpkg -i /tmp/nexus-debs/*.deb 2>/tmp/dpkg.err || true
+            for pdeb in /tmp/nexus-debs/openssl3_*.deb /tmp/nexus-debs/openssl_*.deb; do
+              [ -f "${'$'}pdeb" ] && dpkg -i "${'$'}pdeb" 2>>/tmp/dpkg.err || true
+              dpkg --configure -a 2>>/tmp/dpkg.err || true
+            done
+            dpkg -i /tmp/nexus-debs/*.deb 2>>/tmp/dpkg.err || true
             dpkg --configure -a 2>>/tmp/dpkg.err || true
             if command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1; then
               echo "PYTHON_OK"
