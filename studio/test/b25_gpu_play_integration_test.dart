@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_mesh_gpu.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_mesh_wire.dart';
@@ -6,8 +7,9 @@ import 'package:nexus_studio/features/workspace/scene/scene_play_state.dart';
 
 void main() {
   test('B25: Player Z steer updates worldZ and SceneMeshGpu builds valid triangles', () {
-    final player = SceneNode(
+    const player = SceneNode(
       id: 'p1',
+      type: SceneNodeTypes.sprite,
       name: 'Player',
       x: 100,
       y: 100,
@@ -17,7 +19,7 @@ void main() {
       zDepth: 24,
       mesh: 'crate',
     );
-    final doc = SceneDoc(name: 'b25-verify', nodes: [player]);
+    final doc = SceneDoc(name: 'b25-verify', nodes: const [player]);
     final ps = ScenePlayState.fromDoc(doc);
     final startZ = ps.playerZ;
 
@@ -28,7 +30,8 @@ void main() {
     expect(ps.worldZ(player), closeTo(ps.playerZ, 0.001));
 
     final gpuMesh = SceneMeshGpu.fromEdges(SceneMeshWire.edges('crate'));
-    expect(gpuMesh.vertices, isNotEmpty);
+    expect(gpuMesh, isNotNull);
+    expect(gpuMesh!.vertices, isNotEmpty);
     expect(gpuMesh.indices, isNotEmpty);
     expect(gpuMesh.indices.length % 3, 0);
   });
