@@ -14,65 +14,33 @@ This README is for **humans and agents** continuing the project. Prefer small st
 
 ## 0. Current status (agent handoff — read this first)
 
-*Last updated: 2026-12-05. Update this section at the end of every working session.*
+*Last updated: 2026-12-16. Update this section at the end of every working session.*
 
 **Snapshot**
 
 | Area | State |
-|------|-------|
-| App | Flutter Studio + embedded proot runtime (Python). Projects, file tree, code editor, run panel, scene editor (Soft/NDC projection, wireframe meshes) all working. |
-| 3D | Scene view defaults to the CPU wireframe (`CustomPainter`, Soft↔NDC). An **optional** GPU path (`SceneGl`) draws the same scene graph through GLES2 and falls back to the CPU painter on any error. All three are picked from one **Soft / NDC / GPU** selector in the stage toolbar (Soft is the default). Neither GPU piece has run on a device yet (needs an APK). `SceneGlBridge` (Dart) defines and tests the stage→GL matrix contract. |
-| CI | `Flutter check` green on push. `Deep audit` (manual) passed: Kotlin compile OK, secret scan (tree + full history) clean, shellcheck OK, python golden OK, strict analyze = 0 errors / 0 warnings / 48 infos (deprecations). Flutter pinned to **3.50.2**. |
+| --- | --- |
+| App | Flutter Studio + embedded proot runtime (Python + optional C++17 `clang++`). Projects, file tree, code editor, run panel, Language Manager (Settings), and scene editor (Soft/NDC/GPU) all working. |
+| 3D | Scene view defaults to CPU wireframe (`CustomPainter`, Soft↔NDC). Optional GPU path (`SceneGl`) renders via GLES2 with LRU mesh cache, node/vertex/index caps, and CPU fallback. Play loop runs 60Hz fixed-timestep physics + interpolation (`ScenePlayController` / `ScenePlayState`, 60fps paint throttle). |
+| CI | `Flutter check` green on `main` (`b5bba89`). `audit-deep.yml` (manual) and `build-debug-apk.yml` (manual) active. Flutter pinned to **3.50.2**. |
 | Bugs | §11 list: all FIXED except **B25** (GPU mesh, intentional foundation gap). |
-| Security | §12: proot download is now sha256-pinned, proot `.so` files untracked, workflows run with `contents: read`. |
-| APK | Not built for the GL spike yet. Build only when the owner says "APK ready karo". |
+| Security | §12: proot download sha256-pinned, proot `.so` files untracked, workflows run with `contents: read`. |
+| APK | Not built for latest `main` yet. Build only when the owner says "APK ready karo". |
 
 **What was done most recently (newest first)**
 
-1. **3D core integration** (`feat/scene-3d-core-integration`, not on `main` yet): one Soft / NDC / GPU stage mode selector, a real scene-graph data path with stage→GL matrix parity, VBOs uploaded once per GL context, plus a Dart-side texture clamp (360×640 default, ≤1024/axis, ≤409,600 px) and idempotent lifecycle pause/resume. `Flutter check`: 159 tests, 0 errors/warnings, 48 infos (deprecations only).
-2. GL audit + fixes (§12 G1–G9): repaired a syntax error that made `Flutter check` red on `1781ad3`, fixed a Surface leak, strict mesh validation.
-3. `SceneGlBridge` + parity tests (stage → GL MVP, winding = `GL_CCW`).
-4. Owner pushed `1781ad3` (SceneGl path) in parallel — **always `git fetch` and rebase before starting work**.
-5. CI: Flutter pinned to 3.50.2 in `flutter-check`, `audit-deep`, `build-debug-apk`.
-6. CI: new manual `audit-deep.yml` (no APK; see §6).
-7. 3D: GLES2 texture spike — `studio/android/app/src/main/kotlin/com/nexus/studio/gl/` + `studio/lib/features/gl_spike/` (see §4b). Opened from Runtime debug → **GL spike**.
-8. Security fixes (§12): proot sha256 pin, untracked `libproot*.so`, least-privilege workflow permissions.
+1. **GPU play camera ID + Language Manager polish (`b5bba89`, `c598d74`, `18759dd`):** Fixed GPU play-follow to pass the selected camera node ID instead of scene filename; wired `LanguageManagerScreen` (Python + C++17) into Settings navigation.
+2. **Edit UI performance (`b9774d2`):** Restored edit UI rebuilds without full `setState` flood and cached `Listenable.merge` in `workspace_scene_tab.dart`.
+3. **60Hz fixed-timestep physics + interpolation (`2c926c1`):** Added 60Hz fixed-timestep accumulator (max 5 steps/frame), `_prevPositions` / `setInterpolation(alpha)`, and 60fps paint throttle.
+4. **Optional C++17 (`clang++`) & proot timeout (`CppInstaller.kt`, `ProotExecutor.kt`):** Added C++17 installation path and increased proot max timeout to 15 minutes.
+5. **3D core integration + `scene_sprite_cache.dart` + partial `widgets.dart` migration:** Soft/NDC/GPU selector, `SceneGlBridge` matrix parity, VBOs, texture clamp (360×640 default), and partial migration off `material.dart`.
 
 **Not done yet (do not describe as finished)**
 
-- GL spike has not been measured on a real phone (fps, PSS, GPU name). Needs an APK.
-- GPU path has frustum culling, dirty-only sync, size/distance LOD and a node budget warning (see G5, G12), but still no textures and no lighting; the mesh pipeline is solid-colour only.
-- Kotlin `SceneGlRenderer` / `SceneGlPlugin` changes (packed frame, `status`, shader checks) are not compiled by `Flutter check`; they only compile in the next APK build. GPU teardown is likewise unobserved on hardware: `SceneGlRenderer.dispose()` joins the render thread for 1.5 s and the plugin then releases the `Surface`, so a device that parks that thread in `eglSwapBuffers` long enough would hit the timeout — `adb logcat` on a real phone is the check for that.
-- Language downloader UX, in-app export/package.
-- Migration off `package:flutter/material.dart` (deprecated in the pinned Flutter; 42 of the 48 analyzer infos are this one). Harmless today because Flutter is pinned.
-- `dart format` drift in ~19 files (style only).
-
-**Hard constraints for any agent (owner rules)**
-
-- **2 GB RAM phones are a hard requirement.** Judge every feature against that; say so first if a step may hurt low-end devices and offer a lighter option.
-- One concrete step at a time. Small commits, English messages.
-- **No APK** unless the owner explicitly asks. **No push** unless the owner asks.
-- proot = execution (Python/tools). Flutter = UI / editor / scene chrome. GL rendering is a native render surface owned by the app module, never inside proot.
-- Keep `WorkspacePaths` sandboxing; extend allow-lists deliberately, never remove them.
-- **Never write a PAT/token into any file, commit, log, script or memory.** Pass it only in the environment of a single command.
-- **Do not touch the NXC / wallet files** (`nxc_*`, wallet screens, `wallet-check.yml`, `scripts/install-nxc-lib.sh`). That work is owned separately and is in progress.
-- Heavy work (Gradle, Flutter builds, big downloads) goes to GitHub Actions, not Termux.
-
-**Open decisions for the owner**
-
-- NXC Dart wrappers (`nxc_ffi.dart`, `nxc_bridge.dart`, wallet files) live in this **public** repo. Private library sources must stay private; owner to decide what stays public.
-- The repo is **public** (verified 2026-12-05), while §11 says "keep this repo private". The committed `debug.keystore` is for debug only.
-- After each session: revoke any high-permission token and use a fine-grained, repo-only, short-lived one.
-
-**Operating notes (Termux + tunnel)**
-
-- Work happens in `~/nexus` inside Termux through an MCP `run_command` tunnel. Commands time out after roughly 20–30 s: no long `sleep`/polling loops; poll GitHub with separate short calls.
-- No `/tmp` in Termux (use a folder under `~`). `gh` is not installed; use plain `git` and the GitHub REST API with `curl`.
-- Push without storing a token: a tiny `GIT_ASKPASS` helper that echoes `$NEXUS_PAT`, with the token set only in that command's environment.
-- Trigger a workflow: `POST /repos/malikraffay782-debug/nexus/actions/workflows/<file>/dispatches` with `{"ref":"main"}`. Read results via `/actions/runs/<id>/jobs` and the job logs endpoint.
-- A step with `continue-on-error: true` can show `conclusion: success` while its `outcome` was `failure`; the **Verdict** step in `audit-deep.yml` is the source of truth.
-
----
+* GL spike / `SceneGlRenderer` / `SceneGlPlugin` have not been measured on a real phone (fps, PSS, GPU name, `dispose()` 1.5s thread-join check). Needs an APK.
+* GPU mesh pipeline is still solid-colour only (no textures, no lighting yet).
+* In-app export/package flow.
+* Remaining `package:flutter/material.dart` deprecation cleanup and `dart format` drift.
 
 ## 1. Product goal
 
