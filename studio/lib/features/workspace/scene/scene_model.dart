@@ -156,6 +156,7 @@ class SceneNode {
     this.fov = defaultFov,
     this.near = defaultNear,
     this.far = defaultFar,
+    this.parentId = '',
   });
 
   static const double defaultZ = 0;
@@ -196,6 +197,8 @@ class SceneNode {
   final double near;
   /// Far clip plane (camera nodes).
   final double far;
+  /// Optional parent node id for hierarchical transforms. Empty = root.
+  final String parentId;
 
   bool get hasPoints => points != null && points!.length >= 3;
 
@@ -293,6 +296,8 @@ class SceneNode {
     if (meshId.isNotEmpty) map['mesh'] = meshId;
     final spr = SceneSprites.normalize(sprite);
     if (spr.isNotEmpty) map['sprite'] = spr;
+    final pid = parentId.trim();
+    if (pid.isNotEmpty) map['parentId'] = pid;
     return map;
   }
 
@@ -360,6 +365,7 @@ class SceneNode {
       fov: fov.clamp(1.0, 179.0),
       near: near,
       far: far,
+      parentId: (json['parentId'] as String?)?.trim() ?? '',
     );
   }
 
@@ -391,6 +397,7 @@ class SceneNode {
     double? fov,
     double? near,
     double? far,
+    String? parentId,
   }) {
     return SceneNode(
       id: id ?? this.id,
@@ -412,6 +419,7 @@ class SceneNode {
       fov: fov ?? this.fov,
       near: near ?? this.near,
       far: far ?? this.far,
+      parentId: parentId ?? this.parentId,
     );
   }
 }

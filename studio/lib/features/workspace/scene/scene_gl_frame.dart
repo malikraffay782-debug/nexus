@@ -138,19 +138,27 @@ class SceneGlFramePacker {
         ? cam.stageH * 0.5 / tanHalfFov
         : 0.0;
     final lodMinDepth = cam.near > 1e-3 ? cam.near : 1e-3;
+    final byId = <String, SceneNode>{};
+    for (final n in doc.nodes) {
+      byId[n.id] = n;
+    }
+
     for (final node in doc.nodes) {
       if (node.isCamera) continue;
       if (count >= maxNodes) break;
 
-      final off = play.runtimeOffset(node);
       final w = _size(node.w);
       final h = _size(node.h);
       final d = (node.zDepth.isFinite && node.zDepth > 1e-3)
           ? node.zDepth
           : minDepthPx;
-      final left = node.x + off.dx;
-      final top = node.y + off.dy;
-      final cz = play.worldZ(node);
+      final pose = _resolveWorldPose(node, byId, play, w, h);
+      final left = pose.left;
+      final top = pose.top;
+      final cz = pose.cz;
+      final rx = pose.rx;
+      final ry = pose.ry;
+      final rz = pose.rz;
 
       if (!SceneProject.aabbVisible(
         cam,
@@ -183,7 +191,7 @@ class SceneGlFramePacker {
       final meshIndex = table.putIfAbsent(mesh, () => table.length);
 
       final o = vpFloats + count * nodeStride;
-      _writeModel(o, cx, cy, cz, w, h, d, node.rx, node.ry, node.rz);
+      _writeModel(o, cx, cy, cz, w, h, d, rx, ry, rz);
 
       final c = node.color;
       _buf[o + colorOffset] = ((c >> 16) & 0xFF) / 255.0;
@@ -202,6 +210,91 @@ class SceneGlFramePacker {
   }
 
   static double _size(double v) => (v.isFinite && v > 0) ? v : 1.0;
+
+  /// Resolves world pose across parentId chain (cycle-safe, max depth 16).
+  ({double left, double top, double cz, double rx, double ry, double rz})
+      _resolveWorldPose(
+    SceneNode node,
+    Map<String, SceneNode> byId,
+    ScenePlayState play,
+    double w,
+    double h,
+  ) {
+    final off = play.runtimeOffset(node);
+    var left = node.x + off.dx;
+    var top = node.y + off.dy;
+    var cz = play.worldZ(node);
+    if (node.parentId.isEmpty) {
+      return (left: left, top: top, cz: cz, rx: node.rx, ry: node.ry, rz: node.rz);
+    }
+
+    var cx = left + w * 0.5;
+    var cy = top + h * 0.5;
+    var rx = node.rx;
+    var ry = node.ry;
+    var rz = node.rz;
+
+    final visited = <String>{node.id};
+    var pid = node.parentId;
+    for (var depth = 0; depth < 16 && pid.isNotEmpty; depth++) {
+      if (!visited.add(pid)) break;
+      final parent = byId[pid];
+      if (parent == null) break;
+
+      final pOff = play.runtimeOffset(parent);
+      final pw = _size(parent.w);
+      final ph = _size(parent.h);
+      final pcx = parent.x + pOff.dx + pw * 0.5;
+      final pcy = parent.y + pOff.dy + ph * 0.5;
+      final pcz = play.worldZ(parent);
+
+      final rotated = _rotateVec(cx, cy, cz, parent.rx, parent.ry, parent.rz);
+      cx = pcx + rotated.$1;
+      cy = pcy + rotated.$2;
+      cz = pcz + rotated.$3;
+      rx = SceneNode.normalizeDegrees(rx + parent.rx);
+      ry = SceneNode.normalizeDegrees(ry + parent.ry);
+      rz = SceneNode.normalizeDegrees(rz + parent.rz);
+      pid = parent.parentId;
+    }
+
+    return (
+      left: cx - w * 0.5,
+      top: cy - h * 0.5,
+      cz: cz,
+      rx: rx,
+      ry: ry,
+      rz: rz,
+    );
+  }
+
+  (double, double, double) _rotateVec(
+    double x,
+    double y,
+    double z,
+    double rxDeg,
+    double ryDeg,
+    double rzDeg,
+  ) {
+    if (rxDeg == 0 && ryDeg == 0 && rzDeg == 0) return (x, y, z);
+    final ax = rxDeg * math.pi / 180.0;
+    final ay = ryDeg * math.pi / 180.0;
+    final az = rzDeg * math.pi / 180.0;
+    final cX = math.cos(ax), sX = math.sin(ax);
+    final cY = math.cos(ay), sY = math.sin(ay);
+    final cZ = math.cos(az), sZ = math.sin(az);
+
+    // Rx
+    final y1 = y * cX - z * sX;
+    final z1 = y * sX + z * cX;
+    // Ry
+    final x2 = x * cY + z1 * sY;
+    final z2 = -x * sY + z1 * cY;
+    // Rz
+    final x3 = x2 * cZ - y1 * sZ;
+    final y3 = x2 * sZ + y1 * cZ;
+    return (x3, y3, z2);
+  }
 
   /// R = Rz·Ry·Rx (angles in degrees), model = T · R · diag(w, −h, −d).
   void _writeModel(
