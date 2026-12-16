@@ -226,38 +226,42 @@ class SceneStageCanvas extends StatelessWidget {
                     final score = ps?.score ?? 0;
                     final deaths = ps?.deaths ?? 0;
                     final gravOn = play.gravityEnabled;
-                    return Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _hudPill(
-                          key: const ValueKey('play_hud_score'),
-                          icon: Icons.monetization_on_outlined,
-                          label: 'Score: $score',
-                          color: Colors.amber.shade800,
-                        ),
-                        const SizedBox(width: 6),
-                        _hudPill(
-                          key: const ValueKey('play_hud_deaths'),
-                          icon: Icons.heart_broken_outlined,
-                          label: 'Deaths: $deaths',
-                          color: deaths > 0
-                              ? Colors.red.shade700
-                              : Colors.blueGrey.shade700,
-                        ),
-                        const SizedBox(width: 6),
-                        GestureDetector(
-                          key: const ValueKey('play_hud_gravity'),
-                          behavior: HitTestBehavior.opaque,
-                          onTap: play.toggleGravity,
-                          child: _hudPill(
-                            icon: Icons.south,
-                            label: gravOn ? 'Grav: ON' : 'Grav: OFF',
-                            color: gravOn
-                                ? Colors.deepPurple.shade600
-                                : Colors.blueGrey.shade800,
+                    return ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: (width - 20).clamp(120.0, 600.0),
+                      ),
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          _hudPill(
+                            key: const ValueKey('play_hud_score'),
+                            icon: Icons.monetization_on_outlined,
+                            label: 'Score: $score',
+                            color: Colors.amber.shade800,
                           ),
-                        ),
-                      ],
+                          _hudPill(
+                            key: const ValueKey('play_hud_deaths'),
+                            icon: Icons.heart_broken_outlined,
+                            label: 'Deaths: $deaths',
+                            color: deaths > 0
+                                ? Colors.red.shade700
+                                : Colors.blueGrey.shade700,
+                          ),
+                          GestureDetector(
+                            key: const ValueKey('play_hud_gravity'),
+                            behavior: HitTestBehavior.opaque,
+                            onTap: play.toggleGravity,
+                            child: _hudPill(
+                              icon: Icons.south,
+                              label: gravOn ? 'Grav: ON' : 'Grav: OFF',
+                              color: gravOn
+                                  ? Colors.deepPurple.shade600
+                                  : Colors.blueGrey.shade800,
+                            ),
+                          ),
+                        ],
+                      ),
                     );
                   },
                 ),

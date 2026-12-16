@@ -35,7 +35,7 @@ void main() {
         home: Scaffold(
           body: SceneStageCanvas(
             doc: doc,
-            width: 300,
+            width: 480,
             height: 500,
             scaleX: 0.5,
             scaleY: 0.5,
