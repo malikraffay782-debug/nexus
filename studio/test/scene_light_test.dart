@@ -45,8 +45,8 @@ void main() {
   test('SceneGlController sends setLight only when light changes', () async {
     final ctrl = SceneGlController();
     await ctrl.initialize();
-    final play = ScenePlayState();
     final doc = SceneDoc(name: 's', lightX: 1.0, ambient: 0.5);
+    final play = ScenePlayState.fromDoc(doc);
 
     await ctrl.syncScene(doc, play);
     await ctrl.syncScene(doc, play);

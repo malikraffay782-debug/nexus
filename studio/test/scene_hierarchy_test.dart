@@ -40,11 +40,11 @@ void main() {
       h: 20,
       parentId: 'p1',
     );
-    final doc = SceneDoc(width: 800, height: 600, nodes: const [parent, child]);
+    final doc = SceneDoc(name: 't', width: 800, height: 600, nodes: const [parent, child]);
     final frame = SceneGlFramePacker().pack(
       cam: SceneGlFramePacker.cameraFor(doc),
       doc: doc,
-      play: ScenePlayState(),
+      play: ScenePlayState.fromDoc(doc),
     );
     expect(frame.nodeCount, 2);
     final cOff = SceneGlFramePacker.vpFloats + SceneGlFramePacker.nodeStride;
@@ -55,11 +55,11 @@ void main() {
   test('SceneGlFramePacker breaks cyclic parentId safely', () {
     const a = SceneNode(id: 'a', type: 'prop', name: 'A', x: 10, y: 10, parentId: 'b');
     const b = SceneNode(id: 'b', type: 'prop', name: 'B', x: 20, y: 20, parentId: 'a');
-    final doc = SceneDoc(width: 800, height: 600, nodes: const [a, b]);
+    final doc = SceneDoc(name: 't', width: 800, height: 600, nodes: const [a, b]);
     final frame = SceneGlFramePacker().pack(
       cam: SceneGlFramePacker.cameraFor(doc),
       doc: doc,
-      play: ScenePlayState(),
+      play: ScenePlayState.fromDoc(doc),
     );
     expect(frame.nodeCount, 2);
   });
