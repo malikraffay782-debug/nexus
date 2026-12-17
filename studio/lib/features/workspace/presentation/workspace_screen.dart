@@ -1,3 +1,5 @@
+import 'package:nexus_studio/services/embedded_runtime.dart';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -118,6 +120,9 @@ class _WorkspaceView extends ConsumerStatefulWidget {
 class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
   late final RunSessionController _runCtrl;
   late final SceneBridgeController _sceneBridge;
+  StreamSubscription<RuntimeOutputChunk>? _outputSub;
+  final StringBuffer _liveStdout = StringBuffer();
+  static const int _maxLiveStdoutChars = 65536;
   TabController? _tabCtrl;
   bool _sceneDirty = false;
 
@@ -129,10 +134,24 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
     _runCtrl = RunSessionController(const DefaultRunGateway());
     _sceneBridge = SceneBridgeController();
     _runCtrl.addListener(_onRunForBridge);
+    _outputSub = EmbeddedRuntime.outputStream.listen(
+      (chunk) {
+        if (chunk.isStderr || chunk.chunk.isEmpty) return;
+        if (_liveStdout.length >= _maxLiveStdoutChars) return;
+        final room = _maxLiveStdoutChars - _liveStdout.length;
+        final slice = chunk.chunk.length <= room
+            ? chunk.chunk
+            : chunk.chunk.substring(0, room);
+        _liveStdout.write(slice);
+        _sceneBridge.ingestOutput(_liveStdout.toString());
+      },
+      onError: (_) {},
+    );
   }
 
   @override
   void dispose() {
+    _outputSub?.cancel();
     _runCtrl.removeListener(_onRunForBridge);
     _sceneBridge.dispose();
     _runCtrl.detach();
@@ -143,6 +162,7 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
   void _onRunForBridge() {
     final s = _runCtrl.state;
     if (s.phase == RunPhase.starting) {
+      _liveStdout.clear();
       _sceneBridge.resetOutputCursor();
       return;
     }
