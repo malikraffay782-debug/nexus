@@ -39,7 +39,11 @@ class _RuntimeDebugScreenState extends ConsumerState<RuntimeDebugScreen> {
     super.initState();
     // IndexedStack builds this tab on cold start. Do NOT auto-hit the
     // MethodChannel here — a native failure must not take down first frame.
-    // User taps "Recheck" / Initialize when they open Runtime.
+    // A post-frame check keeps the first frame channel-free while still
+    // populating the screen without waiting for a manual "Recheck" tap.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _ready == null && !_busy) _recheck();
+    });
   }
 
   // ---------- helpers ----------

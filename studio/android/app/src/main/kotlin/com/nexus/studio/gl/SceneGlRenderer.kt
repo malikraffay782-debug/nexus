@@ -415,7 +415,15 @@ class SceneGlRenderer(
             drawCount++
         }
 
-        for (i in 0 until drawCount.coerceAtMost(frame.count)) {
+        // Pass 2 must draw the first `drawCount` *drawable* nodes, not the
+        // first `drawCount` indices: pass 1 `continue`s past nodes whose
+        // mesh is not cached yet, so an index-prefix loop would skip later
+        // valid nodes whenever an early node has no mesh (init/teardown
+        // race). `i` stays the frame node index so texture lookup is
+        // unaffected.
+        var drawn = 0
+        for (i in 0 until frame.count) {
+            if (drawn >= drawCount) break
             val o = VP_FLOATS + i * NODE_STRIDE
             val meshId = frame.meshes.getOrNull(data[o + MESH_OFFSET].toInt()) ?: "crate"
             val mesh = meshCache[meshId] ?: meshCache["crate"] ?: continue
@@ -448,6 +456,7 @@ class SceneGlRenderer(
             GLES20.glVertexAttribPointer(aNormalLoc, 3, GLES20.GL_FLOAT, false, 32, 12)
             GLES20.glVertexAttribPointer(aUvLoc, 2, GLES20.GL_FLOAT, false, 32, 24)
             GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, mesh.vertexCount)
+            drawn++
         }
 
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)

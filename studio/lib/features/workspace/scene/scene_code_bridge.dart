@@ -109,7 +109,17 @@ class SceneBridgeParser {
 
 class SceneBridgeController extends ChangeNotifier {
   final List<SceneBridgeCommand> _pending = [];
-  int _lastLength = 0;
+
+  /// A trailing line that has not seen its `\n` yet. Commands can be split
+  /// across native stdout flushes (4 KB / 33 ms batches), so the incomplete
+  /// tail is held here until the rest arrives instead of being parsed (and
+  /// silently dropped) on its own.
+  final StringBuffer _carry = StringBuffer();
+
+  /// Upper bound for the unterminated tail. A real `@nexus:` line is well
+  /// under this; anything longer is line-buffered garbage whose head can be
+  /// dropped without losing a command that starts near the end.
+  static const int _maxCarryChars = 4096;
 
   List<SceneBridgeCommand> drain() {
     if (_pending.isEmpty) return const [];
@@ -118,19 +128,38 @@ class SceneBridgeController extends ChangeNotifier {
     return copy;
   }
 
+  /// Start of a new run: drop any partial line and any queued commands.
   void resetOutputCursor() {
-    _lastLength = 0;
+    _carry.clear();
     _pending.clear();
   }
 
-  void ingestOutput(String stdoutText) {
-    if (stdoutText.length < _lastLength) {
-      _lastLength = 0;
+  /// Feed NEW stdout text — the delta since the previous call, not the
+  /// whole buffer. Complete lines are parsed immediately; an unterminated
+  /// tail is carried over so a command split across two chunks still runs
+  /// exactly once, when its newline arrives.
+  void ingestOutput(String newText) {
+    if (newText.isEmpty) return;
+    _carry.write(newText);
+    final all = _carry.toString();
+    final lastNl = all.lastIndexOf('\n');
+    if (lastNl < 0) {
+      // No complete line yet — keep only a bounded tail.
+      if (all.length > _maxCarryChars) {
+        _carry
+          ..clear()
+          ..write(all.substring(all.length - _maxCarryChars));
+      }
+      return;
     }
-    if (stdoutText.length == _lastLength) return;
-    final delta = stdoutText.substring(_lastLength);
-    _lastLength = stdoutText.length;
-    final parsed = SceneBridgeParser.parseLines(delta);
+    final complete = all.substring(0, lastNl + 1);
+    final rest = all.substring(lastNl + 1);
+    _carry
+      ..clear()
+      ..write(rest.length > _maxCarryChars
+          ? rest.substring(rest.length - _maxCarryChars)
+          : rest);
+    final parsed = SceneBridgeParser.parseLines(complete);
     if (parsed.isEmpty) return;
     _pending.addAll(parsed);
     notifyListeners();

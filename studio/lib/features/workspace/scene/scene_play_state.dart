@@ -158,7 +158,7 @@ class ScenePlayState {
   bool isCollected(String nodeId) => _collectedIds.contains(nodeId);
 
   Offset? _spawnPos;
-  double _spawnZ = 0.0;
+  double? _spawnZ;
 
   /// Max simulation step (avoids huge jumps after a hitch). ~1/20 s.
   static const double maxDt = 1.0 / 20.0;
@@ -265,7 +265,7 @@ class ScenePlayState {
       _positions[id] = _spawnPos!;
       _prevPositions[id] = _spawnPos!;
       _velocities[id] = Offset.zero;
-      _playerZ = _spawnZ;
+      _playerZ = _spawnZ ?? _playerZ;
       _zPositions[id] = _playerZ;
       _prevZPositions[id] = _playerZ;
       _playerZVel = 0;
@@ -410,7 +410,10 @@ class ScenePlayState {
 
     final prev = pos;
     final prevZ = _playerZ;
+    // Capture the spawn pose once, XY and Z together — respawn without a
+    // checkpoint must restore the authored Z, not snap to 0.
     _spawnPos ??= pos;
+    _spawnZ ??= _playerZ;
     if (gravity > 0) {
       if (jump && _isGrounded) {
         vel = Offset(vel.dx, -jumpSpeed);
@@ -561,7 +564,7 @@ class ScenePlayState {
           _positions[playerId] = _spawnPos!;
           _prevPositions[playerId] = _spawnPos!;
           _velocities[playerId] = Offset.zero;
-          _playerZ = _spawnZ;
+          _playerZ = _spawnZ ?? _playerZ;
           _zPositions[playerId] = _playerZ;
           _prevZPositions[playerId] = _playerZ;
           _playerZVel = 0;

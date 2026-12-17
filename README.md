@@ -23,18 +23,19 @@ This README is for **humans and agents** continuing the project. Prefer small st
 | App | Flutter Studio + embedded proot runtime (Python + optional C++17 `clang++`). Projects, file tree, code editor, run panel, Language Manager (Settings), and scene editor (Soft/NDC/GPU) all working. |
 | 3D | Scene view defaults to CPU wireframe (`CustomPainter`, Soft↔NDC). Optional GPU path (`SceneGl`) renders via GLES2 with LRU mesh cache, node/vertex/index caps, and CPU fallback. Play loop runs 60Hz fixed-timestep physics + interpolation (`ScenePlayController` / `ScenePlayState`, 60fps paint throttle). |
 | CI | `Flutter check`, `Native check` (Kotlin compile + JUnit) and `Wallet check` green on `main` (`748401e`). `audit-deep.yml` is red only on 44 info-level lints (38 `material.dart` deprecations, 6 unnecessary imports) plus `dart format` drift; no errors or warnings. `build-debug-apk.yml` is manual. Flutter pinned to **3.50.2**. |
-| Bugs | §11 list: all FIXED except **B25** (GPU mesh, intentional foundation gap). New in 2026-12-16 review: **B28** (stop latch blocked later runs) and **B29** (unhandled checkpoint-save error) both FIXED. |
+| Bugs | §11 list: all FIXED except **B25** (GPU mesh, intentional foundation gap). 2026-12-17 APK field report: **B30** (`@nexus:` bridge lost commands), **B31** (respawn forced Z=0), **B32** (GL drew wrong nodes when a mesh was missing), **B33** (Runtime tab never auto-checked) — all FIXED in §11.8, pending device verification. |
 | Security | §12: proot download sha256-pinned, proot `.so` files untracked, workflows run with `contents: read`. |
 | APK | Not built for latest `main` yet. Build only when the owner says "APK ready karo". |
 
 **What was done most recently (newest first)**
 
-1. **Stop latch fix + native CI (`748401e`):** `StopGate` scopes the stop flag to a run (idle stop expires after 5 s and fires once), so one Stop no longer cancels every later run. Checkpoint save errors are caught in `scene_play_controller.dart`. New `native-check.yml` compiles Kotlin and runs `StopGateTest` (5 JUnit tests). `wallet-check.yml` pinned to Flutter 3.50.2 with `contents: read`. README GPU notes synced.
-2. **GPU play camera ID + Language Manager polish (`b5bba89`, `c598d74`, `18759dd`):** Fixed GPU play-follow to pass the selected camera node ID instead of scene filename; wired `LanguageManagerScreen` (Python + C++17) into Settings navigation.
-3. **Edit UI performance (`b9774d2`):** Restored edit UI rebuilds without full `setState` flood and cached `Listenable.merge` in `workspace_scene_tab.dart`.
-4. **60Hz fixed-timestep physics + interpolation (`2c926c1`):** Added 60Hz fixed-timestep accumulator (max 5 steps/frame), `_prevPositions` / `setInterpolation(alpha)`, and 60fps paint throttle.
-5. **Optional C++17 (`clang++`) & proot timeout (`CppInstaller.kt`, `ProotExecutor.kt`):** Added C++17 installation path and increased proot max timeout to 15 minutes.
-6. **3D core integration + `scene_sprite_cache.dart` + partial `widgets.dart` migration:** Soft/NDC/GPU selector, `SceneGlBridge` matrix parity, VBOs, texture clamp (360×640 default), and partial migration off `material.dart`.
+1. **APK field-report fixes (B30–B33, §11.8):** Scene `@nexus:` bridge now ingests only new stdout (line-carry buffer, no cursor against a trimmed window), so commands past 64 KB and commands split across native flushes run; respawn without a checkpoint restores spawn Z; GL pass 2 draws the first N drawable nodes instead of an index prefix; Runtime tab auto-checks status once after first frame. Regression tests: `spawn_z_respawn_test.dart`, rewritten `live_bridge_buffer_test.dart`.
+2. **Stop latch fix + native CI (`748401e`):** `StopGate` scopes the stop flag to a run (idle stop expires after 5 s and fires once), so one Stop no longer cancels every later run. Checkpoint save errors are caught in `scene_play_controller.dart`. New `native-check.yml` compiles Kotlin and runs `StopGateTest` (5 JUnit tests). `wallet-check.yml` pinned to Flutter 3.50.2 with `contents: read`. README GPU notes synced.
+3. **GPU play camera ID + Language Manager polish (`b5bba89`, `c598d74`, `18759dd`):** Fixed GPU play-follow to pass the selected camera node ID instead of scene filename; wired `LanguageManagerScreen` (Python + C++17) into Settings navigation.
+4. **Edit UI performance (`b9774d2`):** Restored edit UI rebuilds without full `setState` flood and cached `Listenable.merge` in `workspace_scene_tab.dart`.
+5. **60Hz fixed-timestep physics + interpolation (`2c926c1`):** Added 60Hz fixed-timestep accumulator (max 5 steps/frame), `_prevPositions` / `setInterpolation(alpha)`, and 60fps paint throttle.
+6. **Optional C++17 (`clang++`) & proot timeout (`CppInstaller.kt`, `ProotExecutor.kt`):** Added C++17 installation path and increased proot max timeout to 15 minutes.
+7. **3D core integration + `scene_sprite_cache.dart` + partial `widgets.dart` migration:** Soft/NDC/GPU selector, `SceneGlBridge` matrix parity, VBOs, texture clamp (360×640 default), and partial migration off `material.dart`.
 
 **Not done yet (do not describe as finished)**
 
@@ -469,6 +470,15 @@ Severity: **H** = blocks stability / 3D / 2 GB phones, **M** = real bug or clear
 6. ~~All listed bug-hunt items~~ **DONE** (B25 is intentional foundation gap).
 
 *Update status of an item when it is fixed (add the commit hash).*
+
+### 11.8 APK field report — 2026-12-17 (fixes this round)
+
+| ID | Area | Finding | Fix | Status |
+|----|------|---------|-----|--------|
+| B30 | Scene bridge (`scene_code_bridge.dart`, `workspace_screen.dart`) | Bridge re-fed a front-trimmed 64 KB buffer through a length cursor: commands past 64 KB were dropped, cursor misaligned after trim, finish re-parsed whole run (double-run), commands split across native 4 KB/33 ms flushes lost. | Delta-only ingest with line-carry (≤4 KB); pending text flushed on 64 ms debounce; reset on run start; no full re-ingest at finish. | FIXED (needs device check) |
+| B31 | Scene play (`scene_play_state.dart`) | `_spawnZ` never assigned; respawn (no checkpoint) and hazard respawn forced player Z to 0, so 3D-depth players lost hazard/ground alignment. | Capture spawn Z beside spawn position; respawn restores it. Test: `spawn_z_respawn_test.dart`. | FIXED |
+| B32 | GL renderer (`SceneGlRenderer.kt`) | Pass 1 skipped nodes with no cached mesh, but pass 2 drew the first N *indices*, so later valid nodes vanished during init/teardown races. | Pass 2 draws the first N drawable nodes (`drawn` counter). Visual only. | FIXED (needs device check) |
+| B33 | Runtime tab (`runtime_debug_screen.dart`) | Status stayed 'Checking…' until the user tapped Recheck. | Post-frame auto `_checkStatus()` once (keeps MethodChannel out of first frame). | FIXED |
 
 ---
 
