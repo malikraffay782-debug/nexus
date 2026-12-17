@@ -5,6 +5,7 @@ import 'scene_budget.dart';
 import 'scene_model.dart';
 import 'scene_play_state.dart';
 import 'scene_project.dart';
+import 'scene_sprites.dart';
 
 /// One packed frame for the native GL renderer (see [SceneGlFramePacker]).
 class SceneGlFrame {
@@ -12,6 +13,7 @@ class SceneGlFrame {
     required this.data,
     required this.nodeCount,
     required this.meshes,
+    this.nodeSpriteKeys = const [],
   });
 
   /// `[0..15]` view-projection, then [nodeCount] records of
@@ -22,6 +24,9 @@ class SceneGlFrame {
 
   /// Mesh id table; each node record stores an index into this list.
   final List<String> meshes;
+
+  /// Normalized sprite keys in exact packed-record order (matches Kotlin indices).
+  final List<String> nodeSpriteKeys;
 }
 
 /// Packs the scene into one [Float32List] so Kotlin only has to draw.
@@ -97,6 +102,9 @@ class SceneGlFramePacker {
     SceneDoc doc,
     ScenePlayState play, {
     String? preferredId,
+    double yawOffset = 0,
+    double pitchOffset = 0,
+    double zoomOffset = 0,
   }) {
     final fit = fitStageCam(doc);
     final cam = SceneCamFrame.fromNodes(
@@ -109,6 +117,7 @@ class SceneGlFramePacker {
     final center = play.playerCenter(doc);
     if (center == null) return cam;
     final eyeZ = play.playerZ + (cam.cz - play.playerAuthoredZ);
+    cam = cam.withOrbit(yawOffset, pitchOffset, dZoom: zoomOffset);
     return cam.withEyeXyz(center.dx, center.dy, eyeZ);
   }
 
@@ -126,6 +135,7 @@ class SceneGlFramePacker {
     }
 
     final table = _table..clear();
+    final spriteKeys = <String>[];
     var count = 0;
     // LOD scale: true on-screen pixels per stage unit at depth 1, so a node of
     // size s at depth d covers about s * lodK / d pixels (1:1 at the stage-fit
@@ -199,6 +209,7 @@ class SceneGlFramePacker {
       _buf[o + colorOffset + 2] = (c & 0xFF) / 255.0;
       _buf[o + colorOffset + 3] = ((c >> 24) & 0xFF) / 255.0;
       _buf[o + meshOffset] = meshIndex.toDouble();
+      spriteKeys.add(SceneSprites.normalize(node.sprite));
       count++;
     }
 
@@ -206,6 +217,7 @@ class SceneGlFramePacker {
       data: Float32List.sublistView(_buf, 0, vpFloats + count * nodeStride),
       nodeCount: count,
       meshes: table.keys.toList(growable: false),
+      nodeSpriteKeys: spriteKeys,
     );
   }
 

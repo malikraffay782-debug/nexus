@@ -133,7 +133,7 @@ class SceneGlController extends ChangeNotifier {
     }
 
     if (sprites != null) {
-      await _syncNodeTextures(doc, sprites);
+      await _syncNodeTextures(doc, sprites, packedSpriteKeys: frame.nodeSpriteKeys);
     }
   }
 
@@ -168,11 +168,12 @@ class SceneGlController extends ChangeNotifier {
     }
   }
 
-  Future<void> _syncNodeTextures(SceneDoc doc, SceneSpriteCache sprites) async {
+  Future<void> _syncNodeTextures(SceneDoc doc, SceneSpriteCache sprites, {List<String>? packedSpriteKeys}) async {
     final active = <String>{};
     final perNode = <String>[];
-    for (final node in doc.nodes) {
-      final key = SceneSprites.normalize(node.sprite);
+    final keys = packedSpriteKeys ??
+        doc.nodes.map((n) => SceneSprites.normalize(n.sprite)).toList(growable: false);
+    for (final key in keys) {
       if (key.isEmpty) {
         perNode.add('');
         continue;
