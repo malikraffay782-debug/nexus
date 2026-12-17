@@ -39,12 +39,12 @@ class SceneStagePainter extends CustomPainter {
     const double step = 160;
 
     void drawSeg(double x1, double z1, double x2, double z2) {
-      final p1 = SceneProject.projectForWire(cam, x1, floorY, z1, mode: projectionMode);
-      final p2 = SceneProject.projectForWire(cam, x2, floorY, z2, mode: projectionMode);
-      if (p1 == null || p2 == null) return;
+      final p1 = SceneProject.projectForWire(cam, x1, floorY, z1, mode: projectMode);
+      final p2 = SceneProject.projectForWire(cam, x2, floorY, z2, mode: projectMode);
+      if (!p1.visible || !p2.visible) return;
       canvas.drawLine(
-        Offset(p1.dx * sx, p1.dy * sy),
-        Offset(p2.dx * sx, p2.dy * sy),
+        Offset(p1.x * sx, p1.y * sy),
+        Offset(p2.x * sx, p2.y * sy),
         _grid3dPaint,
       );
     }
@@ -58,6 +58,8 @@ class SceneStagePainter extends CustomPainter {
   }
 
   SceneStagePainter({
+    this.camYawOffset = 0,
+    this.camPitchOffset = 0,
     required this.doc,
     this.selectedId,
     this.editPointIndex,
@@ -157,6 +159,12 @@ class SceneStagePainter extends CustomPainter {
         stageH: doc.height.toDouble(),
         preferredId: selectedId,
       );
+      if (cam != null) {
+        cam = cam.withOrbit(camYawOffset, camPitchOffset);
+        if (doc.showGrid) {
+          _paint3dFloorGrid(canvas, size, cam);
+        }
+      }
       if (cam != null) {
         final center = playState?.playerCenter(doc);
         final ps = playState;

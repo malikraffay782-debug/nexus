@@ -1,18 +1,30 @@
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_model.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_play_controller.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_project.dart';
 
+class _TestVsync implements TickerProvider {
+  @override
+  Ticker createTicker(TickerCallback onTick) => Ticker(onTick);
+}
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('SceneDoc.starter nodes are in front of camera (not all culled)', () {
-    final doc = SceneDoc.starter();
-    final cam = SceneCamFrame.fromNodes(doc.nodes);
+    final doc = SceneDoc.starter('demo');
+    final cam = SceneCamFrame.fromNodes(
+      doc.nodes,
+      stageW: doc.width.toDouble(),
+      stageH: doc.height.toDouble(),
+    );
     expect(cam, isNotNull);
     expect(cam!.cz, lessThan(0));
 
     int visibleSoft = 0;
     for (final n in doc.nodes) {
-      if (n.kind == SceneNodeKind.camera) continue;
+      if (n.isCamera) continue;
       final ok = SceneProject.aabbVisible(
         cam,
         n.x,
@@ -20,8 +32,8 @@ void main() {
         n.w,
         n.h,
         n.z,
-        n.zDepth,
-        mode: SceneProjectionMode.soft,
+        zDepth: n.zDepth,
+        mode: SceneProjectMode.soft,
       );
       if (ok) visibleSoft++;
     }
@@ -29,7 +41,7 @@ void main() {
   });
 
   test('ScenePlayController camera orbit clamps and resets on stop', () {
-    final ctrl = ScenePlayController();
+    final ctrl = ScenePlayController(_TestVsync());
     addTearDown(ctrl.dispose);
 
     ctrl.adjustCameraOrbit(120, -90);
