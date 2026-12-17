@@ -509,3 +509,31 @@ Read-only review of manifest, Gradle, workflows, scripts, Kotlin runtime and `Wo
 | G8 | Low | GL camera ignores `rx/ry/rz` (CPU NDC path supports them). | **FIXED** — `cameraFor` + packer VP use camera node Euler; parity test |
 | G9 | Low | Both renderers keep drawing when backgrounded; EGL fail silent. | **FIXED** — pause/resume on SceneGl + GlSpike; `lastError` on SceneGl EGL init fail; play-path GPU sync throttled ~30 fps |
 
+<!-- nexus-status:start -->
+## Current Status & Implemented Features
+
+> **Latest verified commits on `main`:** `Flutter check` [`22ce386`](https://github.com/malikraffay782-debug/nexus/actions/runs/50020735155) · `Native check` [`20e983d`](https://github.com/malikraffay782-debug/nexus/actions/runs/49995409083)
+
+### Runtime & Studio
+- **On-device Linux runtime (`proot`)**: Python `3.14.10` verified on-device via `PythonInstaller.kt` (per-package `dpkg` with `</dev/null`, `timeout 30`, `dpkg-deb -x` fallback, 90s wall-clock deadline, and multi-mirror fallback).
+- **Multi-language Runner**: `Python 3` & `C++17` support via `LanguageRegistry`, `ProjectSettings`, and `ProjectSettingsSheet`.
+- **Built-in Terminal & Package Manager**: Integrated `Terminal` tab (`TerminalController` + `WorkspaceTerminalTab`) and `PackageInstallerSheet`.
+- **Dedicated Output Tab**: Full-screen `WorkspaceOutputTab` with ANSI SGR colors, lightweight auto-coloring for plain Python/scene output lines, red `stderr` block, and `Stop` / `Copy` / `Clear` actions.
+
+### 3D Stage & Unity-Style Camera
+- **Live Scene ↔ Code Bridge**: `proot` stdout commands (`@nexus:gravity|jump|steer|move|score|add_score|checkpoint|respawn`) wired to `ScenePlayState` with `.nexus/scene_state.json` snapshot.
+- **Play HUD**: Compact `Score`, `Deaths`, `Grav: ON/OFF` HUD and `JUMP` control (`Space` key supported).
+- **Real 3D Depth & Floor Grid**: Fixed `SceneDoc.starter` camera depth (`z: -500`), 3D `zDepth` on starter crates (`120`/`140`), and lightweight 15-line XZ perspective floor grid in `SceneStagePainter`.
+- **Unity-Style Camera Controls (no arrow buttons)**:
+  - **1-finger drag** on the Play stage to orbit (`yaw` / `pitch`).
+  - **2-finger pinch** to zoom camera depth (`camZoomOffset`, clamped `-400..+350`).
+  - **Corner 3D XYZ Axis Gizmo** (`SceneAxisGizmo`, `48×48`) rotating live with the camera; **tap once** to reset orbit and zoom.
+
+### Low-End Device Optimizations (2 GB RAM Target)
+- `NoSplash.splashFactory` and zero-duration tab/page transitions (`_NoTransitionsBuilder`).
+- `RepaintBoundary` isolation around stage canvas, HUD, control pad, and 3D axis gizmo.
+- Reused `static final Paint` objects and scratch buffers inside `SceneStagePainter` and `_AxisGizmoPainter`.
+
+### Next Up
+- Live `stdout` streaming via Android `EventChannel` (`ProotExecutor.kt` / `RuntimePlugin.kt`).
+<!-- nexus-status:end -->
