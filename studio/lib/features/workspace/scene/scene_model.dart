@@ -543,6 +543,7 @@ class SceneDoc {
             y: 940,
             w: 720,
             h: 340,
+            zDepth: 960,
             color: 0xFF2E7D32,
           ),
           // ── sample crates ───────────────────────────────────

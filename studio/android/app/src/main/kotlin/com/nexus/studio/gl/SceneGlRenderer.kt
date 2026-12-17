@@ -335,7 +335,7 @@ class SceneGlRenderer(
     }
 
     private fun drawFrame() {
-        GLES20.glClearColor(0.05f, 0.06f, 0.09f, 1f)
+        GLES20.glClearColor(0.11f, 0.14f, 0.21f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glUseProgram(program)
         GLES20.glEnableVertexAttribArray(aPosLoc)
