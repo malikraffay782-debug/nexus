@@ -11,6 +11,9 @@ import java.util.zip.GZIPInputStream
  * Installs Termux Python by downloading .deb packages with the Android HTTP
  * stack (outside proot), resolving Pre-Depends/Depends from Packages.gz,
  * and running dpkg inside the guest in dependency order.
+ *
+ * Uses a strict wall-clock deadline and tracks dead mirrors so a blocked
+ * network fails fast instead of hanging for hours.
  */
 class PythonInstaller(
     private val context: Context,
@@ -34,6 +37,10 @@ class PythonInstaller(
             "https://packages-cf.termux.dev/apt/termux-main"
         )
         private const val PACKAGES_REL = "dists/stable/main/binary-aarch64/Packages.gz"
+        private const val CONNECT_TIMEOUT_MS = 8_000
+        private const val INDEX_READ_TIMEOUT_MS = 20_000
+        private const val DEB_READ_TIMEOUT_MS = 25_000
+        private const val OVERALL_DEADLINE_MS = 90_000L
 
         private val NEED = listOf(
             "libandroid-support",
@@ -59,12 +66,20 @@ class PythonInstaller(
     private val debsDir: File
         get() = File(context.filesDir, "nexus-runtime/host-debs").also { it.mkdirs() }
 
+    private fun checkDeadline(deadlineMs: Long, phase: String) {
+        if (System.currentTimeMillis() > deadlineMs) {
+            throw IllegalStateException("Timed out during $phase (90s overall limit). Check internet/VPN and retry.")
+        }
+    }
+
     fun install(): Result {
         val log = StringBuilder()
+        val deadlineMs = System.currentTimeMillis() + OVERALL_DEADLINE_MS
+        val deadMirrors = mutableSetOf<String>()
         try {
             log.appendLine("Downloading Termux package index (Android HTTP)...")
-            val (activeBase, indexText) = downloadPackagesIndex(log)
-            log.appendLine("Index size=${indexText.length}")
+            val (activeBase, indexText) = downloadPackagesIndex(log, deadMirrors, deadlineMs)
+            log.appendLine("Using mirror: $activeBase (index size=${indexText.length})")
 
             val indexMap = parsePackagesIndex(indexText)
             val orderedPkgs = resolveDependencyOrder(NEED, indexMap)
@@ -90,6 +105,7 @@ class PythonInstaller(
                 .mapNotNull { indexMap[it]?.filename?.substringAfterLast('/') }
 
             for (fn in filenames) {
+                checkDeadline(deadlineMs, "downloading $fn")
                 val name = fn.substringAfterLast('/')
                 val out = File(debsDir, name)
                 if (out.isFile && out.length() > 1000) {
@@ -97,7 +113,7 @@ class PythonInstaller(
                     continue
                 }
                 log.appendLine("GET $fn")
-                downloadDebWithFallback(activeBase, fn, out)
+                downloadDebWithFallback(activeBase, fn, out, deadMirrors, deadlineMs)
                 log.appendLine("saved $name (${out.length()} bytes)")
             }
 
@@ -145,7 +161,7 @@ class PythonInstaller(
                 tail -40 /tmp/dpkg.err >&2
                 exit 1
                 """.trimIndent(),
-                600
+                180
             )
             log.appendLine(dpkg.stdout)
             if (dpkg.stderr.isNotBlank()) log.appendLine(dpkg.stderr)
@@ -163,14 +179,19 @@ class PythonInstaller(
         }
     }
 
-    private fun downloadPackagesIndex(log: StringBuilder): Pair<String, String> {
+    private fun downloadPackagesIndex(
+        log: StringBuilder,
+        deadMirrors: MutableSet<String>,
+        deadlineMs: Long
+    ): Pair<String, String> {
         var lastError: Exception? = null
         for (base in MIRRORS) {
+            checkDeadline(deadlineMs, "fetching package index")
             val url = "$base/$PACKAGES_REL"
             log.appendLine("Trying mirror: $base")
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 10_000
-                readTimeout = 45_000
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = INDEX_READ_TIMEOUT_MS
                 instanceFollowRedirects = true
                 requestMethod = "GET"
                 setRequestProperty("User-Agent", "NexusStudio/1.0")
@@ -182,23 +203,36 @@ class PythonInstaller(
                 val text = GZIPInputStream(conn.inputStream).bufferedReader().use { it.readText() }
                 return base to text
             } catch (e: Exception) {
+                deadMirrors.add(base)
                 lastError = e
                 log.appendLine("Mirror failed ($base): ${e.message}")
             } finally {
                 conn.disconnect()
             }
         }
-        throw IllegalStateException("All Termux mirrors failed: ${lastError?.message}", lastError)
+        throw IllegalStateException("All Termux mirrors unreachable: ${lastError?.message}", lastError)
     }
 
-    private fun downloadDebWithFallback(preferredBase: String, relPath: String, dest: File) {
-        val ordered = listOf(preferredBase) + MIRRORS.filter { it != preferredBase }
+    private fun downloadDebWithFallback(
+        preferredBase: String,
+        relPath: String,
+        dest: File,
+        deadMirrors: MutableSet<String>,
+        deadlineMs: Long
+    ) {
+        val candidates = (listOf(preferredBase) + MIRRORS.filter { it != preferredBase })
+            .filter { it !in deadMirrors }
+        if (candidates.isEmpty()) {
+            throw IllegalStateException("No reachable Termux mirrors left for $relPath")
+        }
         var lastError: Exception? = null
-        for (base in ordered) {
+        for (base in candidates) {
+            checkDeadline(deadlineMs, "downloading $relPath")
             try {
                 downloadToFile("$base/$relPath", dest)
                 return
             } catch (e: Exception) {
+                deadMirrors.add(base)
                 lastError = e
             }
         }
@@ -273,8 +307,8 @@ class PythonInstaller(
     private fun downloadToFile(url: String, dest: File) {
         val tmp = File(dest.absolutePath + ".partial")
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 10_000
-            readTimeout = 120_000
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = DEB_READ_TIMEOUT_MS
             instanceFollowRedirects = true
             requestMethod = "GET"
             setRequestProperty("User-Agent", "NexusStudio/1.0")

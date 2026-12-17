@@ -10,7 +10,7 @@ import '../run/run_gateway.dart';
 import '../run/run_session.dart';
 import '../run/run_session_controller.dart';
 import '../scene/scene_code_bridge.dart';
-import '../widgets/run_output_panel.dart';
+import '../widgets/workspace_output_tab.dart';
 import '../files/workspace_files_provider.dart';
 import '../widgets/workspace_code_tab.dart';
 import '../widgets/workspace_scene_tab.dart';
@@ -120,6 +120,7 @@ class _WorkspaceView extends ConsumerStatefulWidget {
 class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
   late final RunSessionController _runCtrl;
   late final SceneBridgeController _sceneBridge;
+  TabController? _tabCtrl;
   bool _sceneDirty = false;
 
   bool get _isGame => widget.project.type == ProjectType.game;
@@ -164,6 +165,7 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
     if (!proceed || !mounted) return;
     if (_runCtrl.state.phase.isBusy) return;
 
+    _tabCtrl?.animateTo(2);
     final settings = widget.project.settings;
     await _runCtrl.run(
       widget.project.id,
@@ -190,6 +192,7 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
               hint: 'Screen designer goes here'
             ),
       (label: 'Code', icon: Icons.code, hint: 'Code editor goes here'),
+      (label: 'Output', icon: Icons.article_outlined, hint: 'Live run output'),
       (label: 'Terminal', icon: Icons.terminal, hint: 'proot shell'),
       (
         label: 'Assets',
@@ -215,7 +218,9 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
       child: DefaultTabController(
       length: tabs.length,
       animationDuration: Duration.zero,
-      child: Scaffold(
+      child: Builder(builder: (tabCtx) {
+        _tabCtrl = DefaultTabController.maybeOf(tabCtx);
+        return Scaffold(
         resizeToAvoidBottomInset: true,
         appBar: AppBar(
           title: Text(project.name, overflow: TextOverflow.ellipsis),
@@ -278,7 +283,20 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
                   for (final t in tabs)
                     if (t.label == 'Code')
                       WorkspaceCodeTab(controller: files)
-                      else if (t.label == 'Terminal')
+                    else if (t.label == 'Output')
+                      ListenableBuilder(
+                        listenable: _runCtrl,
+                        builder: (context, _) => WorkspaceOutputTab(
+                          state: _runCtrl.state,
+                          onStop: () => _runCtrl.stop(),
+                          onClear: () {
+                            if (!_runCtrl.state.phase.isBusy) {
+                              _runCtrl.clear();
+                            }
+                          },
+                        ),
+                      )
+                    else if (t.label == 'Terminal')
                         WorkspaceTerminalTab(key: ValueKey('term-${project.path}'))
                     else if (t.label == 'Scene')
                       WorkspaceSceneTab(
@@ -296,28 +314,11 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
                 ],
               ),
             ),
-            ListenableBuilder(
-              listenable: _runCtrl,
-              builder: (context, _) {
-                final runState = _runCtrl.state;
-                if (runState.phase == RunPhase.idle) {
-                  return const SizedBox.shrink();
-                }
-                return RunOutputPanel(
-                  state: runState,
-                  onStop: () => _runCtrl.stop(),
-                  onClose: () {
-                    // Finished panel only — clear() does not call gateway.stop.
-                    if (!runState.phase.isBusy) {
-                      _runCtrl.clear();
-                    }
-                  },
-                );
-              },
-            ),
+
           ],
         ),
-      ),
+      );
+      }),
     ),
     );
   }

@@ -115,6 +115,27 @@ class PackageManager(
             )
         }
 
+        // Fast-path Python via host HTTP installer (avoids broken/hanging apt+curl under proot).
+        val wantsPythonOnly = deduped.all { it == "python" || it == "python3" }
+        if (wantsPythonOnly && pythonInstaller != null) {
+            val host = pythonInstaller.install()
+            appendResult("host python install", ProotExecutor.CommandResult(
+                if (host.success) 0 else 1,
+                host.output,
+                host.error,
+                false
+            ))
+            return if (host.success) {
+                InstallResult(true, outputs.toString(), "")
+            } else {
+                InstallResult(
+                    success = false,
+                    output = outputs.toString(),
+                    error = host.error.ifBlank { "Host Python install failed" }
+                )
+            }
+        }
+
         // Prefer HTTP mirror first (apt "https" method is the same binary as
         // "http" but SSL init often exits 100 under proot). Fall back to HTTPS CDN.
         val update = runLocked(

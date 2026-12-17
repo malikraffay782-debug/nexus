@@ -1,0 +1,45 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nexus_studio/features/workspace/run/run_session.dart';
+import 'package:nexus_studio/features/workspace/widgets/workspace_output_tab.dart';
+
+void main() {
+  test('parseAnsiSpans renders colored segments and resets cleanly', () {
+    const base = TextStyle(color: Colors.white);
+    final spans = WorkspaceOutputTab.parseAnsiSpans(
+      '\x1B[32mOK\x1B[0m \x1B[31;1mFAIL\x1B[0m',
+      base,
+    );
+    expect(spans.any((s) => s.text == 'OK' && s.style?.color == const Color(0xFF69DB7C)), isTrue);
+    expect(
+      spans.any((s) =>
+          s.text == 'FAIL' &&
+          s.style?.color == const Color(0xFFFF6B6B) &&
+          s.style?.fontWeight == FontWeight.bold),
+      isTrue,
+    );
+  });
+
+  testWidgets('WorkspaceOutputTab displays stdout, stderr, and status', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: WorkspaceOutputTab(
+            state: const RunSessionState(
+              phase: RunPhase.failed,
+              stdout: 'hello',
+              stderr: 'boom',
+              exitCode: 1,
+              errorMessage: 'Exit code 1',
+            ),
+            onStop: () {},
+            onClear: () {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('hello'), findsOneWidget);
+    expect(find.text('boom'), findsOneWidget);
+    expect(find.text('exit 1'), findsOneWidget);
+  });
+}
