@@ -40,12 +40,14 @@ class SceneBridgeParser {
     return cmds;
   }
 
+  static final RegExp _wsRe = RegExp(r'\s+');
+
   static SceneBridgeCommand? parseLine(String rawLine) {
     final line = rawLine.trim();
     if (!line.startsWith(prefix)) return null;
     final body = line.substring(prefix.length).trim();
     if (body.isEmpty) return null;
-    final parts = body.split(RegExp(r'\s+'));
+    final parts = body.split(_wsRe);
     final op = parts.first.toLowerCase();
 
     switch (op) {
@@ -61,7 +63,9 @@ class SceneBridgeParser {
         final dx = double.tryParse(parts[1]);
         final dy = double.tryParse(parts[2]);
         final dz = parts.length >= 4 ? (double.tryParse(parts[3]) ?? 0.0) : 0.0;
-        if (dx == null || dy == null) return null;
+        if (dx == null || dy == null || !dx.isFinite || !dy.isFinite || !dz.isFinite) {
+          return null;
+        }
         return SceneBridgeCommand(
           kind: SceneBridgeKind.steer,
           x: dx,
@@ -74,7 +78,9 @@ class SceneBridgeParser {
         final x = double.tryParse(parts[2]);
         final y = double.tryParse(parts[3]);
         final z = parts.length >= 5 ? double.tryParse(parts[4]) : null;
-        if (x == null || y == null) return null;
+        if (x == null || y == null || !x.isFinite || !y.isFinite || (z != null && !z.isFinite)) {
+          return null;
+        }
         return SceneBridgeCommand(
           kind: SceneBridgeKind.move,
           target: target,
@@ -114,6 +120,7 @@ class SceneBridgeController extends ChangeNotifier {
 
   void resetOutputCursor() {
     _lastLength = 0;
+    _pending.clear();
   }
 
   void ingestOutput(String stdoutText) {

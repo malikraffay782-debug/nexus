@@ -65,6 +65,7 @@ class RuntimePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamHandl
             override fun onCancel(arguments: Any?) {
                 ProotExecutor.globalOutputListener = null
                 outputSink = null
+                clearOutputQueue()
             }
         })
 
@@ -75,6 +76,7 @@ class RuntimePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamHandl
         destroyed = true
         ProotExecutor.globalOutputListener = null
         outputSink = null
+        clearOutputQueue()
         if (::outputChannel.isInitialized) {
             outputChannel.setStreamHandler(null)
         }
@@ -138,18 +140,33 @@ class RuntimePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamHandl
             flushNow = target.length >= 4_096
             schedule = !outputFlushScheduled
             if (schedule) outputFlushScheduled = true
+            if (flushNow) {
+                mainHandler.removeCallbacks(flushOutputRunnable)
+                mainHandler.post(flushOutputRunnable)
+            } else if (schedule) {
+                mainHandler.postDelayed(flushOutputRunnable, 33L)
+            }
         }
-        if (flushNow) {
+    }
+
+    private fun clearOutputQueue() {
+        synchronized(outputLock) {
             mainHandler.removeCallbacks(flushOutputRunnable)
-            mainHandler.post(flushOutputRunnable)
-        } else if (schedule) {
-            mainHandler.postDelayed(flushOutputRunnable, 33L)
+            pendingStdout.setLength(0)
+            pendingStderr.setLength(0)
+            outputFlushScheduled = false
         }
     }
 
     private fun sendProgress(percent: Int, message: String) {
+        if (destroyed) return
         mainHandler.post {
-            progressSink?.success(mapOf("percent" to percent, "message" to message))
+            if (!destroyed) {
+                try {
+                    progressSink?.success(mapOf("percent" to percent, "message" to message))
+                } catch (_: Exception) {
+                }
+            }
         }
     }
 

@@ -87,11 +87,17 @@ class RunSessionController extends ChangeNotifier {
       stdout: _state.stdout,
       stderr: _state.stderr,
     ));
-    final nativeStopped = await _gateway.stop();
+    bool nativeStopped = false;
+    try {
+      nativeStopped = await _gateway.stop();
+    } catch (_) {
+      nativeStopped = false;
+    }
     // If native had nothing to kill (race / already ended) and run() has not
     // finished yet, do not leave the UI stuck in stopping forever.
     if (!_isCurrent(gen)) return;
     if (_state.phase == RunPhase.stopping && !nativeStopped) {
+      _generation++;
       _emit(RunSessionState(
         phase: RunPhase.cancelled,
         startedAt: _state.startedAt,
@@ -120,7 +126,11 @@ class RunSessionController extends ChangeNotifier {
     _launching = false;
     final wasBusy = _state.phase.isBusy;
     _emit(const RunSessionState(phase: RunPhase.idle));
-    if (wasBusy) await _gateway.stop();
+    if (wasBusy) {
+      try {
+        await _gateway.stop();
+      } catch (_) {}
+    }
   }
 
   bool _isCurrent(int gen) => !_disposed && gen == _generation;
@@ -156,7 +166,7 @@ class RunSessionController extends ChangeNotifier {
       message = r.error;
     } else if (r.exitCode == 127) {
       phase = RunPhase.failed;
-      message = 'python3 not found. Open the Runtime tab → Install Python.';
+      message = 'Command not found (exit 127). Check the Runtime tab to install required tools.';
     } else if (r.exitCode != 0) {
       phase = RunPhase.failed;
       message = 'Exit code ${r.exitCode}';
@@ -188,7 +198,7 @@ class RunSessionController extends ChangeNotifier {
     _disposed = true;
     _generation++;
     if (_state.phase.isBusy) {
-      _gateway.stop();
+      _gateway.stop().catchError((_) => false);
     }
     super.dispose();
   }
