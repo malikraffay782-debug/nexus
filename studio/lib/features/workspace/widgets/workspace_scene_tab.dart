@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../files/workspace_paths.dart';
 import '../files/workspace_file_service.dart';
@@ -393,7 +392,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       final size = SceneGlController.textureSizeFor(doc);
       await gl.initialize(width: size.width, height: size.height);
       if (!mounted || gen != _gpuGen) {
-        unawaited(gl.dispose());
+        gl.dispose();
         return;
       }
       _gl = gl;
