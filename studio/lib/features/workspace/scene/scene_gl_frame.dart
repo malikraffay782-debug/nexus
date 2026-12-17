@@ -5,7 +5,6 @@ import 'scene_budget.dart';
 import 'scene_model.dart';
 import 'scene_play_state.dart';
 import 'scene_project.dart';
-import 'scene_sprites.dart';
 
 /// One packed frame for the native GL renderer (see [SceneGlFramePacker]).
 class SceneGlFrame {
@@ -117,8 +116,8 @@ class SceneGlFramePacker {
     final center = play.playerCenter(doc);
     if (center == null) return cam;
     final eyeZ = play.playerZ + (cam.cz - play.playerAuthoredZ);
-    cam = cam.withOrbit(yawOffset, pitchOffset, dZoom: zoomOffset);
-    return cam.withEyeXyz(center.dx, center.dy, eyeZ);
+    final orbited = cam.withOrbit(yawOffset, pitchOffset, dZoom: zoomOffset);
+    return orbited.withEyeXyz(center.dx, center.dy, eyeZ);
   }
 
   SceneGlFrame pack({
