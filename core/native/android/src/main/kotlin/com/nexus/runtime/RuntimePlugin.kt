@@ -23,22 +23,28 @@ class RuntimePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamHandl
     private lateinit var outputChannel: EventChannel
     private lateinit var runtime: NexusRuntime
 
-    // Short probes (status) stay responsive while install/run occupy long pool.
-    // AbortPolicy: never run heavy work on the Flutter platform thread (ANR risk)
-    private val executor = java.util.concurrent.ThreadPoolExecutor(
+    // Pools are rebuilt in onAttachedToEngine if the plugin was detached (shutdown).
+    private fun newShortExecutor() = java.util.concurrent.ThreadPoolExecutor(
         2, 4,
         30L, java.util.concurrent.TimeUnit.SECONDS,
         java.util.concurrent.ArrayBlockingQueue(32),
         { r -> Thread(r, "nexus-runtime-worker").apply { isDaemon = true } },
         java.util.concurrent.ThreadPoolExecutor.AbortPolicy()
     )
-    private val longExecutor = java.util.concurrent.ThreadPoolExecutor(
+
+    private fun newLongExecutor() = java.util.concurrent.ThreadPoolExecutor(
         1, 2,
         30L, java.util.concurrent.TimeUnit.SECONDS,
         java.util.concurrent.ArrayBlockingQueue(8),
         { r -> Thread(r, "nexus-runtime-long").apply { isDaemon = true } },
         java.util.concurrent.ThreadPoolExecutor.AbortPolicy()
     )
+
+    // Short probes (status) stay responsive while install/run occupy long pool.
+    // AbortPolicy: never run heavy work on the Flutter platform thread (ANR risk)
+    private var executor = newShortExecutor()
+    private var longExecutor = newLongExecutor()
+
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var progressSink: EventChannel.EventSink? = null
@@ -47,6 +53,10 @@ class RuntimePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamHandl
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         destroyed = false
+        // onDetachedFromEngine shuts the pools down; a re-attach needs fresh ones
+        // or every worker call would fail with NATIVE_BUSY.
+        if (executor.isShutdown) executor = newShortExecutor()
+        if (longExecutor.isShutdown) longExecutor = newLongExecutor()
         methodChannel = MethodChannel(binding.binaryMessenger, "com.nexus/runtime")
         methodChannel.setMethodCallHandler(this)
 
@@ -279,7 +289,9 @@ class RuntimePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamHandl
                 val timeoutSec = (call.argument<Number>("timeoutSec")?.toLong() ?: 60L)
                     .coerceIn(1L, 900L)
 
-                onWorker(result, "runCommand") {
+                // Commands may run up to 900 s; keep them off the short pool so they
+                // cannot starve probeStatus / other quick calls (NATIVE_BUSY).
+                onWorker(result, "runCommand", longJob = timeoutSec > 60L) {
                     val cmdResult = runtime.runCommand(command, workingDir, timeoutSec)
                     mapOf(
                         "exitCode" to cmdResult.exitCode,

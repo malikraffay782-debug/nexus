@@ -1,6 +1,6 @@
 import '../../../services/embedded_runtime.dart';
 
-enum RuntimeReadiness { notReady, noPython, ready }
+enum RuntimeReadiness { notReady, noPython, noCpp, ready }
 
 class SessionRunResult {
   const SessionRunResult({
@@ -51,6 +51,10 @@ class DefaultRunGateway implements RunGateway, MultiLanguageRunGateway {
     if (status.ready != true) return RuntimeReadiness.notReady;
     if (language == 'python' && status.hasPython != true) {
       return RuntimeReadiness.noPython;
+    }
+    // C++ runs need clang; without this check the run only fails later with exit 127.
+    if (language == 'cpp' && status.hasCpp != true) {
+      return RuntimeReadiness.noCpp;
     }
     return RuntimeReadiness.ready;
   }

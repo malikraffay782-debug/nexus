@@ -68,6 +68,14 @@ void main() {
       expect(() => paths.resolve('src2/main.py'), throwsA(isA<WorkspaceException>()));
     });
 
+    test('names with digits and capitals are valid (regression guard)', () {
+      expect(WorkspacePaths.validateName('file1.py'), 'file1.py');
+      expect(WorkspacePaths.validateName('Level2.json'), 'Level2.json');
+      expect(WorkspacePaths.validateName('README.md'), 'README.md');
+      expect(paths.resolve('src/file1.py'), endsWith('/src/file1.py'));
+      expect(paths.resolve('scenes/Level2.json'), endsWith('/scenes/Level2.json'));
+    });
+
     test('validateName rejects invalid single names', () {
       expect(() => WorkspacePaths.validateName(''), throwsA(isA<WorkspaceException>()));
       expect(() => WorkspacePaths.validateName('..'), throwsA(isA<WorkspaceException>()));

@@ -42,6 +42,12 @@ class RunSessionController extends ChangeNotifier {
             'Python is not installed. Open the Runtime tab and tap Install Python.',
           );
           return;
+        case RuntimeReadiness.noCpp:
+          _fail(
+            gen,
+            'C++17 (clang++) is not installed. Open Settings -> Languages to install it.',
+          );
+          return;
         case RuntimeReadiness.ready:
           break;
       }

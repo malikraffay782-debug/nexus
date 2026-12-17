@@ -116,6 +116,14 @@ void main() {
     expect(gateway.runCalls, 0);
   });
 
+  test('noCpp fails with clear message and does not spawn a run', () async {
+    gateway.readinessResult = RuntimeReadiness.noCpp;
+    await controller.run('proj1');
+    expect(controller.state.phase, RunPhase.failed);
+    expect(controller.state.errorMessage, contains('C++17'));
+    expect(gateway.runCalls, 0);
+  });
+
   test('non-zero exit becomes failed', () async {
     gateway.runResult = const SessionRunResult(exitCode: 1, stdout: '', stderr: 'boom');
     await controller.run('proj1');
