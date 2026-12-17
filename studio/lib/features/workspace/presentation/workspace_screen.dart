@@ -122,8 +122,12 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
   late final SceneBridgeController _sceneBridge;
   StreamSubscription<RuntimeOutputChunk>? _outputSub;
   Timer? _bridgeDebounce;
-  final StringBuffer _liveStdout = StringBuffer();
-  static const int _maxLiveStdoutChars = 65536;
+
+  /// Stdout not yet handed to the bridge. Only NEW text is ever fed — the
+  /// old design re-fed a front-trimmed 64 KB buffer through a length
+  /// cursor, which misaligned after the trim, dropped every command past
+  /// 64 KB, and re-parsed the whole run at finish.
+  final StringBuffer _bridgePending = StringBuffer();
   TabController? _tabCtrl;
   bool _sceneDirty = false;
 
@@ -138,21 +142,14 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
     _outputSub = EmbeddedRuntime.outputStream.listen(
       (chunk) {
         if (chunk.isStderr || chunk.chunk.isEmpty) return;
-        if (_liveStdout.length + chunk.chunk.length > _maxLiveStdoutChars) {
-          final combined = _liveStdout.toString() + chunk.chunk;
-          final start = combined.length > _maxLiveStdoutChars
-              ? combined.length - _maxLiveStdoutChars
-              : 0;
-          _liveStdout
-            ..clear()
-            ..write(combined.substring(start));
-        } else {
-          _liveStdout.write(chunk.chunk);
-        }
+        // The output stream is the single source of truth for bridge
+        // commands — terminal and install output share it, so there is no
+        // finish-time catch-up pass to reconcile against.
+        _bridgePending.write(chunk.chunk);
         _bridgeDebounce ??= Timer(const Duration(milliseconds: 64), () {
           _bridgeDebounce = null;
           if (!mounted) return;
-          _sceneBridge.ingestOutput(_liveStdout.toString());
+          _flushBridgePending();
         });
       },
       onError: (_) {},
@@ -171,15 +168,31 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
     super.dispose();
   }
 
+  void _flushBridgePending() {
+    if (_bridgePending.isEmpty) return;
+    final text = _bridgePending.toString();
+    _bridgePending.clear();
+    _sceneBridge.ingestOutput(text);
+  }
+
   void _onRunForBridge() {
     final s = _runCtrl.state;
     if (s.phase == RunPhase.starting) {
-      _liveStdout.clear();
+      // New run: drop anything queued from the previous one so a stale
+      // partial line can never complete against this run's output.
+      _bridgeDebounce?.cancel();
+      _bridgeDebounce = null;
+      _bridgePending.clear();
       _sceneBridge.resetOutputCursor();
       return;
     }
-    if (s.stdout.isNotEmpty) {
-      _sceneBridge.ingestOutput(s.stdout);
+    if (s.phase == RunPhase.finished ||
+        s.phase == RunPhase.failed ||
+        s.phase == RunPhase.cancelled) {
+      // Flush whatever is still queued so the final commands run now
+      // instead of waiting for another debounce tick. No full-buffer
+      // re-ingest: the stream already delivered every chunk.
+      _flushBridgePending();
     }
   }
 
