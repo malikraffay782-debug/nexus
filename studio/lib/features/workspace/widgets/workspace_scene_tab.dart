@@ -426,7 +426,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   }
 
   void _onPlayTick() {
-    if (!mounted || !_gpuEnabled || !_play.isPlaying) return;
+    if (!mounted || !_gpuEnabled || _play.playTime.value <= 0) return;
     _syncGpu();
   }
 
