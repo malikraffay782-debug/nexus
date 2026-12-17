@@ -5,14 +5,13 @@ import 'package:go_router/go_router.dart';
 import '../../projects/application/projects_providers.dart';
 import '../../projects/domain/project.dart';
 import '../widgets/run_guard.dart';
-import '../widgets/file_tree_panel.dart';
 import '../run/run_gateway.dart';
 import '../run/run_session.dart';
 import '../run/run_session_controller.dart';
 import '../scene/scene_code_bridge.dart';
-import '../widgets/workspace_output_tab.dart';
 import '../files/workspace_files_provider.dart';
 import '../widgets/workspace_code_tab.dart';
+import '../widgets/workspace_output_tab.dart';
 import '../widgets/workspace_scene_tab.dart';
 import 'package:nexus_studio/features/workspace/widgets/project_settings_sheet.dart';
 import 'package:nexus_studio/features/workspace/widgets/workspace_terminal_tab.dart';
@@ -33,7 +32,6 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
   @override
   void initState() {
     super.initState();
-    // Subscribe once — not on every rebuild
     _sub = ref.listenManual<AsyncValue<Project?>>(
       projectByIdProvider(widget.projectId),
       (prev, next) {
@@ -107,7 +105,6 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
   }
 }
 
-
 class _WorkspaceView extends ConsumerStatefulWidget {
   const _WorkspaceView({required this.project});
 
@@ -135,7 +132,6 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
 
   @override
   void dispose() {
-    // Best-effort: cancel in-flight proot when leaving workspace.
     _runCtrl.removeListener(_onRunForBridge);
     _sceneBridge.dispose();
     _runCtrl.detach();
@@ -155,8 +151,6 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
   }
 
   Future<void> _run() async {
-    // Sync busy check — controller also guards; this avoids opening the
-    // unsaved dialog twice on double-tap.
     if (_runCtrl.state.phase.isBusy) return;
 
     final files =
@@ -209,75 +203,74 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
         if (!files.dirty && !_sceneDirty) return;
         final discard = await confirmDiscardChanges(context);
         if (discard && context.mounted) {
-          // Drop dirty buffers so a second back does not re-prompt.
           if (files.dirty) files.closeFile();
           _sceneDirty = false;
           if (context.mounted) context.pop();
         }
       },
       child: DefaultTabController(
-      length: tabs.length,
-      animationDuration: Duration.zero,
-      child: Builder(builder: (tabCtx) {
-        _tabCtrl = DefaultTabController.maybeOf(tabCtx);
-        return Scaffold(
-        resizeToAvoidBottomInset: true,
-        appBar: AppBar(
-          title: Text(project.name, overflow: TextOverflow.ellipsis),
-          actions: [
-            IconButton(
-              tooltip: 'Project settings',
-              icon: const Icon(Icons.tune),
-              onPressed: () async {
-                final saved = await showProjectSettingsSheet(
-                  context,
-                  project: project,
-                );
-                if (saved && context.mounted) {
-                  ref.invalidate(projectByIdProvider(project.id));
-                }
-              },
-            ),
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: ListenableBuilder(
-                listenable: _runCtrl,
-                builder: (context, _) {
-                  final runState = _runCtrl.state;
-                  final busy = runState.phase.isBusy;
-                  if (runState.phase == RunPhase.running ||
-                      runState.phase == RunPhase.starting) {
-                    return FilledButton.tonalIcon(
-                      onPressed: () => _runCtrl.stop(),
-                      icon: const Icon(Icons.stop),
-                      label: const Text('Stop'),
-                    );
-                  }
-                  return FilledButton.icon(
-                    onPressed: busy ? null : _run,
-                    icon: busy
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.play_arrow),
-                    label: Text(busy ? 'Running…' : 'Run'),
-                  );
-                },
+        length: tabs.length,
+        animationDuration: Duration.zero,
+        child: Builder(
+          builder: (tabCtx) {
+            _tabCtrl = DefaultTabController.maybeOf(tabCtx);
+            return Scaffold(
+              resizeToAvoidBottomInset: true,
+              appBar: AppBar(
+                title: Text(project.name, overflow: TextOverflow.ellipsis),
+                actions: [
+                  IconButton(
+                    tooltip: 'Project settings',
+                    icon: const Icon(Icons.tune),
+                    onPressed: () async {
+                      final saved = await showProjectSettingsSheet(
+                        context,
+                        project: project,
+                      );
+                      if (saved && context.mounted) {
+                        ref.invalidate(projectByIdProvider(project.id));
+                      }
+                    },
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: ListenableBuilder(
+                      listenable: _runCtrl,
+                      builder: (context, _) {
+                        final runState = _runCtrl.state;
+                        final busy = runState.phase.isBusy;
+                        if (runState.phase == RunPhase.running ||
+                            runState.phase == RunPhase.starting) {
+                          return FilledButton.tonalIcon(
+                            onPressed: () => _runCtrl.stop(),
+                            icon: const Icon(Icons.stop),
+                            label: const Text('Stop'),
+                          );
+                        }
+                        return FilledButton.icon(
+                          onPressed: busy ? null : _run,
+                          icon: busy
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.play_arrow),
+                          label: Text(busy ? 'Running…' : 'Run'),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+                bottom: TabBar(
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
+                  tabs: [for (final t in tabs) Tab(text: t.label)],
+                ),
               ),
-            ),
-          ],
-          bottom: TabBar(
-            tabs: [for (final t in tabs) Tab(text: t.label)],
-          ),
-        ),
-        body: Column(
-          children: [
-            Expanded(
-              child: TabBarView(
-                // Editor surfaces (esp. Edit Points swipe pad) must not lose
-                // horizontal pans to tab switching.
+              body: TabBarView(
                 physics: const NeverScrollableScrollPhysics(),
                 children: [
                   for (final t in tabs)
@@ -297,7 +290,7 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
                         ),
                       )
                     else if (t.label == 'Terminal')
-                        WorkspaceTerminalTab(key: ValueKey('term-${project.path}'))
+                      WorkspaceTerminalTab(key: ValueKey('term-${project.path}'))
                     else if (t.label == 'Scene')
                       WorkspaceSceneTab(
                         key: ValueKey('scene-${project.path}'),
@@ -313,13 +306,10 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
                       _Placeholder(icon: t.icon, title: t.label, hint: t.hint),
                 ],
               ),
-            ),
-
-          ],
+            );
+          },
         ),
-      );
-      }),
-    ),
+      ),
     );
   }
 }
