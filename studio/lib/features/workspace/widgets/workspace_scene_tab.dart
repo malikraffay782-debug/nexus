@@ -50,7 +50,7 @@ class WorkspaceSceneTab extends StatefulWidget {
 
 class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  late final SceneService _service;
+  late SceneService _service;
   late final SceneEditController _edit;
   List<String> _files = [];
   String? _selected;
@@ -287,6 +287,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     _meshes.dispose();
     widget.bridge?.removeListener(_onBridge);
     _play.removeListener(_onPlay);
+    _play.playTime.removeListener(_onPlayTick);
     _play.dispose();
     _gl?.dispose();
     _gl = null;
