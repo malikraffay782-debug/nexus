@@ -14,6 +14,28 @@ import 'scene_service.dart';
 /// [ScenePlayState] (real dt integration). UI calls [toggle] / [stop];
 /// stage listens to [playTime] for repaints.
 class ScenePlayController extends ChangeNotifier {
+  double _camYawOffset = 0;
+  double _camPitchOffset = 0;
+
+  double get camYawOffset => _camYawOffset;
+  double get camPitchOffset => _camPitchOffset;
+
+  void adjustCameraOrbit(double dYaw, double dPitch) {
+    final nextYaw = (_camYawOffset + dYaw).clamp(-60.0, 60.0).toDouble();
+    final nextPitch = (_camPitchOffset + dPitch).clamp(-35.0, 35.0).toDouble();
+    if (nextYaw == _camYawOffset && nextPitch == _camPitchOffset) return;
+    _camYawOffset = nextYaw;
+    _camPitchOffset = nextPitch;
+    notifyListeners();
+  }
+
+  void resetCameraOrbit() {
+    if (_camYawOffset == 0 && _camPitchOffset == 0) return;
+    _camYawOffset = 0;
+    _camPitchOffset = 0;
+    notifyListeners();
+  }
+
   ScenePlayController(this._vsync) {
     focusNode.addListener(_onFocusChange);
   }
@@ -237,6 +259,8 @@ class ScenePlayController extends ChangeNotifier {
   }
 
   void stop({bool notify = true}) {
+    _camYawOffset = 0;
+    _camPitchOffset = 0;
     _ticker?.dispose();
     _ticker = null;
     final was = _playing;

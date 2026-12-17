@@ -34,6 +34,23 @@ class SceneCamFrame {
     this.ry = 0,
     this.rz = 0,
   });
+  SceneCamFrame withOrbit(double dYaw, double dPitch) {
+    if (dYaw == 0 && dPitch == 0) return this;
+    return SceneCamFrame(
+      cx: cx,
+      cy: cy,
+      cz: cz,
+      near: near,
+      far: far,
+      fovDeg: fovDeg,
+      stageW: stageW,
+      stageH: stageH,
+      rx: rx + dPitch,
+      ry: ry + dYaw,
+      rz: rz,
+    );
+  }
+
 
   final double cx;
   final double cy;

@@ -23,6 +23,40 @@ import 'scene_sprite_cache.dart';
 /// - Grid skipped while playing (saves many drawLine calls on weak GPUs).
 /// - Depth scale / frustum tested once per node, not per corner.
 class SceneStagePainter extends CustomPainter {
+  static final Paint _grid3dPaint = Paint()
+    ..color = const Color(0x4480CBC4)
+    ..strokeWidth = 1.0
+    ..style = PaintingStyle.stroke;
+
+  void _paint3dFloorGrid(Canvas canvas, Size size, SceneCamFrame cam) {
+    final sx = size.width / doc.width;
+    final sy = size.height / doc.height;
+    const double floorY = 940;
+    const double zMin = -160;
+    const double zMax = 640;
+    const double xMin = -240;
+    const double xMax = 960;
+    const double step = 160;
+
+    void drawSeg(double x1, double z1, double x2, double z2) {
+      final p1 = SceneProject.projectForWire(cam, x1, floorY, z1, mode: projectionMode);
+      final p2 = SceneProject.projectForWire(cam, x2, floorY, z2, mode: projectionMode);
+      if (p1 == null || p2 == null) return;
+      canvas.drawLine(
+        Offset(p1.dx * sx, p1.dy * sy),
+        Offset(p2.dx * sx, p2.dy * sy),
+        _grid3dPaint,
+      );
+    }
+
+    for (double x = xMin; x <= xMax; x += step) {
+      drawSeg(x, zMin, x, zMax);
+    }
+    for (double z = zMin; z <= zMax; z += step) {
+      drawSeg(xMin, z, xMax, z);
+    }
+  }
+
   SceneStagePainter({
     required this.doc,
     this.selectedId,
@@ -40,6 +74,8 @@ class SceneStagePainter extends CustomPainter {
   final int? editPointIndex;
   final bool showGrid;
   final double playTime;
+  final double camYawOffset;
+  final double camPitchOffset;
   /// Soft = default low-end; ndc = Unity-style space (opt-in).
   final SceneProjectMode projectMode;
   /// Runtime poses from [ScenePlayController] (null in edit mode).
