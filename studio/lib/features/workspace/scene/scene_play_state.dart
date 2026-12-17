@@ -420,6 +420,8 @@ class ScenePlayState {
     _playerZ = (_playerZ + _playerZVel * step).clamp(zMin, zMax);
 
     // Solid AABB vs other sprites (XY + Z slab). Cameras ignored.
+    var landedOnSolid = false;
+    final movingDown = gravity > 0 && prevVy >= 0;
     if (doc != null &&
         _hitsSolid(doc, id, pos.dx, pos.dy, playerW, playerH, _playerZ)) {
       // Try axis-separated slides; else full reject.
@@ -428,6 +430,9 @@ class ScenePlayState {
       if (!_hitsSolid(doc, id, tryX.dx, tryX.dy, playerW, playerH, prevZ)) {
         pos = tryX;
         _playerZ = prevZ;
+        if (movingDown && _hitsSolid(doc, id, tryX.dx, tryX.dy + 1.0, playerW, playerH, prevZ)) {
+          landedOnSolid = true;
+        }
         vel = Offset(vel.dx, 0);
         _playerZVel = 0;
       } else if (!_hitsSolid(
@@ -439,23 +444,34 @@ class ScenePlayState {
       } else if (!_hitsSolid(
           doc, id, prev.dx, prev.dy, playerW, playerH, _playerZ)) {
         pos = prev;
+        if (movingDown && _hitsSolid(doc, id, prev.dx, prev.dy + 1.0, playerW, playerH, _playerZ)) {
+          landedOnSolid = true;
+        }
         vel = Offset.zero;
       } else {
         pos = prev;
         _playerZ = prevZ;
+        if (movingDown && _hitsSolid(doc, id, prev.dx, prev.dy + 1.0, playerW, playerH, _playerZ)) {
+          landedOnSolid = true;
+        }
         vel = Offset.zero;
         _playerZVel = 0;
       }
     }
 
-    _positions[id] = pos;
-    _velocities[id] = vel;
-
     if (gravity > 0) {
       final floorY = (doc?.height ?? 1280.0) - playerH - 8.0;
-      _isGrounded = pos.dy >= floorY - 0.5 && vel.dy >= 0;
-      if (_isGrounded) vel = Offset(vel.dx, 0);
+      final onStageBottom = pos.dy >= floorY - 0.5 && vel.dy >= 0;
+      _isGrounded = landedOnSolid || onStageBottom;
+      if (_isGrounded && vel.dy > 0) {
+        vel = Offset(vel.dx, 0);
+      }
+    } else {
+      _isGrounded = false;
     }
+
+    _positions[id] = pos;
+    _velocities[id] = vel;
     if (doc != null) {
       _scanTriggers(doc, id, pos.dx, pos.dy, playerW, playerH, _playerZ);
     } else {

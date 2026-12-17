@@ -31,7 +31,13 @@ class SceneStagePainter extends CustomPainter {
   void _paint3dFloorGrid(Canvas canvas, Size size, SceneCamFrame cam) {
     final sx = size.width / doc.width;
     final sy = size.height / doc.height;
-    const double floorY = 940;
+    double floorY = 940;
+    for (final n in doc.nodes) {
+      if (!n.isCamera && n.name.toLowerCase().contains('ground')) {
+        floorY = n.y;
+        break;
+      }
+    }
     const double zMin = -160;
     const double zMax = 640;
     const double xMin = -240;
@@ -223,6 +229,8 @@ class SceneStagePainter extends CustomPainter {
     }
 
     for (final n in ordered) {
+      // Hide editor camera icon & frustum wedge during active Play mode.
+      if (playTime > 0 && n.isCamera) continue;
       _paintNode(canvas, n, scaleX, scaleY);
     }
   }
@@ -321,7 +329,10 @@ class SceneStagePainter extends CustomPainter {
         mode: projectMode,
         viewProjection: _viewProjection,
       );
-      if (!visible) return;
+      final isGroundNode = n.name.toLowerCase().contains('ground');
+      if (!visible && !(projectMode == SceneProjectMode.soft && isGroundNode)) {
+        return;
+      }
       final pr = _project(midX, midY, wz);
       // Center may be outside while a corner is inside — still draw at
       // projected center if possible; else keep stage center.
