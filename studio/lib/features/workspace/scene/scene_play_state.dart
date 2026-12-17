@@ -290,8 +290,7 @@ class ScenePlayState {
     final curr = _positions[n.id];
     final prev = _prevPositions[n.id];
     if (curr == null || prev == null) return Offset.zero;
-    if (_interpAlpha <= 0.0) return Offset(curr.dx - n.x, curr.dy - n.y);
-    final t = _interpAlpha;
+    final t = _interpAlpha.clamp(0.0, 1.0);
     return Offset(
       prev.dx + (curr.dx - prev.dx) * t - n.x,
       prev.dy + (curr.dy - prev.dy) * t - n.y,
@@ -301,22 +300,20 @@ class ScenePlayState {
   /// Runtime Z offset for drawing/projection (Player only, interpolated).
   double runtimeZOffset(SceneNode n) {
     if (playerId == null || n.id != playerId) return 0;
-    final t = _interpAlpha;
-    if (t <= 0.0) return _playerZ - playerAuthoredZ;
+    final t = _interpAlpha.clamp(0.0, 1.0);
     return (_prevPlayerZ + (_playerZ - _prevPlayerZ) * t) - playerAuthoredZ;
   }
 
   /// World Z for a node during play (Player uses interpolated Z).
   double worldZ(SceneNode n) {
     if (playerId != null && n.id == playerId) {
-      final t = _interpAlpha;
-      if (t <= 0.0) return _playerZ;
+      final t = _interpAlpha.clamp(0.0, 1.0);
       return _prevPlayerZ + (_playerZ - _prevPlayerZ) * t;
     }
     return n.z;
   }
 
-  /// Center of the Player sprite in stage space, or null.
+  /// Center of the Player sprite in stage space (interpolated to match render).
   Offset? playerCenter(SceneDoc doc) {
     final id = playerId;
     if (id == null) return null;
@@ -328,8 +325,8 @@ class ScenePlayState {
       }
     }
     if (node == null) return null;
-    final p = positionOf(id);
-    return Offset(p.dx + node.w * 0.5, p.dy + node.h * 0.5);
+    final off = runtimeOffset(node);
+    return Offset(node.x + off.dx + node.w * 0.5, node.y + off.dy + node.h * 0.5);
   }
 
   /// Set interpolation alpha for smooth rendering [0, 1].
