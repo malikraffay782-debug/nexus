@@ -243,6 +243,37 @@ void main() {
       expect(f.nodeCount, 1);
     });
 
+    test('frustum culling keeps rotated bounds that cross into the view', () {
+      final node = _node(
+        id: 'rotated-edge',
+        x: 860,
+        y: 170,
+        z: 0,
+        w: 40,
+        h: 260,
+        zDepth: 40,
+        rz: 90,
+      );
+      final cam = _stageCam();
+      expect(
+        SceneProject.aabbVisible(
+          cam,
+          node.x,
+          node.y,
+          node.w,
+          node.h,
+          node.z,
+          zDepth: node.zDepth,
+          mode: SceneProjectMode.ndc,
+        ),
+        isFalse,
+        reason: 'the authored unrotated bounds are fully off-screen',
+      );
+
+      final f = _pack([node], cam: cam);
+      expect(f.nodeCount, 1, reason: 'the rotated mesh crosses the frustum');
+    });
+
     test('frustum cull keeps a large node that covers the screen', () {
       // AABB that straddles the whole stage must not be false-culled.
       final wall = _node(id: 'wall', x: -200, y: -200, z: 0, w: 1200, h: 1000);

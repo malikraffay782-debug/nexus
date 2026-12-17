@@ -71,6 +71,19 @@ void main() {
     expect(state.positionOf('s2'), start);
   });
 
+  test('moveNode applies runtime XYZ to any movable node', () {
+    final doc = docWithPlayer();
+    final state = ScenePlayState.fromDoc(doc);
+    final crate = doc.nodes.firstWhere((n) => n.id == 's2');
+
+    state.moveNode('Crate', 180, 210, z: 42, doc: doc);
+
+    expect(state.positionOf('s2'), const Offset(180, 210));
+    expect(state.runtimeOffset(crate), const Offset(-120, -190));
+    expect(state.worldZ(crate), 42);
+    expect(state.runtimeZOffset(crate), 42);
+  });
+
   test('B9: partial stick is slower than full stick', () {
     final full = ScenePlayState.fromDoc(docWithPlayer());
     final half = ScenePlayState.fromDoc(docWithPlayer());
@@ -175,6 +188,77 @@ void main() {
     // Must not fully occupy the wall cell.
     // Non-penetration: right edge must not sit deep inside the wall AABB.
     expect(p.dx + 64, lessThanOrEqualTo(160 + 4));
+  });
+
+  test('solid collision uses a node\'s runtime XYZ', () {
+    final doc = SceneDoc(
+      name: 'moving-solid',
+      width: 720,
+      height: 1280,
+      nodes: const [
+        SceneNode(
+          id: 'p1',
+          type: SceneNodeTypes.sprite,
+          name: 'Player',
+          x: 100,
+          y: 200,
+          w: 64,
+          h: 64,
+          zDepth: 24,
+        ),
+        SceneNode(
+          id: 'wall',
+          type: SceneNodeTypes.sprite,
+          name: 'Wall',
+          x: 500,
+          y: 200,
+          w: 64,
+          h: 64,
+          zDepth: 32,
+        ),
+      ],
+    );
+    final state = ScenePlayState.fromDoc(doc);
+    state.moveNode('wall', 160, 200, z: 0, doc: doc);
+    state.update(0.05, const Offset(1, 0), 0, doc);
+
+    expect(state.positionOf('p1').dx, 100);
+  });
+
+  test('trigger overlap uses a node\'s runtime XYZ', () {
+    final doc = SceneDoc(
+      name: 'moving-trigger',
+      width: 720,
+      height: 1280,
+      nodes: const [
+        SceneNode(
+          id: 'p1',
+          type: SceneNodeTypes.sprite,
+          name: 'Player',
+          x: 100,
+          y: 200,
+          w: 64,
+          h: 64,
+          zDepth: 24,
+        ),
+        SceneNode(
+          id: 't1',
+          type: SceneNodeTypes.sprite,
+          name: 'TriggerZone',
+          x: 500,
+          y: 700,
+          z: 300,
+          w: 40,
+          h: 40,
+          zDepth: 20,
+        ),
+      ],
+    );
+    final state = ScenePlayState.fromDoc(doc);
+    state.moveNode('TriggerZone', 120, 210, z: 0, doc: doc);
+    state.update(0.01, Offset.zero, 0, doc);
+
+    expect(state.insideTriggers, contains('t1'));
   });
 
   test('walks through Trigger-named nodes', () {

@@ -57,7 +57,7 @@ class SceneGlRenderer(
 
         private const val VERTEX_SHADER = """
             uniform mat4 uMvp;
-            uniform mat4 uModel;
+            uniform mat3 uNormalMatrix;
             attribute vec3 aPos;
             attribute vec3 aNormal;
             attribute vec2 aUv;
@@ -65,7 +65,7 @@ class SceneGlRenderer(
             varying vec2 vUv;
             void main() {
                 gl_Position = uMvp * vec4(aPos, 1.0);
-                vWorldNormal = vec3(uModel * vec4(aNormal, 0.0));
+                vWorldNormal = uNormalMatrix * aNormal;
                 vUv = aUv;
             }
         """
@@ -90,6 +90,50 @@ class SceneGlRenderer(
                 gl_FragColor = vec4(uColor.rgb * tex.rgb * shade, uColor.a * tex.a);
             }
         """
+
+        /** Writes inverse-transpose(model[0..2, 0..2]) in column-major order. */
+        internal fun writeNormalMatrix3(model: FloatArray, offset: Int, out: FloatArray) {
+            val a00 = model[offset]
+            val a01 = model[offset + 4]
+            val a02 = model[offset + 8]
+            val a10 = model[offset + 1]
+            val a11 = model[offset + 5]
+            val a12 = model[offset + 9]
+            val a20 = model[offset + 2]
+            val a21 = model[offset + 6]
+            val a22 = model[offset + 10]
+
+            // Cofactor matrix C = det(A) * inverse-transpose(A).
+            val c00 = a11 * a22 - a12 * a21
+            val c01 = a12 * a20 - a10 * a22
+            val c02 = a10 * a21 - a11 * a20
+            val c10 = a02 * a21 - a01 * a22
+            val c11 = a00 * a22 - a02 * a20
+            val c12 = a01 * a20 - a00 * a21
+            val c20 = a01 * a12 - a02 * a11
+            val c21 = a02 * a10 - a00 * a12
+            val c22 = a00 * a11 - a01 * a10
+            val det = a00 * c00 + a01 * c01 + a02 * c02
+
+            if (!det.isFinite() || kotlin.math.abs(det) < 1e-12f) {
+                out[0] = 1f; out[1] = 0f; out[2] = 0f
+                out[3] = 0f; out[4] = 1f; out[5] = 0f
+                out[6] = 0f; out[7] = 0f; out[8] = 1f
+                return
+            }
+
+            val invDet = 1f / det
+            // OpenGL mat3 arrays are column-major.
+            out[0] = c00 * invDet
+            out[1] = c10 * invDet
+            out[2] = c20 * invDet
+            out[3] = c01 * invDet
+            out[4] = c11 * invDet
+            out[5] = c21 * invDet
+            out[6] = c02 * invDet
+            out[7] = c12 * invDet
+            out[8] = c22 * invDet
+        }
     }
 
     private val running = AtomicBoolean(true)
@@ -106,13 +150,14 @@ class SceneGlRenderer(
 
     // Pre-allocated (no per-frame allocation). Dart owns every other matrix.
     private val mvpMatrix = FloatArray(16)
+    private val normalMatrix = FloatArray(9)
 
     private var eglDisplay: EGLDisplay = EGL14.EGL_NO_DISPLAY
     private var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
     private var eglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
     private var program = 0
     private var uMvpLoc = -1
-    private var uModelLoc = -1
+    private var uNormalMatrixLoc = -1
     private var uColorLoc = -1
     private var uLightDirLoc = -1
     private var uAmbientLoc = -1
@@ -294,7 +339,7 @@ class SceneGlRenderer(
         }
 
         uMvpLoc = GLES20.glGetUniformLocation(program, "uMvp")
-        uModelLoc = GLES20.glGetUniformLocation(program, "uModel")
+        uNormalMatrixLoc = GLES20.glGetUniformLocation(program, "uNormalMatrix")
         uColorLoc = GLES20.glGetUniformLocation(program, "uColor")
         uLightDirLoc = GLES20.glGetUniformLocation(program, "uLightDir")
         uAmbientLoc = GLES20.glGetUniformLocation(program, "uAmbient")
@@ -303,7 +348,7 @@ class SceneGlRenderer(
         aPosLoc = GLES20.glGetAttribLocation(program, "aPos")
         aNormalLoc = GLES20.glGetAttribLocation(program, "aNormal")
         aUvLoc = GLES20.glGetAttribLocation(program, "aUv")
-        if (uMvpLoc < 0 || uModelLoc < 0 || uColorLoc < 0 || uLightDirLoc < 0 || uAmbientLoc < 0 || uTexLoc < 0 || uHasTexLoc < 0 || aPosLoc < 0 || aNormalLoc < 0 || aUvLoc < 0) {
+        if (uMvpLoc < 0 || uNormalMatrixLoc < 0 || uColorLoc < 0 || uLightDirLoc < 0 || uAmbientLoc < 0 || uTexLoc < 0 || uHasTexLoc < 0 || aPosLoc < 0 || aNormalLoc < 0 || aUvLoc < 0) {
             lastError = "Shader locations missing"
             return false
         }
@@ -388,7 +433,8 @@ class SceneGlRenderer(
 
             Matrix.multiplyMM(mvpMatrix, 0, data, 0, data, o)
             GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-            GLES20.glUniformMatrix4fv(uModelLoc, 1, false, data, o)
+            writeNormalMatrix3(data, o, normalMatrix)
+            GLES20.glUniformMatrix3fv(uNormalMatrixLoc, 1, false, normalMatrix, 0)
             GLES20.glUniform4f(
                 uColorLoc,
                 data[o + COLOR_OFFSET],
