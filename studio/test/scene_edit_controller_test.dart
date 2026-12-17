@@ -14,7 +14,7 @@ void main() {
 
       edit.addStarterStage();
 
-      expect(edit.doc!.nodes.length, 5);
+      expect(edit.doc!.nodes.length, 6);
       expect(edit.doc!.nodes.where((n) => n.isCamera).length, 1);
       expect(edit.doc!.showGrid, isTrue);
       expect(edit.dirty, isTrue, reason: 'user must still save it');
@@ -30,7 +30,7 @@ void main() {
 
       edit.addStarterStage();
 
-      expect(edit.doc!.nodes.length, 5);
+      expect(edit.doc!.nodes.length, 6);
       expect(notified, 0);
       edit.dispose();
     });
@@ -50,7 +50,7 @@ void main() {
 
       edit.addStarterStage();
 
-      expect(edit.doc!.nodes.length, 5);
+      expect(edit.doc!.nodes.length, 6);
       // The authored node is untouched (same id, same position).
       final same = edit.doc!.nodes.firstWhere((n) => n.id == 'n_crate_a');
       expect(same.name, 'My crate');
