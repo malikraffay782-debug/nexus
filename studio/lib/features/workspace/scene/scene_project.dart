@@ -323,7 +323,7 @@ class SceneProjected {
 
   final double x;
   final double y;
-  /// Uniform size scale (~1 near camera; smaller with depth).
+  /// Uniform projected size multiplier (exact for NDC, depth-based for soft).
   final double scale;
   final bool visible;
 
@@ -484,19 +484,20 @@ class SceneProject {
     return (x, y);
   }
 
-  /// Perspective size scale for NDC path: ~1 at [softRef] depth when FOV is 60°,
-  /// falls as 1/depth, and tracks vertical FOV (wider FOV → smaller on-screen size).
+  /// Perspective scale in stage pixels per world unit for the NDC path.
   ///
-  /// [depth] should be **view-space** depth (clip w for look +Z), not world z−cz.
+  /// This is the vertical projection factor `stageH / (2 tan(fov/2) depth)`;
+  /// the aspect ratio makes it the same for horizontal sizes. [depth] should
+  /// be **view-space** depth (clip w for look +Z), not world z−cz.
   static double perspectiveScale(SceneCamFrame cam, double depth) {
-    final d = depth < cam.near ? cam.near : depth;
-    final ref = cam.softRef > 1e-9 ? cam.softRef : 100.0;
-    // f = 1/tan(fov/2); f60 ≈ 1.732 at the legacy default FOV.
-    final f = 1.0 / math.tan(cam.fovDeg * math.pi / 360.0);
-    const f60 = 1.7320508075688772;
-    final s = (f / f60) * (ref / d);
-    if (!s.isFinite) return 1.0;
-    return s.clamp(0.05, 8.0);
+    final near = cam.near.isFinite && cam.near > 1e-9 ? cam.near : 1e-9;
+    final d = depth.isFinite && depth > near ? depth : near;
+    final fov = cam.fovDeg.isFinite ? cam.fovDeg : 60.0;
+    final tanHalfFov = math.tan(fov * math.pi / 360.0);
+    final denominator = 2.0 * tanHalfFov * d;
+    if (!denominator.isFinite || denominator <= 1e-12) return 1.0;
+    final scale = cam.stageH * 1.0 / denominator;
+    return scale.isFinite ? scale : 1.0;
   }
 
   /// Like [project] but keeps points that pass depth even if outside the

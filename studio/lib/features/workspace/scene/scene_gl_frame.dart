@@ -6,6 +6,33 @@ import 'scene_model.dart';
 import 'scene_play_state.dart';
 import 'scene_project.dart';
 
+typedef _SceneRotation3 = ({
+  double r00,
+  double r01,
+  double r02,
+  double r10,
+  double r11,
+  double r12,
+  double r20,
+  double r21,
+  double r22,
+});
+
+typedef _SceneWorldPose = ({
+  double cx,
+  double cy,
+  double cz,
+  double r00,
+  double r01,
+  double r02,
+  double r10,
+  double r11,
+  double r12,
+  double r20,
+  double r21,
+  double r22,
+});
+
 /// One packed frame for the native GL renderer (see [SceneGlFramePacker]).
 class SceneGlFrame {
   const SceneGlFrame({
@@ -37,14 +64,15 @@ class SceneGlFrame {
 ///  * Node `(x, y)` is the **top-left** of its bounds (like the editor); the
 ///    mesh is placed at the bounds centre, `z` is the centre of the Z slab.
 ///  * Meshes are authored unit-size, centred, y up, front face toward +z.
-///    `model = T(centre) · Rz·Ry·Rx · diag(w, −h, −d)`; the diag flips Y/Z
-///    into stage space, which keeps the transform a proper rotation (no
-///    winding flip). Positive `rz` is clockwise on screen, like the editor.
+///    `model = T(worldCentre) · Rworld · diag(w, −h, −d)`; Rworld composes
+///    each ancestor's local rotation. The diag flips Y/Z into stage space,
+///    which keeps the transform a proper rotation (no winding flip). Positive
+///    `rz` is clockwise on screen, like the editor.
 ///  * Flat nodes (`zDepth == 0`) get [minDepthPx] thickness.
 ///
 /// Record layout (21 floats): model (16, column-major) · r g b a (4) ·
-/// mesh-table index (1). One reusable buffer; no per-node allocation.
-/// Nodes outside the camera frustum are skipped ([SceneProject.aabbVisible]).
+/// mesh-table index (1). One reusable buffer. Nodes outside the camera frustum
+/// are skipped using their transformed mesh corners.
 class SceneGlFramePacker {
   SceneGlFramePacker();
 
@@ -137,11 +165,9 @@ class SceneGlFramePacker {
     final spriteKeys = <String>[];
     var count = 0;
     // LOD scale: true on-screen pixels per stage unit at depth 1, so a node of
-    // size s at depth d covers about s * lodK / d pixels (1:1 at the stage-fit
-    // camera on z = 0). Not [SceneProject.perspectiveScale]: that is the soft
-    // path's legacy scale, ~0.4x of the real size, and made LOD drop sprites up
-    // to ~15 px wide that the CPU painter still draws. lodK <= 0 disables LOD
-    // (degenerate FOV or stage height).
+    // size s at depth d covers about s * lodK / d pixels. This is the same
+    // factor as [SceneProject.perspectiveScale]; lodK <= 0 disables LOD for a
+    // degenerate FOV or stage height.
     final tanHalfFov = math.tan(cam.fovDeg * math.pi / 360.0);
     final lodK = (tanHalfFov.isFinite && tanHalfFov > 1e-6)
         ? cam.stageH * 0.5 / tanHalfFov
@@ -161,30 +187,14 @@ class SceneGlFramePacker {
       final d = (node.zDepth.isFinite && node.zDepth > 1e-3)
           ? node.zDepth
           : minDepthPx;
-      final pose = _resolveWorldPose(node, byId, play, w, h);
-      final left = pose.left;
-      final top = pose.top;
-      final cz = pose.cz;
-      final rx = pose.rx;
-      final ry = pose.ry;
-      final rz = pose.rz;
-
-      if (!SceneProject.aabbVisible(
-        cam,
-        left,
-        top,
-        w,
-        h,
-        cz,
-        zDepth: d,
-        mode: SceneProjectMode.ndc,
-        viewProjection: vpMat,
-      )) {
+      final pose = _resolveWorldPose(node, byId, play);
+      if (!_transformedBoxVisible(vpMat, pose, w, h, d, cam)) {
         continue;
       }
 
-      final cx = left + w * 0.5;
-      final cy = top + h * 0.5;
+      final cx = pose.cx;
+      final cy = pose.cy;
+      final cz = pose.cz;
 
       // Distance / size LOD: skip nodes that would cover < minLodStagePx.
       if (lodK > 0) {
@@ -200,7 +210,7 @@ class SceneGlFramePacker {
       final meshIndex = table.putIfAbsent(mesh, () => table.length);
 
       final o = vpFloats + count * nodeStride;
-      _writeModel(o, cx, cy, cz, w, h, d, rx, ry, rz);
+      _writeModel(o, pose, w, h, d);
 
       final c = node.color;
       _buf[o + colorOffset] = ((c >> 16) & 0xFF) / 255.0;
@@ -222,104 +232,164 @@ class SceneGlFramePacker {
 
   static double _size(double v) => (v.isFinite && v > 0) ? v : 1.0;
 
-  /// Resolves world pose across parentId chain (cycle-safe, max depth 16).
-  ({double left, double top, double cz, double rx, double ry, double rz})
-      _resolveWorldPose(
-    SceneNode node,
-    Map<String, SceneNode> byId,
-    ScenePlayState play,
-    double w,
-    double h,
-  ) {
-    final off = play.runtimeOffset(node);
-    var left = node.x + off.dx;
-    var top = node.y + off.dy;
-    var cz = play.worldZ(node);
-    if (node.parentId.isEmpty) {
-      return (left: left, top: top, cz: cz, rx: node.rx, ry: node.ry, rz: node.rz);
-    }
-
-    var cx = left + w * 0.5;
-    var cy = top + h * 0.5;
-    var rx = node.rx;
-    var ry = node.ry;
-    var rz = node.rz;
-
-    final visited = <String>{node.id};
-    var pid = node.parentId;
-    for (var depth = 0; depth < 16 && pid.isNotEmpty; depth++) {
-      if (!visited.add(pid)) break;
-      final parent = byId[pid];
-      if (parent == null) break;
-
-      final pOff = play.runtimeOffset(parent);
-      final pw = _size(parent.w);
-      final ph = _size(parent.h);
-      final pcx = parent.x + pOff.dx + pw * 0.5;
-      final pcy = parent.y + pOff.dy + ph * 0.5;
-      final pcz = play.worldZ(parent);
-
-      final rotated = _rotateVec(cx, cy, cz, parent.rx, parent.ry, parent.rz);
-      cx = pcx + rotated.$1;
-      cy = pcy + rotated.$2;
-      cz = pcz + rotated.$3;
-      rx = SceneNode.normalizeDegrees(rx + parent.rx);
-      ry = SceneNode.normalizeDegrees(ry + parent.ry);
-      rz = SceneNode.normalizeDegrees(rz + parent.rz);
-      pid = parent.parentId;
-    }
-
-    return (
-      left: cx - w * 0.5,
-      top: cy - h * 0.5,
-      cz: cz,
-      rx: rx,
-      ry: ry,
-      rz: rz,
-    );
-  }
-
-  (double, double, double) _rotateVec(
-    double x,
-    double y,
-    double z,
-    double rxDeg,
-    double ryDeg,
-    double rzDeg,
-  ) {
-    if (rxDeg == 0 && ryDeg == 0 && rzDeg == 0) return (x, y, z);
-    final ax = rxDeg * math.pi / 180.0;
-    final ay = ryDeg * math.pi / 180.0;
-    final az = rzDeg * math.pi / 180.0;
-    final cX = math.cos(ax), sX = math.sin(ax);
-    final cY = math.cos(ay), sY = math.sin(ay);
-    final cZ = math.cos(az), sZ = math.sin(az);
-
-    // Rx
-    final y1 = y * cX - z * sX;
-    final z1 = y * sX + z * cX;
-    // Ry
-    final x2 = x * cY + z1 * sY;
-    final z2 = -x * sY + z1 * cY;
-    // Rz
-    final x3 = x2 * cZ - y1 * sZ;
-    final y3 = x2 * sZ + y1 * cZ;
-    return (x3, y3, z2);
-  }
-
-  /// R = Rz·Ry·Rx (angles in degrees), model = T · R · diag(w, −h, −d).
-  void _writeModel(
-    int o,
-    double cx,
-    double cy,
-    double cz,
+  /// Tests the actual transformed mesh corners against the clip planes.
+  ///
+  /// Using an authored, unrotated rectangle can reject a long mesh whose
+  /// rotated bounds still overlap the view. This conservative plane test only
+  /// rejects when all eight corners lie outside the same clip plane.
+  bool _transformedBoxVisible(
+    SceneMat4 viewProjection,
+    _SceneWorldPose pose,
     double w,
     double h,
     double d,
-    double rxDeg,
-    double ryDeg,
-    double rzDeg,
+    SceneCamFrame cam,
   ) {
+    var allLeft = true;
+    var allRight = true;
+    var allBottom = true;
+    var allTop = true;
+    var allNear = true;
+    var allFar = true;
+
+    for (final u in const [-0.5, 0.5]) {
+      for (final v in const [-0.5, 0.5]) {
+        for (final p in const [-0.5, 0.5]) {
+          // Match model = T · R · diag(w, -h, -d).
+          final lx = u * w;
+          final ly = -v * h;
+          final lz = -p * d;
+          final wx = pose.cx + pose.r00 * lx + pose.r01 * ly + pose.r02 * lz;
+          final wy = pose.cy + pose.r10 * lx + pose.r11 * ly + pose.r12 * lz;
+          final wz = pose.cz + pose.r20 * lx + pose.r21 * ly + pose.r22 * lz;
+          final (x, y, _, clipW) =
+              viewProjection.transformPoint(wx, wy, wz);
+
+          allLeft = allLeft && x + clipW < 0;
+          allRight = allRight && clipW - x < 0;
+          allBottom = allBottom && y + clipW < 0;
+          allTop = allTop && clipW - y < 0;
+          allNear = allNear && clipW < cam.near;
+          allFar = allFar && clipW > cam.far;
+        }
+      }
+    }
+
+    return !(allLeft || allRight || allBottom || allTop || allNear || allFar);
+  }
+
+  /// Resolves world pose and rotation across the parent chain (cycle-safe,
+  /// maximum depth 16). Child XYZ are local to the parent center; each local
+  /// transform is composed with its parent rather than adding Euler angles.
+  _SceneWorldPose _resolveWorldPose(
+    SceneNode node,
+    Map<String, SceneNode> byId,
+    ScenePlayState play,
+  ) {
+    if (node.parentId.isEmpty) {
+      final off = play.runtimeOffset(node);
+      final rotation = _rotationMatrix(node.rx, node.ry, node.rz);
+      return (
+        cx: node.x + off.dx + _size(node.w) * 0.5,
+        cy: node.y + off.dy + _size(node.h) * 0.5,
+        cz: play.worldZ(node),
+        r00: rotation.r00,
+        r01: rotation.r01,
+        r02: rotation.r02,
+        r10: rotation.r10,
+        r11: rotation.r11,
+        r12: rotation.r12,
+        r20: rotation.r20,
+        r21: rotation.r21,
+        r22: rotation.r22,
+      );
+    }
+
+    final chain = <SceneNode>[node];
+    final visited = <String>{node.id};
+    var parentId = node.parentId;
+    for (var depth = 0; depth < 16 && parentId.isNotEmpty; depth++) {
+      if (!visited.add(parentId)) break;
+      final parent = byId[parentId];
+      if (parent == null) break;
+      chain.add(parent);
+      parentId = parent.parentId;
+    }
+
+    var cx = 0.0;
+    var cy = 0.0;
+    var cz = 0.0;
+    var hasRoot = false;
+    var r00 = 1.0, r01 = 0.0, r02 = 0.0;
+    var r10 = 0.0, r11 = 1.0, r12 = 0.0;
+    var r20 = 0.0, r21 = 0.0, r22 = 1.0;
+
+    // Compose root → leaf so parent rotation is applied to each child-local
+    // translation, and world rotation is Rparent · Rchild.
+    for (var i = chain.length - 1; i >= 0; i--) {
+      final current = chain[i];
+      final off = play.runtimeOffset(current);
+      final nodeW = _size(current.w);
+      final nodeH = _size(current.h);
+      final tx = current.x + off.dx + nodeW * 0.5;
+      final ty = current.y + off.dy + nodeH * 0.5;
+      final tz = play.worldZ(current);
+
+      if (!hasRoot) {
+        // The outermost available node is in world coordinates. If a cycle or
+        // missing parent truncates the chain, it safely becomes the root.
+        cx = tx;
+        cy = ty;
+        cz = tz;
+        hasRoot = true;
+      } else {
+        final nextCx = cx + r00 * tx + r01 * ty + r02 * tz;
+        final nextCy = cy + r10 * tx + r11 * ty + r12 * tz;
+        final nextCz = cz + r20 * tx + r21 * ty + r22 * tz;
+        cx = nextCx;
+        cy = nextCy;
+        cz = nextCz;
+      }
+
+      final local = _rotationMatrix(current.rx, current.ry, current.rz);
+      final n00 = r00 * local.r00 + r01 * local.r10 + r02 * local.r20;
+      final n01 = r00 * local.r01 + r01 * local.r11 + r02 * local.r21;
+      final n02 = r00 * local.r02 + r01 * local.r12 + r02 * local.r22;
+      final n10 = r10 * local.r00 + r11 * local.r10 + r12 * local.r20;
+      final n11 = r10 * local.r01 + r11 * local.r11 + r12 * local.r21;
+      final n12 = r10 * local.r02 + r11 * local.r12 + r12 * local.r22;
+      final n20 = r20 * local.r00 + r21 * local.r10 + r22 * local.r20;
+      final n21 = r20 * local.r01 + r21 * local.r11 + r22 * local.r21;
+      final n22 = r20 * local.r02 + r21 * local.r12 + r22 * local.r22;
+      r00 = n00;
+      r01 = n01;
+      r02 = n02;
+      r10 = n10;
+      r11 = n11;
+      r12 = n12;
+      r20 = n20;
+      r21 = n21;
+      r22 = n22;
+    }
+
+    return (
+      cx: cx,
+      cy: cy,
+      cz: cz,
+      r00: r00,
+      r01: r01,
+      r02: r02,
+      r10: r10,
+      r11: r11,
+      r12: r12,
+      r20: r20,
+      r21: r21,
+      r22: r22,
+    );
+  }
+
+  /// R = Rz·Ry·Rx (angles in degrees), matching the mesh model convention.
+  _SceneRotation3 _rotationMatrix(double rxDeg, double ryDeg, double rzDeg) {
     final ax = rxDeg * math.pi / 180.0;
     final ay = ryDeg * math.pi / 180.0;
     final az = rzDeg * math.pi / 180.0;
@@ -327,31 +397,42 @@ class SceneGlFramePacker {
     final cY = math.cos(ay), sY = math.sin(ay);
     final cZ = math.cos(az), sZ = math.sin(az);
 
-    // A = Rz·Ry
+    // A = Rz·Ry, then R = A·Rx.
     final a00 = cZ * cY, a01 = -sZ, a02 = cZ * sY;
     final a10 = sZ * cY, a11 = cZ, a12 = sZ * sY;
     final a20 = -sY, a21 = 0.0, a22 = cY;
-    // R = A·Rx
-    final r00 = a00, r01 = a01 * cX + a02 * sX, r02 = -a01 * sX + a02 * cX;
-    final r10 = a10, r11 = a11 * cX + a12 * sX, r12 = -a11 * sX + a12 * cX;
-    final r20 = a20, r21 = a21 * cX + a22 * sX, r22 = -a21 * sX + a22 * cX;
+    return (
+      r00: a00,
+      r01: a01 * cX + a02 * sX,
+      r02: -a01 * sX + a02 * cX,
+      r10: a10,
+      r11: a11 * cX + a12 * sX,
+      r12: -a11 * sX + a12 * cX,
+      r20: a20,
+      r21: a21 * cX + a22 * sX,
+      r22: -a21 * sX + a22 * cX,
+    );
+  }
 
+  /// Model = T · composed world rotation · diag(w, −h, −d).
+  void _writeModel(int o, _SceneWorldPose pose, double w, double h, double d) {
     // Columns of R·diag(w, −h, −d), then translation.
-    _buf[o] = r00 * w;
-    _buf[o + 1] = r10 * w;
-    _buf[o + 2] = r20 * w;
+    _buf[o] = pose.r00 * w;
+    _buf[o + 1] = pose.r10 * w;
+    _buf[o + 2] = pose.r20 * w;
     _buf[o + 3] = 0;
-    _buf[o + 4] = -r01 * h;
-    _buf[o + 5] = -r11 * h;
-    _buf[o + 6] = -r21 * h;
+    _buf[o + 4] = -pose.r01 * h;
+    _buf[o + 5] = -pose.r11 * h;
+    _buf[o + 6] = -pose.r21 * h;
     _buf[o + 7] = 0;
-    _buf[o + 8] = -r02 * d;
-    _buf[o + 9] = -r12 * d;
-    _buf[o + 10] = -r22 * d;
+    _buf[o + 8] = -pose.r02 * d;
+    _buf[o + 9] = -pose.r12 * d;
+    _buf[o + 10] = -pose.r22 * d;
     _buf[o + 11] = 0;
-    _buf[o + 12] = cx;
-    _buf[o + 13] = cy;
-    _buf[o + 14] = cz;
+    _buf[o + 12] = pose.cx;
+    _buf[o + 13] = pose.cy;
+    _buf[o + 14] = pose.cz;
     _buf[o + 15] = 1;
   }
+
 }
