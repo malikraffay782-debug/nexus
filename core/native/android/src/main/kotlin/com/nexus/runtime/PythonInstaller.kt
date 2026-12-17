@@ -129,9 +129,12 @@ class PythonInstaller(
                 }
             }
 
+            val preDepSet = preDepFilenames.toSet()
+            val restFilenames = activeNames.filter { it !in preDepSet }.sorted()
             val preDepListStr = preDepFilenames.joinToString(" ") { "/tmp/host-debs/$it" }
+            val restListStr = restFilenames.joinToString(" ") { "/tmp/host-debs/$it" }
 
-            log.appendLine("Running dpkg -i inside proot (pre-deps first)...")
+            log.appendLine("Running fast dpkg (--force-unsafe-io) inside proot...")
             val dpkg = runLocked(
                 """
                 export PATH="${'$'}PREFIX/bin:/bin:/usr/bin:${'$'}PATH"
@@ -144,14 +147,14 @@ class PythonInstaller(
                   ls -la /tmp >&2
                   exit 1
                 fi
-                for pdeb in $preDepListStr; do
-                  if [ -f "${'$'}pdeb" ]; then
-                    dpkg -i "${'$'}pdeb" 2>>/tmp/dpkg.err
-                    dpkg --configure -a 2>>/tmp/dpkg.err
-                  fi
-                done
-                dpkg -i /tmp/host-debs/*.deb 2>>/tmp/dpkg.err
-                dpkg --configure -a 2>>/tmp/dpkg.err
+                if [ -n "$preDepListStr" ]; then
+                  dpkg --force-unsafe-io --force-depends --no-triggers -i $preDepListStr 2>>/tmp/dpkg.err
+                  dpkg --force-unsafe-io --configure -a 2>>/tmp/dpkg.err
+                fi
+                if [ -n "$restListStr" ]; then
+                  dpkg --force-unsafe-io --no-triggers -i $restListStr 2>>/tmp/dpkg.err
+                fi
+                dpkg --force-unsafe-io --configure -a 2>>/tmp/dpkg.err
                 if command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1; then
                   echo PYTHON_OK
                   python3 --version 2>/dev/null || python --version
@@ -161,7 +164,7 @@ class PythonInstaller(
                 tail -40 /tmp/dpkg.err >&2
                 exit 1
                 """.trimIndent(),
-                180
+                420
             )
             log.appendLine(dpkg.stdout)
             if (dpkg.stderr.isNotBlank()) log.appendLine(dpkg.stderr)
