@@ -419,50 +419,57 @@ class ScenePlayState {
     }
     _playerZ = (_playerZ + _playerZVel * step).clamp(zMin, zMax);
 
-    // Solid AABB vs other sprites (XY + Z slab). Cameras ignored.
+    // Separated 3D axis collision resolution (X -> Z -> Y) so walking in
+    // X/Z while grounded under gravity never locks Z or sticks to walls.
     var landedOnSolid = false;
-    final movingDown = gravity > 0 && prevVy >= 0;
-    if (doc != null &&
-        _hitsSolid(doc, id, pos.dx, pos.dy, playerW, playerH, _playerZ)) {
-      // Try axis-separated slides; else full reject.
-      final tryX = Offset(pos.dx, prev.dy);
-      final tryY = Offset(prev.dx, pos.dy);
-      if (!_hitsSolid(doc, id, tryX.dx, tryX.dy, playerW, playerH, prevZ)) {
-        pos = tryX;
-        _playerZ = prevZ;
-        if (movingDown && _hitsSolid(doc, id, tryX.dx, tryX.dy + 1.0, playerW, playerH, prevZ)) {
+    final targetX = pos.dx;
+    final targetY = pos.dy;
+    final targetZ = _playerZ;
+
+    var curX = prev.dx;
+    var curY = prev.dy;
+    var curZ = prevZ;
+
+    if (doc != null) {
+      // 1) Resolve X
+      if (!_hitsSolid(doc, id, targetX, curY, playerW, playerH, curZ)) {
+        curX = targetX;
+      } else {
+        vel = Offset(0, vel.dy);
+      }
+
+      // 2) Resolve Z
+      if (!_hitsSolid(doc, id, curX, curY, playerW, playerH, targetZ)) {
+        curZ = targetZ;
+      } else {
+        _playerZVel = 0;
+      }
+
+      // 3) Resolve Y
+      if (!_hitsSolid(doc, id, curX, targetY, playerW, playerH, curZ)) {
+        curY = targetY;
+      } else {
+        if (gravity > 0 && vel.dy >= 0) {
           landedOnSolid = true;
         }
         vel = Offset(vel.dx, 0);
-        _playerZVel = 0;
-      } else if (!_hitsSolid(
-          doc, id, tryY.dx, tryY.dy, playerW, playerH, prevZ)) {
-        pos = tryY;
-        _playerZ = prevZ;
-        vel = Offset(0, vel.dy);
-        _playerZVel = 0;
-      } else if (!_hitsSolid(
-          doc, id, prev.dx, prev.dy, playerW, playerH, _playerZ)) {
-        pos = prev;
-        if (movingDown && _hitsSolid(doc, id, prev.dx, prev.dy + 1.0, playerW, playerH, _playerZ)) {
-          landedOnSolid = true;
-        }
-        vel = Offset.zero;
-      } else {
-        pos = prev;
-        _playerZ = prevZ;
-        if (movingDown && _hitsSolid(doc, id, prev.dx, prev.dy + 1.0, playerW, playerH, _playerZ)) {
-          landedOnSolid = true;
-        }
-        vel = Offset.zero;
-        _playerZVel = 0;
       }
+    } else {
+      curX = targetX;
+      curY = targetY;
+      curZ = targetZ;
     }
+
+    pos = Offset(curX, curY);
+    _playerZ = curZ;
 
     if (gravity > 0) {
       final floorY = (doc?.height ?? 1280.0) - playerH - 8.0;
       final onStageBottom = pos.dy >= floorY - 0.5 && vel.dy >= 0;
-      _isGrounded = landedOnSolid || onStageBottom;
+      final restingOnSolid = doc != null &&
+          vel.dy >= 0 &&
+          _hitsSolid(doc, id, pos.dx, pos.dy + 1.0, playerW, playerH, _playerZ);
+      _isGrounded = landedOnSolid || restingOnSolid || onStageBottom;
       if (_isGrounded && vel.dy > 0) {
         vel = Offset(vel.dx, 0);
       }
