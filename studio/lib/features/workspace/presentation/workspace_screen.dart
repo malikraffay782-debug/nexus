@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../projects/application/projects_providers.dart';
 import '../../projects/domain/project.dart';
 import '../widgets/run_guard.dart';
+import '../widgets/file_tree_panel.dart';
 import '../run/run_gateway.dart';
 import '../run/run_session.dart';
 import '../run/run_session_controller.dart';
