@@ -82,6 +82,81 @@ class WorkspaceOutputTab extends StatelessWidget {
     return spans;
   }
 
+  /// Lightweight fallback coloring for plain (non-ANSI) output lines.
+  static List<TextSpan> parseColoredSpans(String input, TextStyle baseStyle) {
+    if (_ansiRe.hasMatch(input)) {
+      return parseAnsiSpans(input, baseStyle);
+    }
+    final spans = <TextSpan>[];
+    final lines = input.split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      if (i > 0) spans.add(TextSpan(text: '\n', style: baseStyle));
+      if (line.isEmpty) continue;
+      spans.add(colorizeLine(line, baseStyle));
+    }
+    return spans;
+  }
+
+  static TextSpan colorizeLine(String line, TextStyle baseStyle) {
+    final t = line.trimLeft();
+    final lower = t.toLowerCase();
+
+    if (lower.startsWith('traceback') ||
+        lower.contains('error:') ||
+        lower.startsWith('error ') ||
+        lower.contains('exception:')) {
+      return TextSpan(
+        text: line,
+        style: baseStyle.copyWith(color: const Color(0xFFFF6B6B)),
+      );
+    }
+    if (t.startsWith('@nexus:')) {
+      return TextSpan(
+        text: line,
+        style: baseStyle.copyWith(
+          color: const Color(0xFFE599F7),
+          fontWeight: FontWeight.w600,
+        ),
+      );
+    }
+    if (t.startsWith('Nexus scene:') ||
+        t.startsWith('Active camera:') ||
+        t.startsWith('camera.space:') ||
+        t.startsWith('nodes:')) {
+      return TextSpan(
+        text: line,
+        style: baseStyle.copyWith(
+          color: const Color(0xFF66D9E8),
+          fontWeight: FontWeight.w600,
+        ),
+      );
+    }
+    if (t.startsWith('culled:') || lower.startsWith('warning')) {
+      return TextSpan(
+        text: line,
+        style: baseStyle.copyWith(color: const Color(0xFFFFD43B)),
+      );
+    }
+    if ((t.startsWith('+') && t.endsWith('+')) ||
+        (t.startsWith('|') && t.endsWith('|'))) {
+      return TextSpan(
+        text: line,
+        style: baseStyle.copyWith(color: const Color(0xFF69DB7C)),
+      );
+    }
+    if (t == 'PYTHON_OK' || t == 'NEXUS_OK' || t.startsWith('OK ')) {
+      return TextSpan(
+        text: line,
+        style: baseStyle.copyWith(
+          color: const Color(0xFF69DB7C),
+          fontWeight: FontWeight.w600,
+        ),
+      );
+    }
+    return TextSpan(text: line, style: baseStyle);
+  }
+
   String get _phaseLabel => switch (state.phase) {
         RunPhase.idle => 'Ready',
         RunPhase.checking => 'Checking runtime…',
@@ -232,7 +307,7 @@ class WorkspaceOutputTab extends StatelessWidget {
                         if (shownStdout.isNotEmpty)
                           SelectableText.rich(
                             TextSpan(
-                              children: parseAnsiSpans(
+                              children: parseColoredSpans(
                                 shownStdout,
                                 mono.copyWith(color: const Color(0xFFE9ECEF)),
                               ),
