@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 # Bump when projection / camera contract changes (templates can detect).
-SCENE_DRAW_VERSION = 3
+SCENE_DRAW_VERSION = 4
 
 import json
 import math
@@ -114,18 +114,16 @@ def _depth_scale(
 def _perspective_scale(
     depth: float,
     fov: float,
-    width: float,
     height: float,
+    near: float,
 ) -> float:
-    """NDC size scale — mirrors SceneProject.perspectiveScale (1/depth × FOV)."""
-    ref = max(width, height) * 0.35
-    d = depth if depth > 1e-9 else 100.0
-    f = 1.0 / math.tan(math.radians(fov) * 0.5)
-    f60 = 1.7320508075688772
-    s = (f / f60) * (ref / d)
-    if not math.isfinite(s):
+    """Exact NDC stage-pixel scale, matching SceneProject.perspectiveScale."""
+    d = max(depth, near if math.isfinite(near) and near > 1e-9 else 1e-9)
+    denominator = 2.0 * math.tan(math.radians(fov) * 0.5) * d
+    if not math.isfinite(denominator) or denominator <= 1e-12:
         return 1.0
-    return max(0.05, min(8.0, s))
+    scale = height / denominator
+    return scale if math.isfinite(scale) else 1.0
 
 
 def _to_ndc(
@@ -227,7 +225,7 @@ def _project_xy(
         if not skip_cull and not _in_ndc_lateral(nx, ny):
             return x, y, False, 1.0
         sx, sy = _ndc_to_stage(nx, ny, width, height)
-        s = _perspective_scale(depth, fov, width, height)
+        s = _perspective_scale(depth, fov, height, near)
         return sx, sy, True, s
 
     # soft (default)
