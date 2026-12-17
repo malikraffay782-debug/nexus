@@ -35,7 +35,7 @@ class WorkspaceSceneTab extends StatefulWidget {
     required this.projectPath,
     this.onDirtyChanged,
     this.bridge,
-    this.initialRenderMode = 'soft',
+    this.initialRenderMode = 'gpu',
   });
 
   final String projectPath;
@@ -71,6 +71,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   bool _gpuEnabled = false;
   SceneGlController? _gl;
   int? _gpuTextureId;
+  int _gpuGen = 0;
   /// Cap channel traffic during play (~30 fps). Edit syncs stay immediate.
   int _lastGpuSyncMs = 0;
   static const int _gpuSyncMinIntervalMs = 33;
@@ -294,6 +295,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   }
 
   void _teardownGpu() {
+    _gpuGen++;
     _gl?.dispose();
     _gl = null;
     _gpuEnabled = false;
@@ -355,7 +357,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     _teardownGpu();
     if (!mounted) return;
     setState(() {});
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(content: Text('GPU preview unavailable: $reason (using CPU)')),
     );
   }
@@ -382,6 +384,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   }
 
   Future<void> _enableGpu() async {
+    final gen = ++_gpuGen;
     final doc = _doc;
     if (doc == null || _gpuStarting) return;
     _gpuStarting = true;
@@ -389,8 +392,8 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     try {
       final size = SceneGlController.textureSizeFor(doc);
       await gl.initialize(width: size.width, height: size.height);
-      if (!mounted) {
-        gl.dispose();
+      if (!mounted || gen != _gpuGen) {
+        unawaited(gl.dispose());
         return;
       }
       _gl = gl;
