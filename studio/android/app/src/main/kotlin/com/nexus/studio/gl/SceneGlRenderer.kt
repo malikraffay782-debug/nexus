@@ -83,7 +83,9 @@ class SceneGlRenderer(
                 float nLen = length(vWorldNormal);
                 vec3 n = nLen > 0.0001 ? (vWorldNormal / nLen) : vec3(0.0, 0.0, 1.0);
                 float diff = max(dot(n, uLightDir), 0.0);
-                float shade = uAmbient + (1.0 - uAmbient) * diff;
+                float fill = max(dot(n, normalize(vec3(-0.6, 0.2, -0.5))), 0.0) * 0.25;
+                float hemi = mix(0.72, 1.05, n.y * 0.5 + 0.5);
+                float shade = clamp((uAmbient * hemi) + (1.0 - uAmbient) * (diff + fill), 0.0, 1.15);
                 vec4 tex = uHasTex > 0.5 ? texture2D(uTex, vUv) : vec4(1.0);
                 gl_FragColor = vec4(uColor.rgb * tex.rgb * shade, uColor.a * tex.a);
             }
