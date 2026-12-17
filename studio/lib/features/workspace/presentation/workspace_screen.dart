@@ -121,6 +121,7 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
   late final RunSessionController _runCtrl;
   late final SceneBridgeController _sceneBridge;
   StreamSubscription<RuntimeOutputChunk>? _outputSub;
+  Timer? _bridgeDebounce;
   final StringBuffer _liveStdout = StringBuffer();
   static const int _maxLiveStdoutChars = 65536;
   TabController? _tabCtrl;
@@ -148,7 +149,11 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
         } else {
           _liveStdout.write(chunk.chunk);
         }
-        _sceneBridge.ingestOutput(_liveStdout.toString());
+        _bridgeDebounce ??= Timer(const Duration(milliseconds: 64), () {
+          _bridgeDebounce = null;
+          if (!mounted) return;
+          _sceneBridge.ingestOutput(_liveStdout.toString());
+        });
       },
       onError: (_) {},
     );
@@ -156,6 +161,8 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
 
   @override
   void dispose() {
+    _bridgeDebounce?.cancel();
+    _bridgeDebounce = null;
     _outputSub?.cancel();
     _runCtrl.removeListener(_onRunForBridge);
     _sceneBridge.dispose();

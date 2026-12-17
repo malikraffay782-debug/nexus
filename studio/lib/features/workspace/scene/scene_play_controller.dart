@@ -318,7 +318,8 @@ class ScenePlayController extends ChangeNotifier {
     _ticker = _vsync.createTicker((elapsed) {
       if (_disposed || !_playing) return;
       final rawDt =
-          (elapsed - _lastElapsed).inMicroseconds / 1000000.0;
+          ((elapsed - _lastElapsed).inMicroseconds / 1000000.0)
+              .clamp(0.0, 0.05);
       _lastElapsed = elapsed;
 
       // Fixed timestep physics (60 Hz) for deterministic simulation.

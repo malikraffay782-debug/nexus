@@ -203,7 +203,8 @@ class SceneStageCanvas extends StatelessWidget {
               Positioned(
                 left: 10,
                 bottom: 10,
-                child: Row(
+                child: RepaintBoundary(
+                  child: Row(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
@@ -223,6 +224,7 @@ class SceneStageCanvas extends StatelessWidget {
                       },
                     ),
                   ],
+                ),
                 ),
               ),
             // Play HUD: Score, Deaths, and Gravity toggle (top-left).

@@ -98,15 +98,52 @@ class RuntimePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamHandl
         progressSink = null
     }
 
+    private val outputLock = Any()
+    private val pendingStdout = StringBuilder()
+    private val pendingStderr = StringBuilder()
+    @Volatile private var outputFlushScheduled = false
+
+    private val flushOutputRunnable = Runnable {
+        val outText: String
+        val errText: String
+        synchronized(outputLock) {
+            outText = pendingStdout.toString()
+            errText = pendingStderr.toString()
+            pendingStdout.setLength(0)
+            pendingStderr.setLength(0)
+            outputFlushScheduled = false
+        }
+        if (destroyed) return@Runnable
+        val sink = outputSink ?: return@Runnable
+        try {
+            if (outText.isNotEmpty()) {
+                sink.success(mapOf("stream" to "stdout", "chunk" to outText))
+            }
+            if (errText.isNotEmpty()) {
+                sink.success(mapOf("stream" to "stderr", "chunk" to errText))
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     private fun sendOutput(streamName: String, chunk: String) {
         if (destroyed || chunk.isEmpty()) return
-        mainHandler.post {
-            if (!destroyed) {
-                try {
-                    outputSink?.success(mapOf("stream" to streamName, "chunk" to chunk))
-                } catch (_: Exception) {
-                }
+        val flushNow: Boolean
+        val schedule: Boolean
+        synchronized(outputLock) {
+            val target = if (streamName == "stderr") pendingStderr else pendingStdout
+            if (target.length < 65_536) {
+                target.append(chunk)
             }
+            flushNow = target.length >= 4_096
+            schedule = !outputFlushScheduled
+            if (schedule) outputFlushScheduled = true
+        }
+        if (flushNow) {
+            mainHandler.removeCallbacks(flushOutputRunnable)
+            mainHandler.post(flushOutputRunnable)
+        } else if (schedule) {
+            mainHandler.postDelayed(flushOutputRunnable, 33L)
         }
     }
 
