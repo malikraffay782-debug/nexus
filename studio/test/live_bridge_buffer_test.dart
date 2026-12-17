@@ -7,10 +7,10 @@ void main() {
     addTearDown(bridge.dispose);
 
     bridge.resetOutputCursor();
-    bridge.ingestOutput('starting\n@nexus:score=10\n');
+    bridge.ingestOutput('starting\n@nexus:gravity 680\n');
     expect(bridge.drain(), hasLength(1));
 
-    bridge.ingestOutput('@nexus:add_score=5\n');
+    bridge.ingestOutput('@nexus:add_score 5\n');
     expect(bridge.drain(), hasLength(1));
 
     // An empty delta is a no-op, not a re-parse of earlier output.
@@ -23,10 +23,10 @@ void main() {
     addTearDown(bridge.dispose);
 
     bridge.resetOutputCursor();
-    bridge.ingestOutput('@nexus:add_sco');
+    bridge.ingestOutput('@nexus:add_sc');
     expect(bridge.drain(), isEmpty, reason: 'incomplete line must wait');
 
-    bridge.ingestOutput('re=5\n');
+    bridge.ingestOutput('ore 5\n');
     expect(bridge.drain(), hasLength(1));
   });
 
@@ -41,7 +41,7 @@ void main() {
     }
     expect(bridge.drain(), isEmpty);
 
-    bridge.ingestOutput('@nexus:score=1\n');
+    bridge.ingestOutput('@nexus:add_score 1\n');
     expect(bridge.drain(), hasLength(1));
   });
 
@@ -49,10 +49,10 @@ void main() {
     final bridge = SceneBridgeController();
     addTearDown(bridge.dispose);
 
-    bridge.ingestOutput('@nexus:add_sco'); // run 1 ends mid-line
+    bridge.ingestOutput('@nexus:add_sc'); // run 1 ends mid-line
     bridge.resetOutputCursor();
 
-    bridge.ingestOutput('re=5\n'); // run 2 must not complete run 1's line
+    bridge.ingestOutput('ore 5\n'); // would complete run 1's line without the reset
     expect(bridge.drain(), isEmpty);
   });
 }
