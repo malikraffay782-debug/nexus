@@ -150,7 +150,7 @@ class PythonInstaller(
                 for deb in $installListStr; do
                   [ -f "${'$'}deb" ] || continue
                   name=$(basename "${'$'}deb")
-                  echo "-> $name"
+                  echo "-> ${'$'}name"
                   if command -v timeout >/dev/null 2>&1; then
                     timeout 30 dpkg --force-unsafe-io --force-depends --force-confdef --force-confold --no-triggers -i "${'$'}deb" </dev/null >>/tmp/dpkg.err 2>&1
                     rc=${'$'}?
@@ -159,7 +159,7 @@ class PythonInstaller(
                     rc=${'$'}?
                   fi
                   if [ "${'$'}rc" -ne 0 ]; then
-                    echo "   fallback dpkg-deb -x ($name, rc=${'$'}rc)"
+                    echo "   fallback dpkg-deb -x (${'$'}name, rc=${'$'}rc)"
                     dpkg-deb -x "${'$'}deb" / </dev/null >>/tmp/dpkg.err 2>&1 || true
                   fi
                 done
