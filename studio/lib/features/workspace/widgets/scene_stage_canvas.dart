@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../scene/scene_model.dart';
@@ -119,6 +120,8 @@ class SceneStageCanvas extends StatelessWidget {
                           editPointIndex: playing ? null : editPointIndex,
                           showGrid: doc.showGrid,
                           playTime: playing ? play.playTime.value : 0.0,
+                          camYawOffset: playing ? play.camYawOffset : 0.0,
+                          camPitchOffset: playing ? play.camPitchOffset : 0.0,
                           projectMode: play.projectMode,
                           playState: playing ? play.playState : null,
                           spriteCache: sprites,
@@ -129,6 +132,17 @@ class SceneStageCanvas extends StatelessWidget {
                     ),
                   ),
             ),
+            // Unity-style 1-finger touch orbit (Play mode only, sits beneath HUD).
+            if (playing)
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onPanUpdate: (d) => play.adjustCameraOrbit(
+                    d.delta.dx * 0.35,
+                    -d.delta.dy * 0.35,
+                  ),
+                ),
+              ),
             // GPU mode swaps the CPU painter for the native texture, so draw
             // the grid as a cheap Canvas overlay — same lines as Soft/NDC,
             // no extra GL work, skipped while playing.
@@ -382,6 +396,20 @@ class SceneStageCanvas extends StatelessWidget {
                   },
                 ),
               ),
+                      // Corner 3D XYZ axis gizmo (Unity-style; tap once to reset camera).
+            if (playing)
+              Positioned(
+                top: 10,
+                right: 10,
+                child: ListenableBuilder(
+                  listenable: play,
+                  builder: (context, _) => SceneAxisGizmo(
+                    yawDeg: play.camYawOffset,
+                    pitchDeg: play.camPitchOffset,
+                    onReset: play.resetCameraOrbit,
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -440,4 +468,94 @@ class SceneStageCanvas extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// Compact Unity-style 3D XYZ orientation tripod.
+/// Rotates with camera orbit offsets; tap once to reset to default view.
+class SceneAxisGizmo extends StatelessWidget {
+  const SceneAxisGizmo({
+    super.key,
+    required this.yawDeg,
+    required this.pitchDeg,
+    required this.onReset,
+  });
+
+  final double yawDeg;
+  final double pitchDeg;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'Reset 3D camera',
+      child: GestureDetector(
+        key: const Key('scene_axis_gizmo'),
+        onTap: onReset,
+        child: RepaintBoundary(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: const Color(0x8814181F),
+              shape: BoxShape.circle,
+              border: Border.all(color: const Color(0x44FFFFFF), width: 0.75),
+            ),
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: CustomPaint(
+                painter: _AxisGizmoPainter(yawDeg: yawDeg, pitchDeg: pitchDeg),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AxisGizmoPainter extends CustomPainter {
+  const _AxisGizmoPainter({required this.yawDeg, required this.pitchDeg});
+
+  final double yawDeg;
+  final double pitchDeg;
+
+  static final Paint _xPaint = Paint()
+    ..color = const Color(0xFFEF5350)
+    ..strokeWidth = 2.0
+    ..strokeCap = StrokeCap.round;
+  static final Paint _yPaint = Paint()
+    ..color = const Color(0xFF66BB6A)
+    ..strokeWidth = 2.0
+    ..strokeCap = StrokeCap.round;
+  static final Paint _zPaint = Paint()
+    ..color = const Color(0xFF42A5F5)
+    ..strokeWidth = 2.0
+    ..strokeCap = StrokeCap.round;
+  static final Paint _dotPaint = Paint()..color = const Color(0xFFE0E0E0);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final r = size.width * 0.34;
+    final yaw = yawDeg * math.pi / 180.0;
+    final pitch = pitchDeg * math.pi / 180.0;
+    final cy = math.cos(yaw), sy = math.sin(yaw);
+    final cx = math.cos(pitch), sx = math.sin(pitch);
+
+    Offset proj(double x, double y, double z) {
+      final x1 = x * cy + z * sy;
+      final z1 = -x * sy + z * cy;
+      final y2 = y * cx - z1 * sx;
+      return Offset(c.dx + x1 * r, c.dy - y2 * r);
+    }
+
+    canvas.drawLine(c, proj(1, 0, 0), _xPaint);
+    canvas.drawLine(c, proj(0, 1, 0), _yPaint);
+    canvas.drawLine(c, proj(0, 0, 1), _zPaint);
+    canvas.drawCircle(c, 2.2, _dotPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _AxisGizmoPainter oldDelegate) =>
+      oldDelegate.yawDeg != yawDeg || oldDelegate.pitchDeg != pitchDeg;
 }
