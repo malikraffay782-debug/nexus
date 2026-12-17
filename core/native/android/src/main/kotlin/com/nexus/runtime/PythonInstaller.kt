@@ -129,12 +129,12 @@ class PythonInstaller(
                 }
             }
 
-            val preDepSet = preDepFilenames.toSet()
-            val restFilenames = activeNames.filter { it !in preDepSet }.sorted()
-            val preDepListStr = preDepFilenames.joinToString(" ") { "/tmp/host-debs/$it" }
-            val restListStr = restFilenames.joinToString(" ") { "/tmp/host-debs/$it" }
+            val installFilenames = orderedPkgs
+                .mapNotNull { indexMap[it]?.filename?.substringAfterLast('/') }
+                .distinct()
+            val installListStr = installFilenames.joinToString(" ") { "/tmp/host-debs/$it" }
 
-            log.appendLine("Running fast dpkg (--force-unsafe-io) inside proot...")
+            log.appendLine("Installing ${installFilenames.size} deb packages inside proot...")
             val dpkg = runLocked(
                 """
                 export PATH="${'$'}PREFIX/bin:/bin:/usr/bin:${'$'}PATH"
@@ -147,24 +147,32 @@ class PythonInstaller(
                   ls -la /tmp >&2
                   exit 1
                 fi
-                if [ -n "$preDepListStr" ]; then
-                  dpkg --force-unsafe-io --force-depends --no-triggers -i $preDepListStr 2>>/tmp/dpkg.err
-                  dpkg --force-unsafe-io --configure -a 2>>/tmp/dpkg.err
-                fi
-                if [ -n "$restListStr" ]; then
-                  dpkg --force-unsafe-io --no-triggers -i $restListStr 2>>/tmp/dpkg.err
-                fi
-                dpkg --force-unsafe-io --configure -a 2>>/tmp/dpkg.err
+                for deb in $installListStr; do
+                  [ -f "${'$'}deb" ] || continue
+                  name=$(basename "${'$'}deb")
+                  echo "-> $name"
+                  if command -v timeout >/dev/null 2>&1; then
+                    timeout 30 dpkg --force-unsafe-io --force-depends --force-confdef --force-confold --no-triggers -i "${'$'}deb" </dev/null >>/tmp/dpkg.err 2>&1
+                    rc=${'$'}?
+                  else
+                    dpkg --force-unsafe-io --force-depends --force-confdef --force-confold --no-triggers -i "${'$'}deb" </dev/null >>/tmp/dpkg.err 2>&1
+                    rc=${'$'}?
+                  fi
+                  if [ "${'$'}rc" -ne 0 ]; then
+                    echo "   fallback dpkg-deb -x ($name, rc=${'$'}rc)"
+                    dpkg-deb -x "${'$'}deb" / </dev/null >>/tmp/dpkg.err 2>&1 || true
+                  fi
+                done
                 if command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1; then
                   echo PYTHON_OK
                   python3 --version 2>/dev/null || python --version
                   exit 0
                 fi
-                echo "python missing after dpkg" >&2
+                echo "python missing after install" >&2
                 tail -40 /tmp/dpkg.err >&2
                 exit 1
                 """.trimIndent(),
-                420
+                240
             )
             log.appendLine(dpkg.stdout)
             if (dpkg.stderr.isNotBlank()) log.appendLine(dpkg.stderr)
