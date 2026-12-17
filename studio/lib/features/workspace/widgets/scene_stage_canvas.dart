@@ -568,20 +568,35 @@ class _SceneCameraGestureLayer extends StatefulWidget {
 
 class _SceneCameraGestureLayerState extends State<_SceneCameraGestureLayer> {
   double _lastScale = 1.0;
+  bool _wasPinching = false;
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onScaleStart: (_) => _lastScale = 1.0,
+      onScaleStart: (_) {
+        _lastScale = 1.0;
+        _wasPinching = false;
+      },
       onScaleUpdate: (d) {
         if (d.pointerCount >= 2) {
-          final ratio = d.scale / (_lastScale == 0 ? 1.0 : _lastScale);
+          if (!_wasPinching) {
+            _lastScale = d.scale > 0 ? d.scale : 1.0;
+            _wasPinching = true;
+            return;
+          }
+          if (d.scale <= 0) return;
+          final ratio = d.scale / (_lastScale <= 0 ? 1.0 : _lastScale);
           _lastScale = d.scale;
           if (ratio.isFinite && ratio != 1.0) {
             widget.play.adjustCameraZoom((ratio - 1.0) * 320.0);
           }
         } else {
+          if (_wasPinching) {
+            _wasPinching = false;
+            _lastScale = 1.0;
+            return;
+          }
           widget.play.adjustCameraOrbit(
             d.focalPointDelta.dx * 0.35,
             -d.focalPointDelta.dy * 0.35,

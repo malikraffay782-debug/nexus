@@ -72,12 +72,12 @@ class RuntimePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamHandl
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        destroyed = true
         ProotExecutor.globalOutputListener = null
         outputSink = null
         if (::outputChannel.isInitialized) {
             outputChannel.setStreamHandler(null)
         }
-        destroyed = true
         methodChannel.setMethodCallHandler(null)
         eventChannel.setStreamHandler(null)
         progressSink = null
@@ -102,7 +102,10 @@ class RuntimePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamHandl
         if (destroyed || chunk.isEmpty()) return
         mainHandler.post {
             if (!destroyed) {
-                outputSink?.success(mapOf("stream" to streamName, "chunk" to chunk))
+                try {
+                    outputSink?.success(mapOf("stream" to streamName, "chunk" to chunk))
+                } catch (_: Exception) {
+                }
             }
         }
     }

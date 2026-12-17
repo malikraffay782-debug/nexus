@@ -401,11 +401,11 @@ class ProotExecutor(
                 killProcessTree(process!!)
             }
 
-            try { process?.inputStream?.close() } catch (_: Exception) {}
-            try { process?.errorStream?.close() } catch (_: Exception) {}
             try { process?.outputStream?.close() } catch (_: Exception) {}
             try { stdoutFuture.get(2, TimeUnit.SECONDS) } catch (_: Exception) {}
             try { stderrFuture.get(2, TimeUnit.SECONDS) } catch (_: Exception) {}
+            try { process?.inputStream?.close() } catch (_: Exception) {}
+            try { process?.errorStream?.close() } catch (_: Exception) {}
 
             val timedOut = !finished
             val exitCode = if (timedOut) -1 else try {
@@ -455,8 +455,16 @@ class ProotExecutor(
                             globalOutputListener?.invoke(streamName, String(buf, 0, n))
                         } else {
                             val remain = MAX_OUTPUT_CHARS - totalChars
-                            if (remain > 0) out.append(buf, 0, remain)
-                            out.append("\n[output truncated at $MAX_OUTPUT_CHARS chars]")
+                            val notice = "\n[output truncated at $MAX_OUTPUT_CHARS chars]"
+                            val tail = if (remain > 0) {
+                                val s = String(buf, 0, remain)
+                                out.append(s)
+                                s + notice
+                            } else {
+                                notice
+                            }
+                            out.append(notice)
+                            globalOutputListener?.invoke(streamName, tail)
                             truncated = true
                         }
                     }

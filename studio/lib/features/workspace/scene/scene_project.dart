@@ -45,7 +45,7 @@ class SceneCamFrame {
       fovDeg: fovDeg,
       stageW: stageW,
       stageH: stageH,
-      rx: rx + dPitch,
+      rx: (rx + dPitch).clamp(-89.0, 89.0).toDouble(),
       ry: ry + dYaw,
       rz: rz,
     );

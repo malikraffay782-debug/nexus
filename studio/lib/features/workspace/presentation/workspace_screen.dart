@@ -137,12 +137,17 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
     _outputSub = EmbeddedRuntime.outputStream.listen(
       (chunk) {
         if (chunk.isStderr || chunk.chunk.isEmpty) return;
-        if (_liveStdout.length >= _maxLiveStdoutChars) return;
-        final room = _maxLiveStdoutChars - _liveStdout.length;
-        final slice = chunk.chunk.length <= room
-            ? chunk.chunk
-            : chunk.chunk.substring(0, room);
-        _liveStdout.write(slice);
+        if (_liveStdout.length + chunk.chunk.length > _maxLiveStdoutChars) {
+          final combined = _liveStdout.toString() + chunk.chunk;
+          final start = combined.length > _maxLiveStdoutChars
+              ? combined.length - _maxLiveStdoutChars
+              : 0;
+          _liveStdout
+            ..clear()
+            ..write(combined.substring(start));
+        } else {
+          _liveStdout.write(chunk.chunk);
+        }
         _sceneBridge.ingestOutput(_liveStdout.toString());
       },
       onError: (_) {},
