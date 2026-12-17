@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../files/workspace_paths.dart';
 import '../files/workspace_file_service.dart';
@@ -514,7 +515,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       _refreshAssetImages();
       _refreshAssetMeshes();
       _play.playTime.value = 0;
-      if (doc != null && widget.initialRenderMode == 'gpu' && !_gpuEnabled && !_gpuAutoStarted) {
+      if (doc != null && widget.initialRenderMode != 'soft' && widget.initialRenderMode != 'ndc' && !_gpuEnabled && !_gpuAutoStarted) {
         _gpuAutoStarted = true;
         unawaited(_enableGpu());
       }
