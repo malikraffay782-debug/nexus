@@ -425,6 +425,11 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     return null;
   }
 
+  void _onPlayTick() {
+    if (!mounted || !_gpuEnabled || !_play.isPlaying) return;
+    _syncGpu();
+  }
+
   Future<void> _syncGpu({bool throttle = false}) async {
     final gl = _gl;
     final doc = _doc;
