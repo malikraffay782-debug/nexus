@@ -129,7 +129,7 @@ class ScenePlayState {
   double _prevPlayerZ = 0.0;
 
   /// Interpolation alpha [0, 1] where 0 = prev state, 1 = curr state.
-  double _interpAlpha = 0;
+  double _interpAlpha = 1.0;
 
   /// Trigger node ids the player footprint overlaps this frame.
   final Set<String> _insideTriggers = {};
