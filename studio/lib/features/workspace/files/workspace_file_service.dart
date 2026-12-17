@@ -334,8 +334,10 @@ class WorkspaceFileService {
     if (WorkspacePaths.typeOf(abs) != FileSystemEntityType.directory) {
       throw const WorkspaceException('Not a folder');
     }
-    // Never delete top-level project dirs (src/assets/scenes/screens/notes)
-    final parts = rel.split('/');
+    // Never delete top-level project dirs (src/assets/scenes/screens/notes).
+    // Use the same trimmed form that resolve() validated; otherwise " scenes"
+    // would pass this guard while resolving to the real top-level folder.
+    final parts = rel.trim().split('/');
     if (parts.length == 1 && WorkspacePaths.topDirs.contains(parts.first)) {
       throw const WorkspaceException('Cannot delete top-level project folders');
     }

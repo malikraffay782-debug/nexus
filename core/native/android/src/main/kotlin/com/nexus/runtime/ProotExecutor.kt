@@ -26,6 +26,8 @@ class ProotExecutor(
         private const val DEFAULT_TIMEOUT_SEC = 60L
         private const val MAX_OUTPUT_CHARS = 200_000  // match Dart kMaxOutputChars; avoid multi-MB spike on 2 GB
         private const val MAX_TIMEOUT_SEC = 900L  // 15 min ceiling for heavy C++/pkg installs; run defaults stay 30–60s
+        /** SIGTERM grace before SIGKILL when stopping/timing out a proot run. */
+        private const val KILL_GRACE_MS = 1_000L
     }
 
     data class CommandResult(
@@ -503,37 +505,53 @@ class ProotExecutor(
         return true
     }
 
+    /**
+     * Stops a proot process and (best effort) the guest it runs.
+     *
+     * 1. SIGTERM (Process.destroy). proot's --kill-on-exit can only reap guest
+     *    children when proot exits normally, so give it a short grace period.
+     * 2. If it is still alive after [KILL_GRACE_MS], SIGKILL the group and pid.
+     *
+     * Previously TERM and KILL were sent ~150 ms apart, so proot never had a
+     * chance to clean up. Whether SIGKILL on proot leaves guest children behind
+     * still needs to be verified on a device.
+     */
     private fun killProcessTree(process: Process) {
         val pid = processPid(process)
-        if (pid != null && pid > 0) {
-            var killer: Process? = null
-            try {
-                // Kill process group if any, then the pid itself.
-                killer = Runtime.getRuntime().exec(
-                    arrayOf(
-                        "sh", "-c",
-                        "kill -TERM -$pid 2>/dev/null || true; " +
-                            "kill -TERM $pid 2>/dev/null || true; " +
-                            "sleep 0.15; " +
-                            "kill -KILL -$pid 2>/dev/null || true; " +
-                            "kill -KILL $pid 2>/dev/null || true"
-                    )
-                )
-                // Short wait only — never block the caller (esp. Flutter platform thread) long.
-                val killerDone = killer.waitFor(400, TimeUnit.MILLISECONDS)
-                if (!killerDone) {
-                    try { killer.destroyForcibly() } catch (_: Exception) {}
-                }
-            } catch (_: Exception) {
-            } finally {
-                try { killer?.inputStream?.close() } catch (_: Exception) {}
-                try { killer?.outputStream?.close() } catch (_: Exception) {}
-                try { killer?.errorStream?.close() } catch (_: Exception) {}
-                try { killer?.destroyForcibly() } catch (_: Exception) {}
-            }
-        }
         try { process.destroy() } catch (_: Exception) {}
-        try { process.destroyForcibly() } catch (_: Exception) {}
+        val exitedGracefully = try {
+            process.waitFor(KILL_GRACE_MS, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        } catch (_: Exception) {
+            false
+        }
+        if (!exitedGracefully) {
+            if (pid != null && pid > 0) {
+                var killer: Process? = null
+                try {
+                    // Process group first (if proot is a group leader), then the pid.
+                    killer = Runtime.getRuntime().exec(
+                        arrayOf(
+                            "sh", "-c",
+                            "kill -KILL -$pid 2>/dev/null || true; kill -KILL $pid 2>/dev/null || true"
+                        )
+                    )
+                    // Short wait only — never block the caller (esp. Flutter platform thread) long.
+                    if (!killer.waitFor(400, TimeUnit.MILLISECONDS)) {
+                        try { killer.destroyForcibly() } catch (_: Exception) {}
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    try { killer?.inputStream?.close() } catch (_: Exception) {}
+                    try { killer?.outputStream?.close() } catch (_: Exception) {}
+                    try { killer?.errorStream?.close() } catch (_: Exception) {}
+                    try { killer?.destroyForcibly() } catch (_: Exception) {}
+                }
+            }
+            try { process.destroyForcibly() } catch (_: Exception) {}
+        }
         // Brief yield so the run thread can observe exit; keep short for low-end / ANR safety.
         try { process.waitFor(300, TimeUnit.MILLISECONDS) } catch (_: Exception) {}
     }

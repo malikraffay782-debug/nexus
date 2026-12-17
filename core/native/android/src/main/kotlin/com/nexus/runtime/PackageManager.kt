@@ -22,6 +22,8 @@ class PackageManager(
 
     companion object {
         private val SAFE_NAME = Regex("^[a-zA-Z0-9][a-zA-Z0-9+._-]*$")
+        /** Meta-packages satisfied by the host-side C++17 (clang) installer. */
+        private val CPP_META = setOf("clang", "clang++", "cpp17", "c++", "g++")
     }
 
     private val packageMutex = ReentrantLock()
@@ -63,18 +65,23 @@ class PackageManager(
         val outputs = StringBuilder()
 
         // Optional C++17 meta packages → host HTTP clang install (does not touch Python).
-        val wantsCpp = deduped.any {
-            it == "clang" || it == "clang++" || it == "cpp17" || it == "c++" || it == "g++"
-        }
+        val wantsCpp = deduped.any { it in CPP_META }
+        // Packages that still have to go through the guest package manager.
+        var toInstall = deduped
         if (wantsCpp && cppInstaller != null) {
             val host = cppInstaller.install()
             outputs.append("—— host C++17 (clang) install ——\n")
             outputs.append(host.output).append('\n')
             if (host.error.isNotBlank()) outputs.append(host.error).append('\n')
             if (host.success) {
-                return InstallResult(true, outputs.toString(), "")
+                // Only the C++ meta-packages were satisfied on the host. Anything else
+                // in the same request must still be installed (previously dropped silently).
+                toInstall = deduped.filterNot { it in CPP_META }
+                if (toInstall.isEmpty()) {
+                    return InstallResult(true, outputs.toString(), "")
+                }
             }
-            // Fall through to apt path for remaining packages if host install failed.
+            // On host failure, fall through and let the apt path try the whole list.
         }
 
         fun appendResult(label: String, result: ProotExecutor.CommandResult) {
@@ -116,7 +123,7 @@ class PackageManager(
         }
 
         // Fast-path Python via host HTTP installer (avoids broken/hanging apt+curl under proot).
-        val wantsPythonOnly = deduped.all { it == "python" || it == "python3" }
+        val wantsPythonOnly = toInstall.all { it == "python" || it == "python3" }
         if (wantsPythonOnly && pythonInstaller != null) {
             val host = pythonInstaller.install()
             appendResult("host python install", ProotExecutor.CommandResult(
@@ -187,7 +194,20 @@ class PackageManager(
         )
         appendResult("pkg update", update)
         if (update.exitCode != 0) {
-            val wantsPython = deduped.any { it == "python" || it == "python3" }
+            val wantsPython = toInstall.any { it == "python" || it == "python3" }
+            val nonPython = toInstall.filterNot { it == "python" || it == "python3" }
+            // Python can be provided by the host fallback, but apt-only packages cannot.
+            fun pythonOnlyResult(): InstallResult =
+                if (nonPython.isEmpty()) {
+                    InstallResult(true, outputs.toString(), "")
+                } else {
+                    InstallResult(
+                        success = false,
+                        output = outputs.toString(),
+                        error = "Python installed, but could not install " +
+                            "${nonPython.joinToString()} because the package index update failed."
+                    )
+                }
             if (wantsPython) {
                 // Prefer Android HTTP download + dpkg (apt https dies under proot).
                 val host = pythonInstaller?.install()
@@ -199,7 +219,7 @@ class PackageManager(
                         false
                     ))
                     if (host.success) {
-                        return InstallResult(true, outputs.toString(), "")
+                        return pythonOnlyResult()
                     }
                     outputs.append(host.output).append('\n')
                     if (host.error.isNotBlank()) outputs.append(host.error).append('\n')
@@ -210,7 +230,7 @@ class PackageManager(
                 if (offline.exitCode == 0 &&
                     (offline.stdout.contains("PYTHON_OK") || offline.stdout.contains("Python"))
                 ) {
-                    return InstallResult(true, outputs.toString(), "")
+                    return pythonOnlyResult()
                 }
                 if (offline.stdout.isNotBlank()) outputs.append(offline.stdout).append('\n')
                 if (offline.stderr.isNotBlank()) outputs.append(offline.stderr).append('\n')
@@ -228,7 +248,7 @@ class PackageManager(
         }
 
         val batchSize = 8
-        for (batch in deduped.chunked(batchSize)) {
+        for (batch in toInstall.chunked(batchSize)) {
             val quoted = batch.joinToString(" ") { shellQuote(it) }
             val cmd = """
                 export DEBIAN_FRONTEND=noninteractive
