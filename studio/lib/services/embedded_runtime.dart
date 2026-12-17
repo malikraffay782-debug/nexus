@@ -8,6 +8,19 @@ class EmbeddedRuntime {
 
   static Stream<RuntimeProgress>? _progressStream;
 
+  static const EventChannel _outputChannel = EventChannel('com.nexus/runtime/output');
+  static Stream<RuntimeOutputChunk>? _outputStream;
+
+  /// Live stdout/stderr chunks streamed from active proot runs.
+  static Stream<RuntimeOutputChunk> get outputStream {
+    return _outputStream ??= _outputChannel.receiveBroadcastStream().map((event) {
+      if (event is Map) {
+        return RuntimeOutputChunk.fromMap(Map<String, dynamic>.from(event));
+      }
+      return RuntimeOutputChunk(stream: 'stdout', chunk: event?.toString() ?? '');
+    });
+  }
+
   /// Single broadcast stream — avoids native listener leaks from repeated access.
   /// On full engine restart, process restart recreates this; hot-reload may need app restart.
   static Stream<RuntimeProgress> get progressStream {
@@ -407,4 +420,22 @@ class PackageResult {
   final String output;
   final String error;
   PackageResult({required this.success, required this.output, required this.error});
+}
+
+
+/// Live output chunk emitted by `com.nexus/runtime/output`.
+class RuntimeOutputChunk {
+  const RuntimeOutputChunk({required this.stream, required this.chunk});
+
+  final String stream;
+  final String chunk;
+
+  bool get isStderr => stream == 'stderr';
+
+  factory RuntimeOutputChunk.fromMap(Map<String, dynamic> map) {
+    return RuntimeOutputChunk(
+      stream: (map['stream'] ?? 'stdout').toString(),
+      chunk: (map['chunk'] ?? '').toString(),
+    );
+  }
 }

@@ -20,6 +20,7 @@ class RuntimePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamHandl
 
     private lateinit var methodChannel: MethodChannel
     private lateinit var eventChannel: EventChannel
+    private lateinit var outputChannel: EventChannel
     private lateinit var runtime: NexusRuntime
 
     // Short probes (status) stay responsive while install/run occupy long pool.
@@ -41,6 +42,7 @@ class RuntimePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamHandl
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var progressSink: EventChannel.EventSink? = null
+    private var outputSink: EventChannel.EventSink? = null
     @Volatile private var destroyed = false
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -51,10 +53,30 @@ class RuntimePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamHandl
         eventChannel = EventChannel(binding.binaryMessenger, "com.nexus/runtime/progress")
         eventChannel.setStreamHandler(this)
 
+        outputChannel = EventChannel(binding.binaryMessenger, "com.nexus/runtime/output")
+        outputChannel.setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                outputSink = events
+                ProotExecutor.globalOutputListener = { streamName, chunk ->
+                    sendOutput(streamName, chunk)
+                }
+            }
+
+            override fun onCancel(arguments: Any?) {
+                ProotExecutor.globalOutputListener = null
+                outputSink = null
+            }
+        })
+
         runtime = NexusRuntime.getInstance(binding.applicationContext)
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        ProotExecutor.globalOutputListener = null
+        outputSink = null
+        if (::outputChannel.isInitialized) {
+            outputChannel.setStreamHandler(null)
+        }
         destroyed = true
         methodChannel.setMethodCallHandler(null)
         eventChannel.setStreamHandler(null)
@@ -74,6 +96,15 @@ class RuntimePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamHandl
 
     override fun onCancel(arguments: Any?) {
         progressSink = null
+    }
+
+    private fun sendOutput(streamName: String, chunk: String) {
+        if (destroyed || chunk.isEmpty()) return
+        mainHandler.post {
+            if (!destroyed) {
+                outputSink?.success(mapOf("stream" to streamName, "chunk" to chunk))
+            }
+        }
     }
 
     private fun sendProgress(percent: Int, message: String) {

@@ -21,6 +21,8 @@ class ProotExecutor(
 
 
     companion object {
+        @Volatile var globalOutputListener: ((stream: String, chunk: String) -> Unit)? = null
+
         private const val DEFAULT_TIMEOUT_SEC = 60L
         private const val MAX_OUTPUT_CHARS = 200_000  // match Dart kMaxOutputChars; avoid multi-MB spike on 2 GB
         private const val MAX_TIMEOUT_SEC = 900L  // 15 min ceiling for heavy C++/pkg installs; run defaults stay 30–60s
@@ -388,10 +390,10 @@ class ProotExecutor(
             }
 
             val stdoutFuture = readerExecutor.submit {
-                drainCapped(process!!.inputStream, stdout)
+                drainCapped(process!!.inputStream, stdout, "stdout")
             }
             val stderrFuture = readerExecutor.submit {
-                drainCapped(process!!.errorStream, stderr)
+                drainCapped(process!!.errorStream, stderr, "stderr")
             }
 
             val finished = process!!.waitFor(effectiveTimeout, TimeUnit.SECONDS)
@@ -437,7 +439,7 @@ class ProotExecutor(
         }
     }
 
-    private fun drainCapped(stream: java.io.InputStream, out: StringBuilder) {
+    private fun drainCapped(stream: java.io.InputStream, out: StringBuilder, streamName: String = "stdout") {
         try {
             java.io.InputStreamReader(stream, Charsets.UTF_8).use { reader ->
                 val buf = CharArray(8192)
@@ -450,6 +452,7 @@ class ProotExecutor(
                         if (totalChars + n <= MAX_OUTPUT_CHARS) {
                             out.append(buf, 0, n)
                             totalChars += n
+                            globalOutputListener?.invoke(streamName, String(buf, 0, n))
                         } else {
                             val remain = MAX_OUTPUT_CHARS - totalChars
                             if (remain > 0) out.append(buf, 0, remain)
