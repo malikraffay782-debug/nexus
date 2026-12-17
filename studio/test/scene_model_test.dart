@@ -157,10 +157,10 @@ void main() {
     test('starter scene has visible geometry inside the stage', () {
       final doc = SceneDoc.starter('jl');
       expect(doc.showGrid, isTrue);
-      expect(doc.nodes.length, 5);
-      expect(doc.nodes.map((n) => n.id).toSet().length, 5);
+      expect(doc.nodes.length, 6);
+      expect(doc.nodes.map((n) => n.id).toSet().length, 6);
       expect(doc.nodes.where((n) => n.isCamera).length, 1);
-      expect(doc.nodes.where((n) => n.mesh != SceneMeshes.none).length, 3);
+      expect(doc.nodes.where((n) => n.mesh != SceneMeshes.none).length, 4);
       for (final n in doc.nodes) {
         // Every node must land on (or span) the stage, not off-screen.
         expect(n.x < doc.width && n.y < doc.height, isTrue, reason: n.id);
@@ -174,7 +174,7 @@ void main() {
       final loaded = SceneDoc.decode(SceneDoc.starter('main').encodePretty());
       expect(loaded.name, 'main');
       expect(loaded.showGrid, isTrue);
-      expect(loaded.nodes.length, 5);
+      expect(loaded.nodes.length, 6);
       expect(loaded.nodes.first.mesh, SceneMeshes.none);
       expect(loaded.nodes[2].mesh, SceneMeshes.crate);
     });

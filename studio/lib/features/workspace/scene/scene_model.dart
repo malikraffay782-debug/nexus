@@ -581,6 +581,19 @@ class SceneDoc {
             mesh: SceneMeshes.sword,
             color: 0xFFBDBDBD,
           ),
+          // ── playable character ──────────────────────────────
+          SceneNode(
+            id: 'n_player',
+            type: SceneNodeTypes.sprite,
+            name: 'Player',
+            x: 290,
+            y: 740,
+            w: 72,
+            h: 120,
+            zDepth: 72,
+            mesh: SceneMeshes.crate,
+            color: 0xFF7C4DFF,
+          ),
         ],
       );
 
