@@ -163,11 +163,6 @@ class SceneStagePainter extends CustomPainter {
       );
       if (cam != null) {
         cam = cam.withOrbit(camYawOffset, camPitchOffset, dZoom: camZoomOffset);
-        if (doc.showGrid) {
-          _paint3dFloorGrid(canvas, size, cam);
-        }
-      }
-      if (cam != null) {
         final center = playState?.playerCenter(doc);
         final ps = playState;
         if (center != null && ps != null) {
@@ -183,6 +178,11 @@ class SceneStagePainter extends CustomPainter {
         : null;
 
     canvas.drawRect(Offset.zero & size, _bgPaint);
+
+    // Draw 3D floor grid AFTER background fill so it isn't erased.
+    if (cam != null && doc.showGrid) {
+      _paint3dFloorGrid(canvas, size, cam);
+    }
 
     // Grid is static; skip during play to cut drawLine cost on low-end GPUs.
     if (showGrid && playTime <= 0) {
@@ -859,6 +859,9 @@ class SceneStagePainter extends CustomPainter {
         old.editPointIndex != editPointIndex ||
         old.showGrid != showGrid ||
         old.projectMode != projectMode ||
+        old.camYawOffset != camYawOffset ||
+        old.camPitchOffset != camPitchOffset ||
+        old.camZoomOffset != camZoomOffset ||
         old.playState != playState ||
         old.spriteCache?.epoch != spriteCache?.epoch ||
         old.meshCache?.epoch != meshCache?.epoch) {

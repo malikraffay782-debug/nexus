@@ -125,15 +125,10 @@ class PackageManager(
                 host.error,
                 false
             ))
-            return if (host.success) {
-                InstallResult(true, outputs.toString(), "")
-            } else {
-                InstallResult(
-                    success = false,
-                    output = outputs.toString(),
-                    error = host.error.ifBlank { "Host Python install failed" }
-                )
+            if (host.success) {
+                return InstallResult(true, outputs.toString(), "")
             }
+            outputs.appendLine("Host Python install failed; trying apt/offline fallback...")
         }
 
         // Prefer HTTP mirror first (apt "https" method is the same binary as
@@ -331,7 +326,7 @@ class PackageManager(
                 elif command -v dpkg >/dev/null 2>&1; then
                     dpkg -s $quoted 2>/dev/null | grep -q '^Status:.*installed'
                 else
-                    pkg list-installed 2>/dev/null | awk '{print $$1}' | grep -Fx $quoted
+                    pkg list-installed 2>/dev/null | awk '{print ${'$'}1}' | grep -Fx $quoted
                 fi
                 """.trimIndent(),
                 60

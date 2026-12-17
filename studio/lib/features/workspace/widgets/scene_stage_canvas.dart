@@ -332,11 +332,11 @@ class SceneStageCanvas extends StatelessWidget {
                   },
                 ),
               ),
-            // Trigger feedback: edge event + Stay-style Inside (low-end).
+            // Trigger feedback: placed below the 48x48 top-right axis gizmo.
             if (playing)
               Positioned(
                 right: 10,
-                top: 10,
+                top: 66,
                 child: ListenableBuilder(
                   listenable: play,
                   builder: (context, _) {

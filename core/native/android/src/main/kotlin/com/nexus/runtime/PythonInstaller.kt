@@ -40,7 +40,7 @@ class PythonInstaller(
         private const val CONNECT_TIMEOUT_MS = 8_000
         private const val INDEX_READ_TIMEOUT_MS = 20_000
         private const val DEB_READ_TIMEOUT_MS = 25_000
-        private const val OVERALL_DEADLINE_MS = 90_000L
+        private const val OVERALL_DEADLINE_MS = 180_000L
 
         private val NEED = listOf(
             "libandroid-support",
@@ -108,9 +108,17 @@ class PythonInstaller(
                 checkDeadline(deadlineMs, "downloading $fn")
                 val name = fn.substringAfterLast('/')
                 val out = File(debsDir, name)
-                if (out.isFile && out.length() > 1000) {
+                val validDebHeader = out.isFile && out.length() > 1000 && runCatching {
+                    val magic = ByteArray(8)
+                    val read = out.inputStream().use { it.read(magic) }
+                    read == 8 && String(magic, Charsets.US_ASCII) == "!<arch>\n"
+                }.getOrDefault(false)
+                if (validDebHeader) {
                     log.appendLine("cached $name (${out.length()} bytes)")
                     continue
+                } else if (out.exists()) {
+                    log.appendLine("removing corrupt cache $name (${out.length()} bytes)")
+                    out.delete()
                 }
                 log.appendLine("GET $fn")
                 downloadDebWithFallback(activeBase, fn, out, deadMirrors, deadlineMs)
@@ -152,7 +160,7 @@ class PythonInstaller(
                   name=$(basename "${'$'}deb")
                   echo "-> ${'$'}name"
                   if command -v timeout >/dev/null 2>&1; then
-                    timeout 30 dpkg --force-unsafe-io --force-depends --force-confdef --force-confold --no-triggers -i "${'$'}deb" </dev/null >>/tmp/dpkg.err 2>&1
+                    timeout 60 dpkg --force-unsafe-io --force-depends --force-confdef --force-confold --no-triggers -i "${'$'}deb" </dev/null >>/tmp/dpkg.err 2>&1
                     rc=${'$'}?
                   else
                     dpkg --force-unsafe-io --force-depends --force-confdef --force-confold --no-triggers -i "${'$'}deb" </dev/null >>/tmp/dpkg.err 2>&1
@@ -160,12 +168,20 @@ class PythonInstaller(
                   fi
                   if [ "${'$'}rc" -ne 0 ]; then
                     echo "   fallback dpkg-deb -x (${'$'}name, rc=${'$'}rc)"
-                    dpkg-deb -x "${'$'}deb" / </dev/null >>/tmp/dpkg.err 2>&1 || true
+                    if ! dpkg-deb -x "${'$'}deb" / </dev/null >>/tmp/dpkg.err 2>&1; then
+                      echo "   ERROR: dpkg-deb -x failed for ${'$'}name" >>/tmp/dpkg.err
+                    fi
                   fi
                 done
                 if command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1; then
                   echo PYTHON_OK
                   python3 --version 2>/dev/null || python --version
+                  if command -v python3 >/dev/null 2>&1; then
+                    python3 -c "import sys
+for m in ('ssl','sqlite3','ctypes','zlib','bz2','lzma'):
+    try: __import__(m)
+    except Exception as e: print('WARN missing stdlib:', m, e, file=sys.stderr)" 2>&1 || true
+                  fi
                   exit 0
                 fi
                 echo "python missing after install" >&2
@@ -243,7 +259,9 @@ class PythonInstaller(
                 downloadToFile("$base/$relPath", dest)
                 return
             } catch (e: Exception) {
-                deadMirrors.add(base)
+                if (e is java.net.UnknownHostException || e is java.net.ConnectException) {
+                    deadMirrors.add(base)
+                }
                 lastError = e
             }
         }

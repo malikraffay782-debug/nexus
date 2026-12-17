@@ -44,7 +44,6 @@ class ScenePlayController extends ChangeNotifier {
     _camYawOffset = 0;
     _camPitchOffset = 0;
     _camZoomOffset = 0;
-    _camZoomOffset = 0;
     notifyListeners();
   }
 
