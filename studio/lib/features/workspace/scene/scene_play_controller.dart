@@ -19,6 +19,8 @@ class ScenePlayController extends ChangeNotifier {
 
   double get camYawOffset => _camYawOffset;
   double get camPitchOffset => _camPitchOffset;
+  double _camZoomOffset = 0;
+  double get camZoomOffset => _camZoomOffset;
 
   void adjustCameraOrbit(double dYaw, double dPitch) {
     final nextYaw = (_camYawOffset + dYaw).clamp(-60.0, 60.0).toDouble();
@@ -29,10 +31,20 @@ class ScenePlayController extends ChangeNotifier {
     notifyListeners();
   }
 
+
+  void adjustCameraZoom(double dZoom) {
+    final nextZoom = (_camZoomOffset + dZoom).clamp(-400.0, 350.0).toDouble();
+    if (nextZoom == _camZoomOffset) return;
+    _camZoomOffset = nextZoom;
+    notifyListeners();
+  }
+
   void resetCameraOrbit() {
-    if (_camYawOffset == 0 && _camPitchOffset == 0) return;
+    if (_camYawOffset == 0 && _camPitchOffset == 0 && _camZoomOffset == 0) return;
     _camYawOffset = 0;
     _camPitchOffset = 0;
+    _camZoomOffset = 0;
+    _camZoomOffset = 0;
     notifyListeners();
   }
 
@@ -261,6 +273,7 @@ class ScenePlayController extends ChangeNotifier {
   void stop({bool notify = true}) {
     _camYawOffset = 0;
     _camPitchOffset = 0;
+    _camZoomOffset = 0;
     _ticker?.dispose();
     _ticker = null;
     final was = _playing;

@@ -122,6 +122,7 @@ class SceneStageCanvas extends StatelessWidget {
                           playTime: playing ? play.playTime.value : 0.0,
                           camYawOffset: playing ? play.camYawOffset : 0.0,
                           camPitchOffset: playing ? play.camPitchOffset : 0.0,
+                          camZoomOffset: playing ? play.camZoomOffset : 0.0,
                           projectMode: play.projectMode,
                           playState: playing ? play.playState : null,
                           spriteCache: sprites,
@@ -132,16 +133,10 @@ class SceneStageCanvas extends StatelessWidget {
                     ),
                   ),
             ),
-            // Unity-style 1-finger touch orbit (Play mode only, sits beneath HUD).
+            // Unity-style 1-finger orbit + 2-finger pinch-to-zoom (Play mode only).
             if (playing)
               Positioned.fill(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onPanUpdate: (d) => play.adjustCameraOrbit(
-                    d.delta.dx * 0.35,
-                    -d.delta.dy * 0.35,
-                  ),
-                ),
+                child: _SceneCameraGestureLayer(play: play),
               ),
             // GPU mode swaps the CPU painter for the native texture, so draw
             // the grid as a cheap Canvas overlay — same lines as Soft/NDC,
@@ -558,4 +553,41 @@ class _AxisGizmoPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _AxisGizmoPainter oldDelegate) =>
       oldDelegate.yawDeg != yawDeg || oldDelegate.pitchDeg != pitchDeg;
+}
+
+
+/// Handles 1-finger orbit drag and 2-finger pinch-to-zoom in Play mode.
+class _SceneCameraGestureLayer extends StatefulWidget {
+  const _SceneCameraGestureLayer({required this.play});
+  final ScenePlayController play;
+
+  @override
+  State<_SceneCameraGestureLayer> createState() =>
+      _SceneCameraGestureLayerState();
+}
+
+class _SceneCameraGestureLayerState extends State<_SceneCameraGestureLayer> {
+  double _lastScale = 1.0;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onScaleStart: (_) => _lastScale = 1.0,
+      onScaleUpdate: (d) {
+        if (d.pointerCount >= 2) {
+          final ratio = d.scale / (_lastScale == 0 ? 1.0 : _lastScale);
+          _lastScale = d.scale;
+          if (ratio.isFinite && ratio != 1.0) {
+            widget.play.adjustCameraZoom((ratio - 1.0) * 320.0);
+          }
+        } else {
+          widget.play.adjustCameraOrbit(
+            d.focalPointDelta.dx * 0.35,
+            -d.focalPointDelta.dy * 0.35,
+          );
+        }
+      },
+    );
+  }
 }

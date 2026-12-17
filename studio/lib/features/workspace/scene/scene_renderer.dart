@@ -60,6 +60,7 @@ class SceneStagePainter extends CustomPainter {
   SceneStagePainter({
     this.camYawOffset = 0,
     this.camPitchOffset = 0,
+    this.camZoomOffset = 0,
     required this.doc,
     this.selectedId,
     this.editPointIndex,
@@ -78,6 +79,7 @@ class SceneStagePainter extends CustomPainter {
   final double playTime;
   final double camYawOffset;
   final double camPitchOffset;
+  final double camZoomOffset;
   /// Soft = default low-end; ndc = Unity-style space (opt-in).
   final SceneProjectMode projectMode;
   /// Runtime poses from [ScenePlayController] (null in edit mode).
@@ -160,7 +162,7 @@ class SceneStagePainter extends CustomPainter {
         preferredId: selectedId,
       );
       if (cam != null) {
-        cam = cam.withOrbit(camYawOffset, camPitchOffset);
+        cam = cam.withOrbit(camYawOffset, camPitchOffset, dZoom: camZoomOffset);
         if (doc.showGrid) {
           _paint3dFloorGrid(canvas, size, cam);
         }
