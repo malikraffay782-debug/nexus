@@ -125,11 +125,17 @@ class SceneGlFramePacker {
         fit;
   }
 
-  /// Camera for the GPU preview **while playing**: same pick and Player follow
-  /// as `SceneRenderer.paint` (preferred camera id, else first camera; eye
+  /// Camera for the GPU preview **while playing**: same pick, orbit and Player
+  /// follow as `SceneRenderer.paint` (preferred camera id, else first camera;
+  /// the play orbit/zoom offsets are applied to the picked camera; the eye then
   /// follows the Player in XY and Z, keeping the authored camera↔player depth
   /// gap). Without a camera node nothing follows (same as the CPU painter) and
   /// the stage-fit camera is used. Outside play use [cameraFor].
+  ///
+  /// Order is part of the contract and mirrors `SceneRenderer.paint` exactly:
+  /// orbit **first** (so [zoomOffset] moves the eye along Z), then the follow
+  /// eye Z is measured from the orbited camera. Doing it the other way round
+  /// drops the zoom on the GPU path while the CPU path keeps it.
   static SceneCamFrame cameraForPlay(
     SceneDoc doc,
     ScenePlayState play, {
@@ -139,18 +145,19 @@ class SceneGlFramePacker {
     double zoomOffset = 0,
   }) {
     final fit = fitStageCam(doc);
-    final cam = SceneCamFrame.fromNodes(
+    final picked = SceneCamFrame.fromNodes(
       doc.nodes,
       stageW: fit.stageW,
       stageH: fit.stageH,
       preferredId: preferredId,
     );
-    if (cam == null) return fit;
+    if (picked == null) return fit;
+    // Orbit (and zoom) before the follow eye — identical to the CPU painter.
+    final cam = picked.withOrbit(yawOffset, pitchOffset, dZoom: zoomOffset);
     final center = play.playerCenter(doc);
     if (center == null) return cam;
     final eyeZ = play.playerZ + (cam.cz - play.playerAuthoredZ);
-    final orbited = cam.withOrbit(yawOffset, pitchOffset, dZoom: zoomOffset);
-    return orbited.withEyeXyz(center.dx, center.dy, eyeZ);
+    return cam.withEyeXyz(center.dx, center.dy, eyeZ);
   }
 
   SceneGlFrame pack({

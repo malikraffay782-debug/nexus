@@ -86,13 +86,21 @@ class SceneGlController extends ChangeNotifier {
   ///
   /// [follow] is true while playing: the camera then follows the Player like
   /// the CPU preview ([SceneGlFramePacker.cameraForPlay], honouring
-  /// [cameraId]); otherwise the doc's own camera is used.
+  /// [cameraId] and the play orbit/zoom offsets); otherwise the doc's own
+  /// camera is used.
+  ///
+  /// [yawOffset] / [pitchOffset] / [zoomOffset] are the Play-mode orbit state
+  /// (`ScenePlayController.camYawOffset`, …). They are ignored unless [follow]
+  /// is true, exactly like the CPU painter which only orbits while playing.
   Future<void> syncScene(
     SceneDoc doc,
     ScenePlayState playState, {
     bool follow = false,
     String? cameraId,
     SceneSpriteCache? sprites,
+    double yawOffset = 0,
+    double pitchOffset = 0,
+    double zoomOffset = 0,
   }) async {
     if (_disposed || _textureId == null) return;
 
@@ -102,6 +110,9 @@ class SceneGlController extends ChangeNotifier {
               doc,
               playState,
               preferredId: cameraId,
+              yawOffset: yawOffset,
+              pitchOffset: pitchOffset,
+              zoomOffset: zoomOffset,
             )
           : SceneGlFramePacker.cameraFor(doc),
       doc: doc,
