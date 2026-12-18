@@ -63,8 +63,10 @@ void main() {
       ),
     );
 
-    final clearTooltip = tester.widget<Tooltip>(find.byTooltip('Clear output'));
-    expect((clearTooltip.child as IconButton).onPressed, isNull);
+    final clear = tester.widget<IconButton>(
+      find.widgetWithIcon(IconButton, Icons.delete_outline),
+    );
+    expect(clear.onPressed, isNull);
   });
 
   test('parseColoredSpans auto-colors plain scene, bridge, and error lines',
