@@ -557,6 +557,9 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   }
 
   Future<void> _reload() async {
+    // Real file IO below can resume after this State was disposed (scene
+    // create / reload in flight): never call setState after dispose.
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -694,6 +697,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     if (name == null || name.trim().isEmpty || !mounted) return;
     try {
       final fileName = await _service.create(name);
+      if (!mounted) return; // tab may be disposed while create is on disk
       await _reload();
       if (!mounted) return;
       await _select(fileName);
