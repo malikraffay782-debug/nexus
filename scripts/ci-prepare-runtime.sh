@@ -98,8 +98,10 @@ chmod 755 "$ROOT/$JNI"/libproot*.so
 
 echo "==> Verify proot has no libtalloc dependency"
 if ! command -v patchelf >/dev/null 2>&1; then
-  sudo apt-get update -qq
-  sudo apt-get install -y -qq patchelf
+  # Do not silently download a build tool from the host's configurable apt
+  # sources. Prepare patchelf separately from a trusted HTTPS source.
+  echo "ERROR: patchelf is required; install it from a trusted HTTPS source first." >&2
+  exit 1
 fi
 NEEDED="$(patchelf --print-needed "$ROOT/$JNI/libproot.so" 2>/dev/null || true)"
 echo "NEEDED: ${NEEDED:-(none)}"
