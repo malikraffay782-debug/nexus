@@ -20,16 +20,29 @@ class _SceneMcpConsoleState extends State<SceneMcpConsole> {
   static const _maxInputChars = 65536;
   final _input = TextEditingController();
   final List<String> _entries = [];
-  late final SceneMcpAdapter _adapter;
+  late SceneMcpAdapter _adapter;
 
   @override
   void initState() {
     super.initState();
-    _adapter = SceneMcpAdapter(
-      documentProvider: () => widget.controller.doc,
-      executeTool: widget.controller.executeTool,
-      maxMessageBytes: _maxInputChars,
-    );
+    _adapter = _makeAdapter();
+  }
+
+  SceneMcpAdapter _makeAdapter() => SceneMcpAdapter(
+        documentProvider: () => widget.controller.doc,
+        executeTool: widget.controller.executeTool,
+        maxMessageBytes: _maxInputChars,
+      );
+
+  @override
+  void didUpdateWidget(covariant SceneMcpConsole oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A swapped controller must not leave the adapter executing against the
+    // old editor while reading the document from the new one — that would
+    // apply MCP edits to the wrong scene.
+    if (!identical(oldWidget.controller, widget.controller)) {
+      _adapter = _makeAdapter();
+    }
   }
 
   @override
@@ -47,13 +60,33 @@ class _SceneMcpConsoleState extends State<SceneMcpConsole> {
 
   void _send() {
     final request = _input.text;
+    if (request.trim().isEmpty) {
+      // Blank input is not sent to the adapter: report it in the transcript
+      // without manufacturing a parse error, and never touch the document.
+      _append('(empty input — nothing sent)');
+      return;
+    }
     final response = _adapter.handleRaw(request);
-    String bounded(String value) => value.length <= (_maxTranscriptChars - 200) ~/ 2
-        ? value
-        : '${value.substring(0, (_maxTranscriptChars - 200) ~/ 2)}\n… (truncated)';
+    _append(
+      'Request: ${_bound(request)}\n'
+      'Response: ${_bound(response ?? '(notification: no response)')}',
+    );
+  }
+
+  /// Truncate oversized payloads so a single exchange stays well under the
+  /// transcript cap.
+  String _bound(String value) =>
+      value.length <= (_maxTranscriptChars - 200) ~/ 2
+          ? value
+          : '${value.substring(0, (_maxTranscriptChars - 200) ~/ 2)}\n… (truncated)';
+
+  /// Append one transcript entry and drop the oldest entries until the
+  /// joined transcript fits the cap — the list can never grow unbounded.
+  void _append(String entry) {
     setState(() {
-      _entries.add('Request: ${bounded(request)}\nResponse: ${bounded(response ?? '(notification: no response)')}');
-      while (_entries.length > 1 && _entries.join('\n').length > _maxTranscriptChars) {
+      _entries.add(entry);
+      while (_entries.length > 1 &&
+          _entries.join('\n').length > _maxTranscriptChars) {
         _entries.removeAt(0);
       }
     });
