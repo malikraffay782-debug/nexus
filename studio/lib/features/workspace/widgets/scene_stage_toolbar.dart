@@ -11,9 +11,9 @@ import '../scene/scene_project.dart';
 /// [soft] on any native error.
 enum SceneStageMode { soft, ndc, gpu }
 
-/// Compact stage header: scene name/size, play, Soft/NDC/GPU mode, grid.
+/// Compact stage header: scene name/size, history, play, mode, and grid.
 ///
-/// Parent owns play/grid/mode state; this widget only renders controls.
+/// Parent owns play/grid/mode/history state; this widget only renders controls.
 class SceneStageToolbar extends StatelessWidget {
   const SceneStageToolbar({
     super.key,
@@ -26,6 +26,10 @@ class SceneStageToolbar extends StatelessWidget {
     required this.onSelectMode,
     required this.onToggleGrid,
     this.gpuEnabled = false,
+    this.canUndo = false,
+    this.canRedo = false,
+    this.onUndo,
+    this.onRedo,
   });
 
   final SceneDoc doc;
@@ -42,6 +46,14 @@ class SceneStageToolbar extends StatelessWidget {
 
   /// Native GLES path is active (default off — 2 GB safe).
   final bool gpuEnabled;
+
+  /// History availability comes from the edit controller. Optional defaults
+  /// keep existing toolbar callers source-compatible; unavailable history is
+  /// always rendered as a disabled button.
+  final bool canUndo;
+  final bool canRedo;
+  final VoidCallback? onUndo;
+  final VoidCallback? onRedo;
 
   /// The mode the stage is showing: GPU wins, then the CPU projection.
   SceneStageMode get mode {
@@ -75,125 +87,175 @@ class SceneStageToolbar extends StatelessWidget {
     final budgetWarn = SceneBudget.warningMessage(doc);
     final labelColor = budgetWarn != null ? scheme.error : scheme.outline;
     final current = mode;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Flexible(
-            child: Text(
-              '${doc.name}  ·  ${doc.width}×${doc.height}  ·  $drawN'
-              '${dirty ? '  ·  unsaved' : ''}'
-              '${budgetWarn != null ? '  ·  budget' : ''}',
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: labelColor,
-                  ),
-            ),
+    final title = Text(
+      '${doc.name}  ·  ${doc.width}×${doc.height}  ·  $drawN'
+      '${dirty ? '  ·  unsaved' : ''}'
+      '${budgetWarn != null ? '  ·  budget' : ''}',
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            color: labelColor,
           ),
-          if (budgetWarn != null)
-            Tooltip(
-              message: budgetWarn,
-              child: Icon(Icons.warning_amber_rounded,
-                  size: 16, color: scheme.error),
+    );
+    final warning = budgetWarn == null
+        ? null
+        : Tooltip(
+            message: budgetWarn,
+            child: Icon(
+              Icons.warning_amber_rounded,
+              size: 16,
+              color: scheme.error,
             ),
-          IconButton(
-            tooltip: playing ? 'Stop preview' : 'Play 2D preview',
-            icon: Icon(
-              playing ? Icons.stop : Icons.play_arrow,
-              size: 20,
-            ),
-            visualDensity: VisualDensity.compact,
-            onPressed: onTogglePlay,
-          ),
-          // One tap target instead of three tiny icons: Soft / NDC / GPU.
-          PopupMenuButton<SceneStageMode>(
-            key: const ValueKey('scene-stage-mode'),
-            tooltip: 'Stage mode: ${labelOf(current)}',
-            initialValue: current,
-            padding: EdgeInsets.zero,
-            position: PopupMenuPosition.under,
-            onSelected: onSelectMode,
-            itemBuilder: (context) => [
-              for (final m in SceneStageMode.values)
-                PopupMenuItem<SceneStageMode>(
-                  key: ValueKey('scene-stage-mode-${m.name}'),
-                  value: m,
-                  height: 44,
-                  child: Row(
-                    children: [
-                      Icon(_iconOf(m), size: 18),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              labelOf(m),
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: m == current
-                                    ? FontWeight.w600
-                                    : FontWeight.w400,
-                              ),
-                            ),
-                            Text(
-                              _hintOf(m),
-                              style: TextStyle(
-                                fontSize: 10,
-                                color: scheme.outline,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (m == current)
-                        Icon(Icons.check, size: 16, color: scheme.primary),
-                    ],
-                  ),
-                ),
-            ],
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          );
+    final controls = <Widget>[
+      IconButton(
+        key: const ValueKey('scene-undo'),
+        tooltip: 'Undo',
+        icon: const Icon(Icons.undo, size: 20),
+        visualDensity: VisualDensity.compact,
+        onPressed: canUndo ? onUndo : null,
+      ),
+      IconButton(
+        key: const ValueKey('scene-redo'),
+        tooltip: 'Redo',
+        icon: const Icon(Icons.redo, size: 20),
+        visualDensity: VisualDensity.compact,
+        onPressed: canRedo ? onRedo : null,
+      ),
+      IconButton(
+        tooltip: playing ? 'Stop preview' : 'Play 2D preview',
+        icon: Icon(
+          playing ? Icons.stop : Icons.play_arrow,
+          size: 20,
+        ),
+        visualDensity: VisualDensity.compact,
+        onPressed: onTogglePlay,
+      ),
+      // One tap target instead of three tiny icons: Soft / NDC / GPU.
+      PopupMenuButton<SceneStageMode>(
+        key: const ValueKey('scene-stage-mode'),
+        tooltip: 'Stage mode: ${labelOf(current)}',
+        initialValue: current,
+        padding: EdgeInsets.zero,
+        position: PopupMenuPosition.under,
+        onSelected: onSelectMode,
+        itemBuilder: (context) => [
+          for (final m in SceneStageMode.values)
+            PopupMenuItem<SceneStageMode>(
+              key: ValueKey('scene-stage-mode-${m.name}'),
+              value: m,
+              height: 44,
               child: Row(
-                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    _iconOf(current),
-                    size: 18,
-                    color:
-                        current == SceneStageMode.soft ? null : scheme.primary,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    labelOf(current),
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: current == SceneStageMode.soft
-                              ? null
-                              : scheme.primary,
+                  Icon(_iconOf(m), size: 18),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          labelOf(m),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: m == current
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                          ),
                         ),
+                        Text(
+                          _hintOf(m),
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: scheme.outline,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
+                  if (m == current)
+                    Icon(Icons.check, size: 16, color: scheme.primary),
                 ],
               ),
             ),
-          ),
-          IconButton(
-            tooltip: current == SceneStageMode.gpu
-                ? 'Grid is CPU-canvas only'
-                : (doc.showGrid ? 'Hide grid' : 'Show grid'),
-            icon: Icon(
-              doc.showGrid ? Icons.grid_on : Icons.grid_off,
-              size: 18,
-            ),
-            visualDensity: VisualDensity.compact,
-            onPressed: (playing || current == SceneStageMode.gpu)
-                ? null
-                : onToggleGrid,
-          ),
         ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                _iconOf(current),
+                size: 18,
+                color:
+                    current == SceneStageMode.soft ? null : scheme.primary,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                labelOf(current),
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: current == SceneStageMode.soft
+                          ? null
+                          : scheme.primary,
+                    ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      IconButton(
+        tooltip: current == SceneStageMode.gpu
+            ? 'Grid is CPU-canvas only'
+            : (doc.showGrid ? 'Hide grid' : 'Show grid'),
+        icon: Icon(
+          doc.showGrid ? Icons.grid_on : Icons.grid_off,
+          size: 18,
+        ),
+        visualDensity: VisualDensity.compact,
+        onPressed: (playing || current == SceneStageMode.gpu)
+            ? null
+            : onToggleGrid,
+      ),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // A phone cannot fit the title and all five controls in one Row at
+          // every density/font scale. Give the title its own row and let the
+          // controls wrap, rather than allowing a RenderFlex overflow.
+          if (constraints.maxWidth < 520) {
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: title),
+                    if (warning != null) ...[
+                      const SizedBox(width: 4),
+                      warning,
+                    ],
+                  ],
+                ),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: controls,
+                ),
+              ],
+            );
+          }
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(child: title),
+              if (warning != null) warning,
+              ...controls,
+            ],
+          );
+        },
       ),
     );
   }

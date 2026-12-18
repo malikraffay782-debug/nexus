@@ -26,6 +26,11 @@ void main() {
     SceneProjectMode projectMode = SceneProjectMode.soft,
     bool gpuEnabled = false,
     bool showGrid = false,
+    double width = 360,
+    bool canUndo = false,
+    bool canRedo = false,
+    VoidCallback? onUndo,
+    VoidCallback? onRedo,
     required ValueChanged<SceneStageMode> onSelectMode,
     VoidCallback? onToggleGrid,
   }) {
@@ -33,7 +38,7 @@ void main() {
       home: Scaffold(
         body: Center(
           child: SizedBox(
-            width: 360,
+            width: width,
             child: SceneStageToolbar(
               doc: doc(showGrid: showGrid),
               dirty: false,
@@ -44,6 +49,10 @@ void main() {
               onSelectMode: onSelectMode,
               onToggleGrid: onToggleGrid ?? () {},
               gpuEnabled: gpuEnabled,
+              canUndo: canUndo,
+              canRedo: canRedo,
+              onUndo: onUndo,
+              onRedo: onRedo,
             ),
           ),
         ),
@@ -115,5 +124,71 @@ void main() {
     await tester.pump();
 
     expect(toggles, 1);
+  });
+
+  testWidgets('undo and redo buttons follow history availability',
+      (tester) async {
+    var undos = 0;
+    var redos = 0;
+    await tester.pumpWidget(host(
+      width: 320,
+      canUndo: false,
+      canRedo: true,
+      onUndo: () => undos++,
+      onRedo: () => redos++,
+      onSelectMode: (_) {},
+    ));
+
+    final undo = tester.widget<IconButton>(
+      find.byKey(const ValueKey('scene-undo')),
+    );
+    final redo = tester.widget<IconButton>(
+      find.byKey(const ValueKey('scene-redo')),
+    );
+    expect(undo.onPressed, isNull);
+    expect(redo.onPressed, isNotNull);
+
+    await tester.tap(find.byKey(const ValueKey('scene-redo')));
+    expect(redos, 1);
+    expect(undos, 0);
+
+    await tester.pumpWidget(host(
+      width: 320,
+      canUndo: true,
+      canRedo: false,
+      onUndo: () => undos++,
+      onRedo: () => redos++,
+      onSelectMode: (_) {},
+    ));
+    expect(
+      tester
+          .widget<IconButton>(find.byKey(const ValueKey('scene-undo')))
+          .onPressed,
+      isNotNull,
+    );
+    expect(
+      tester
+          .widget<IconButton>(find.byKey(const ValueKey('scene-redo')))
+          .onPressed,
+      isNull,
+    );
+    await tester.tap(find.byKey(const ValueKey('scene-undo')));
+    expect(undos, 1);
+  });
+
+  testWidgets('phone-width toolbar wraps without RenderFlex overflow',
+      (tester) async {
+    await tester.pumpWidget(host(
+      width: 280,
+      canUndo: true,
+      canRedo: true,
+      onUndo: () {},
+      onRedo: () {},
+      onSelectMode: (_) {},
+    ));
+
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('scene-undo')), findsOneWidget);
+    expect(find.byKey(const ValueKey('scene-redo')), findsOneWidget);
   });
 }
