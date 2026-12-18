@@ -297,6 +297,12 @@ class SceneToolRegistry {
       _validateAddedNode(args['node']);
     } else if (toolName == 'set_node_property') {
       _validatePropertyValue(args['property'], args['value']);
+    } else if (toolName == 'set_parent' &&
+        args['id'] == args['parentId']) {
+      throw const _ToolValidationException(
+        'parent_cycle',
+        'node cannot parent itself',
+      );
     }
 
     final json = <String, Object?>{'type': commandType};
@@ -371,10 +377,12 @@ class SceneToolRegistry {
       'doc': docJson,
       'inverse': inverseJson,
       'result': <String, Object?>{
+        'ok': true,
         'succeeded': true,
         'command': command.toJson(),
         'doc': docJson,
         'inverse': inverseJson,
+        'error': null,
       },
     };
   }
@@ -697,7 +705,9 @@ class SceneToolRegistry {
       _ => false,
     };
     if (!valid) {
-      final code = type == 'number' && value is num
+      final code = (type == 'number' || type == 'integer') &&
+              value is num &&
+              !value.toDouble().isFinite
           ? 'non_finite'
           : 'invalid_arguments';
       throw _ToolValidationException(

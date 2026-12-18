@@ -151,6 +151,12 @@ void main() {
     );
     expect(cycle['ok'], isFalse);
     expect((cycle['error'] as Map)['code'], 'parent_cycle');
+    final self = SceneToolRegistry.execute(
+      'set_parent',
+      <String, Object?>{'id': 'child', 'parentId': 'child'},
+      original,
+    );
+    expect((self['error'] as Map)['code'], 'parent_cycle');
 
     final nested = SceneToolRegistry.execute(
       'add_node',

@@ -312,9 +312,14 @@ class SceneBridgeController extends ChangeNotifier {
     if (start < 0) return false;
     final candidate = value.substring(start);
     const commandPrefix = '@nexus:cmd';
-    return commandPrefix.startsWith(candidate) ||
-        candidate.startsWith(commandPrefix) ||
-        candidate.startsWith('@nexus:cmd{');
+    if (candidate.length < commandPrefix.length ||
+        candidate.substring(0, commandPrefix.length).toLowerCase() !=
+            commandPrefix) {
+      return false;
+    }
+    if (candidate.length == commandPrefix.length) return true;
+    final next = candidate[commandPrefix.length];
+    return next == '{' || next.trim().isEmpty;
   }
 
   static int _carryLimit(String value) =>

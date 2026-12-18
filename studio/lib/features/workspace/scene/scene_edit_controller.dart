@@ -83,15 +83,18 @@ class SceneEditController extends ChangeNotifier {
         const SceneCommandError('no_scene', 'no scene is bound'),
       );
     }
+    late final SceneCommand command;
+    late final SceneCommandResult result;
+    late final Map<String, Object?> response;
     try {
-      final command = SceneToolRegistry.decode(toolName, args);
-      final result = SceneCommandExecutor.execute(doc, command);
-      final response = SceneToolRegistry.responseFor(command, result);
-      if (result.succeeded) _commitForward(result);
-      return response;
+      command = SceneToolRegistry.decode(toolName, args);
+      result = SceneCommandExecutor.execute(doc, command);
+      response = SceneToolRegistry.responseFor(command, result);
     } catch (e) {
       return SceneToolRegistry.errorResponse(e);
     }
+    if (result.succeeded) _commitForward(result);
+    return response;
   }
 
   bool undo() {
