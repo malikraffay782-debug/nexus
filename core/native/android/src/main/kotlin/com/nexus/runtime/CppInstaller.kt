@@ -4,13 +4,7 @@ import android.content.Context
 import java.io.File
 import java.util.zip.GZIPInputStream
 
-/**
- * Optional C++17 toolchain installer (clang++).
- *
- * Same pattern as [PythonInstaller]: download Termux .deb packages with the
- * Android HTTP stack (outside proot), then dpkg inside the guest.
- * Never forced — user installs on demand from Settings / Languages.
- */
+/** Optional C++17 toolchain installer (clang++), downloaded outside proot. */
 class CppInstaller(
     private val context: Context,
     private val runLocked: (command: String, timeoutSec: Long) -> ProotExecutor.CommandResult
@@ -123,8 +117,16 @@ class CppInstaller(
                   ls -la /tmp >&2
                   exit 1
                 fi
-                dpkg -i ${'$'}DEBS 2>/tmp/dpkg-cpp.err
-                dpkg --configure -a 2>>/tmp/dpkg-cpp.err
+                if ! dpkg -i ${'$'}DEBS 2>/tmp/dpkg-cpp.err; then
+                  echo "dpkg -i failed" >&2
+                  tail -40 /tmp/dpkg-cpp.err >&2
+                  exit 1
+                fi
+                if ! dpkg --configure -a 2>>/tmp/dpkg-cpp.err; then
+                  echo "dpkg --configure -a failed" >&2
+                  tail -40 /tmp/dpkg-cpp.err >&2
+                  exit 1
+                fi
                 if command -v clang++ >/dev/null 2>&1; then
                   echo CPP_OK
                   clang++ --version | head -3
@@ -134,6 +136,7 @@ class CppInstaller(
                   else
                     echo CPP17_COMPILE_FAIL >&2
                     cat /tmp/ga_cpp17_test.err >&2
+                    exit 1
                   fi
                   exit 0
                 fi
@@ -146,8 +149,7 @@ class CppInstaller(
             log.appendLine(dpkg.stdout)
             if (dpkg.stderr.isNotBlank()) log.appendLine(dpkg.stderr)
 
-            val ok = dpkg.exitCode == 0 &&
-                (dpkg.stdout.contains("CPP_OK") || dpkg.stdout.contains("clang"))
+            val ok = cppInstallSucceeded(dpkg.exitCode, dpkg.stdout)
             return if (ok) {
                 Result(true, log.toString(), "")
             } else {
@@ -179,3 +181,7 @@ class CppInstaller(
         )
     }
 }
+
+/** A toolchain is ready only after dpkg and an actual C++17 compile both succeed. */
+internal fun cppInstallSucceeded(exitCode: Int, output: String): Boolean =
+    exitCode == 0 && output.contains("CPP_OK") && output.contains("CPP17_COMPILE_OK")
