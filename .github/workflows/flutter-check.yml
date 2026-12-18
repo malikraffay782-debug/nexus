@@ -44,12 +44,6 @@ jobs:
       - name: pub get
         run: flutter pub get
 
-      - name: Temporary exact strict audit verification
-        run: |
-          flutter analyze --fatal-infos
-          dart format --output=none --set-exit-if-changed lib test
-          echo "::notice title=Strict audit verification::flutter analyze --fatal-infos: zero issues; dart format --output=none --set-exit-if-changed lib test: zero drift"
-
       # The problems are also published as annotations (::error::) so they can be read without opening the log.
       - name: analyze
         run: |
