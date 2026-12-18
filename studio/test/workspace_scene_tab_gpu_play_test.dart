@@ -73,11 +73,24 @@ void main() {
 
   testWidgets('playTime ticks keep syncing the GPU preview while playing',
       (tester) async {
-    // Frame exceptions are stored by the binding instead of thrown at the
-    // pump call; surface them as expect failures so the CI annotation
-    // (which greps Expected/Actual/Error) shows the real message.
-    void checkNoException(String phase) {
-      expect(tester.takeException(), isNull, reason: 'during $phase');
+    // The binding stores the first frame exception and replaces later ones
+    // with an aggregate "Multiple exceptions (N)" string, hiding the real
+    // messages (they only go to the log). Collect every FlutterError here
+    // so an expect failure can print them into the CI annotation.
+    final collected = <String>[];
+    final innerOnError = FlutterError.onError;
+    FlutterError.onError = (details) {
+      final stack = details.stack?.toString().split('\n').take(4).join('\n');
+      collected.add('${details.exception}\n$stack');
+      innerOnError?.call(details);
+    };
+
+    // Surface both stored frame exceptions and collected errors as expect
+    // failures (Expected/Actual lines are what the CI annotation greps).
+    void checkNoErrors(String phase) {
+      final pending = tester.takeException();
+      expect(collected, isEmpty,
+          reason: 'during $phase (pending takeException: $pending)');
     }
 
     try {
@@ -88,10 +101,10 @@ void main() {
           initialRenderMode: 'gpu',
         ),
       ));
-      checkNoException('pumpWidget');
+      checkNoErrors('pumpWidget');
       // Load the scene, auto-start the GPU preview, and run its status poll.
       await ioCycles(tester);
-      checkNoException('load + GPU auto-start');
+      checkNoErrors('load + GPU auto-start');
       expect(syncCount(), greaterThan(0),
           reason: 'GPU auto-start synced the loaded scene');
 
@@ -101,7 +114,7 @@ void main() {
       bridge.ingestOutput('@nexus:gravity 980\n@nexus:steer 1 0\n');
       // _togglePlay reads the (absent) play-checkpoint file — real I/O.
       await ioCycles(tester, cycles: 10);
-      checkNoException('bridge play start');
+      checkNoErrors('bridge play start');
 
       final afterPlayStart = syncCount();
       expect(afterPlayStart, greaterThan(0), reason: 'play start reached GL');
@@ -111,15 +124,20 @@ void main() {
       for (var i = 0; i < 15; i++) {
         await tester.pump(const Duration(milliseconds: 40));
       }
-      checkNoException('play ticks');
+      checkNoErrors('play ticks');
       expect(syncCount(), greaterThan(afterPlayStart),
           reason: 'playTime ticks must drive _syncGpu while playing');
 
       // Unmount first so the tab removes its bridge/playTime listeners.
       await tester.pumpWidget(const SizedBox());
-      checkNoException('unmount');
+      checkNoErrors('unmount');
     } catch (e, st) {
+      // Keep expect failures in their native Expected/Actual shape (the CI
+      // annotation greps those); only unexpected throws get reworded.
+      if (e.runtimeType.toString() == 'TestFailure') rethrow;
       fail('Error in widget test body: $e\n$st');
+    } finally {
+      FlutterError.onError = innerOnError;
     }
   });
 }
