@@ -40,6 +40,8 @@ class SceneMcpAdapter {
     SceneDoc? document,
     this.maxMessageBytes = defaultMaxMessageBytes,
     this.onDocumentChanged,
+    this.documentProvider,
+    this.executeTool,
   }) : _document = document;
 
   /// JSON-RPC 2.0 parse error.
@@ -88,10 +90,14 @@ class SceneMcpAdapter {
   /// Never fired for failed calls or read-only summaries.
   final void Function(SceneDoc document)? onDocumentChanged;
 
+  /// Optional live binding; mutations must be committed atomically by this callback.
+  final SceneDoc? Function()? documentProvider;
+  final Map<String, Object?> Function(String, Map<String, Object?>)? executeTool;
+
   SceneDoc? _document;
 
   /// The scene the adapter currently edits, or null when none is bound.
-  SceneDoc? get document => _document;
+  SceneDoc? get document => documentProvider != null ? documentProvider!() : _document;
 
   /// Rebind the scene (for example when the editor loads a new file).
   void setDocument(SceneDoc? document) {
@@ -348,12 +354,14 @@ class SceneMcpAdapter {
       return _error(id, invalidParams, message, code: code);
     }
 
-    final doc = _document;
+    final doc = document;
     if (doc == null) {
       return _error(id, internalError, 'no scene is bound', code: 'no_scene');
     }
 
-    final response = SceneToolRegistry.execute(name, args, doc);
+    final response = executeTool != null
+        ? executeTool!(name, args)
+        : SceneToolRegistry.execute(name, args, doc);
     if (response['ok'] != true) {
       // Document-dependent execution failure: MCP reports these inside the
       // tool result with isError: true, not as a protocol error.
@@ -369,7 +377,7 @@ class SceneMcpAdapter {
           }));
     }
     final newDoc = SceneDoc.fromJson(Map<String, dynamic>.from(docJson));
-    _document = newDoc;
+    if (executeTool == null) _document = newDoc;
     onDocumentChanged?.call(newDoc);
     return _result(id, <String, Object?>{
       'content': <Object?>[
@@ -393,7 +401,7 @@ class SceneMcpAdapter {
           'get_scene_summary accepts no arguments (unknown field: $key)',
           code: 'invalid_arguments');
     }
-    final doc = _document;
+    final doc = document;
     if (doc == null) {
       return _error(id, internalError, 'no scene is bound', code: 'no_scene');
     }
