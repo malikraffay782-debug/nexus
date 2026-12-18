@@ -1,0 +1,110 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nexus_studio/features/workspace/scene/scene_code_bridge.dart';
+import 'package:nexus_studio/features/workspace/scene/scene_model.dart';
+import 'package:nexus_studio/features/workspace/widgets/workspace_scene_tab.dart';
+
+/// Regression test for the Scene tab's GPU sync during play.
+///
+/// The renderer reads frames through `_syncGpu`, driven by two listeners:
+/// `_onEdit` (editor changes) and `_onPlayTick` (registered on
+/// `_play.playTime` in initState). The playTime listener was removed from
+/// initState by commit 398cbad, so during play only the first sync after
+/// `_onPlay` ever reached the GL surface — the preview froze while the
+/// simulation kept running. This test starts a play session where the
+/// Player actually moves every tick and asserts that syncFrame calls keep
+/// flowing from the ticker.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  const channel = MethodChannel('com.nexus/gl_scene');
+  final calls = <MethodCall>[];
+  late Directory projectDir;
+  late SceneBridgeController bridge;
+
+  int syncCount() => calls.where((c) => c.method == 'syncFrame').length;
+
+  setUp(() {
+    calls.clear();
+    projectDir = Directory.systemTemp.createTempSync('nexus_scene_tab_gpu_');
+    Directory('${projectDir.path}/scenes').createSync(recursive: true);
+    File('${projectDir.path}/scenes/main.json')
+        .writeAsStringSync(SceneDoc.starter('main').encodePretty());
+    bridge = SceneBridgeController();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      switch (call.method) {
+        case 'create':
+          return 7;
+        case 'status':
+          return <String, Object?>{'ready': true, 'error': null};
+        default:
+          return null;
+      }
+    });
+  });
+
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null);
+    bridge.dispose();
+    try {
+      projectDir.deleteSync(recursive: true);
+    } catch (_) {}
+  });
+
+  /// Real-async window: SceneService reads real files, and widget tests run
+  /// on the fake clock, so file I/O only completes while the real event loop
+  /// turns inside [WidgetTester.runAsync]. Alternate real delays (I/O
+  /// completions) with fake pumps (which flush the queued continuations).
+  Future<void> ioWindow(WidgetTester tester, {int iterations = 12}) async {
+    await tester.runAsync(() async {
+      for (var i = 0; i < iterations; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    });
+  }
+
+  testWidgets('playTime ticks keep syncing the GPU preview while playing',
+      (tester) async {
+    await tester.runAsync(() async {
+      await tester.pumpWidget(MaterialApp(
+        home: WorkspaceSceneTab(
+          projectPath: projectDir.path,
+          bridge: bridge,
+          initialRenderMode: 'gpu',
+        ),
+      ));
+    });
+    // Load the scene, auto-start the GPU preview, and run its status poll.
+    await ioWindow(tester, iterations: 20);
+    expect(syncCount(), greaterThan(0),
+        reason: 'GPU auto-start synced the loaded scene');
+
+    // Start play with gravity + steering through the Run → Scene bridge:
+    // the Player falls AND moves sideways every fixed step, so its packed
+    // content key changes on every tick.
+    bridge.ingestOutput('@nexus:gravity 980\n@nexus:steer 1 0\n');
+    // _togglePlay reads the (absent) play-checkpoint file — real I/O.
+    await ioWindow(tester, iterations: 8);
+
+    final afterPlayStart = syncCount();
+    expect(afterPlayStart, greaterThan(0), reason: 'play start reached GL');
+
+    // Fixed-step ticks advance the Player; without the playTime listener
+    // registered in initState, no further syncFrame reaches the platform.
+    for (var i = 0; i < 15; i++) {
+      await tester.pump(const Duration(milliseconds: 40));
+    }
+    expect(syncCount(), greaterThan(afterPlayStart),
+        reason: 'playTime ticks must drive _syncGpu while playing');
+
+    // Unmount first so the tab removes its bridge/playTime listeners.
+    await tester.pumpWidget(const SizedBox());
+  });
+}

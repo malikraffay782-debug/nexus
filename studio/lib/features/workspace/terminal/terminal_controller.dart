@@ -187,6 +187,14 @@ class TerminalController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    // An in-flight command owns a native proot child (up to `timeoutSec`).
+    // Without this, disposing the Terminal tab (tab switch / screen exit)
+    // leaves that process running with no Stop button to reach it, and its
+    // output keeps streaming into the shared runtime output stream.
+    if (_running) {
+      // Best-effort: never await a native kill from dispose.
+      _stop().catchError((_) => false);
+    }
     super.dispose();
   }
 }

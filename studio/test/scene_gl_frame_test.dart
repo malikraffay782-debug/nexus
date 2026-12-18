@@ -565,4 +565,46 @@ void main() {
       expect(c.ry, fit.ry);
     });
   });
+
+  group('SceneGlFramePacker corrupt-input guards', () {
+    test('NaN / Infinity coordinates and rotations never reach the frame', () {
+      // Hand-edited JSON or a scripted move can poison a node; the packer is
+      // the single source of the GL contract, so one non-finite float here
+      // would rasterize undefined geometry on every device.
+      final f = _pack([
+        _node(x: double.nan, y: double.infinity, rz: double.nan),
+        _node(id: 'b', z: double.negativeInfinity, rx: double.nan),
+      ]);
+      expect(f.nodeCount, 2, reason: 'both nodes stay visible after the guard');
+      for (var i = 0; i < f.data.length; i++) {
+        expect(
+          f.data[i].isFinite,
+          isTrue,
+          reason: 'non-finite float at index $i in the packed frame',
+        );
+      }
+    });
+
+    test('zero / negative extents pack via the size guard, never degenerate', () {
+      // w <= 0 falls back to 1 px in ScenePose.size and flat z to minDepthPx,
+      // so a written model diagonal can never be zero (det == 0 downstream).
+      final f = _pack([_node(w: 0, h: -32, zDepth: 0)]);
+      for (final v in f.data) {
+        expect(v.isFinite, isTrue);
+      }
+      if (f.nodeCount == 1) {
+        const o = SceneGlFramePacker.vpFloats;
+        final d = f.data;
+        // Columns of R · diag(w, −h, −d): each scale factor must be non-zero.
+        for (final i in [o, o + 5, o + 10]) {
+          expect(d[i].abs(), greaterThan(0),
+              reason: 'degenerate zero scale at model diagonal');
+          expect(d[i].isFinite, isTrue);
+        }
+      }
+      // A 1 px node is LOD-dropped (minLodStagePx) rather than drawn
+      // degenerate — both outcomes are safe; a NaN/zero diagonal is not.
+      expect(f.nodeCount, lessThanOrEqualTo(1));
+    });
+  });
 }

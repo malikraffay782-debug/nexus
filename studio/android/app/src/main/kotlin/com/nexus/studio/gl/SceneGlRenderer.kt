@@ -200,6 +200,23 @@ class SceneGlRenderer(
             out[7] = c12 * invDet
             out[8] = c22 * invDet
         }
+
+        /**
+         * Packed-frame contract, testable without an EGL context: a sane node
+         * count, enough floats for the header plus every record, and only
+         * finite values. A NaN/Infinity that slipped past the Dart packer
+         * would rasterize undefined geometry — reject the whole frame
+         * explicitly (plugin reports FRAME) instead of drawing garbage.
+         */
+        internal fun frameContractValid(data: FloatArray, count: Int): Boolean {
+            if (count < 0 || count > MAX_NODES_PER_FRAME) return false
+            val used = VP_FLOATS + count * NODE_STRIDE
+            if (data.size < used) return false
+            for (i in 0 until used) {
+                if (!data[i].isFinite()) return false
+            }
+            return true
+        }
     }
 
     private val lifecycle = SceneGlRenderLifecycle()
@@ -265,8 +282,7 @@ class SceneGlRenderer(
      * garbage.
      */
     fun updateFrame(data: FloatArray, count: Int, meshes: List<String>): Boolean {
-        if (count < 0 || count > MAX_NODES_PER_FRAME) return false
-        if (data.size < VP_FLOATS + count * NODE_STRIDE) return false
+        if (!frameContractValid(data, count)) return false
         frameRef.set(PackedFrame(data, count, meshes))
         return true
     }
@@ -510,7 +526,9 @@ class SceneGlRenderer(
         var drawCount = 0
         for (i in 0 until frame.count) {
             val o = VP_FLOATS + i * NODE_STRIDE
-            val meshId = frame.meshes.getOrNull(data[o + MESH_OFFSET].toInt()) ?: "crate"
+            // Out-of-range table index = corrupt frame. Skip the node; never
+            // silently substitute an unrelated builtin crate for it.
+            val meshId = frame.meshes.getOrNull(data[o + MESH_OFFSET].toInt()) ?: continue
             val mesh = meshCache[meshId] ?: continue
             // vertexCount is already the expanded glDrawArrays vertex count;
             // indexCount is the source triangle-index count. Neither needs a
@@ -533,7 +551,9 @@ class SceneGlRenderer(
         for (i in 0 until frame.count) {
             if (drawn >= drawCount) break
             val o = VP_FLOATS + i * NODE_STRIDE
-            val meshId = frame.meshes.getOrNull(data[o + MESH_OFFSET].toInt()) ?: "crate"
+            // Same contract as pass 1: a missing or out-of-range mesh is a
+            // skip, not a request to draw an unrelated crate.
+            val meshId = frame.meshes.getOrNull(data[o + MESH_OFFSET].toInt()) ?: continue
             // A missing custom mesh is not a request to draw an unrelated crate.
             // The upload path reports rejection; skip until a valid VBO exists.
             val mesh = meshCache[meshId] ?: continue

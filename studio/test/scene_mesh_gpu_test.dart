@@ -47,4 +47,62 @@ void main() {
     expect(mesh.vertices.length ~/ 3, 512);
     expect(mesh.indices.length, 1536);
   });
+
+  group('validateMesh — the shared 512/1536 upload contract', () {
+    test('the largest legal mesh is accepted', () {
+      final verts = List.filled(SceneMeshGpu.maxVertices * 3, 0.1);
+      final idx = List.filled(SceneMeshGpu.maxIndices, 0);
+      expect(SceneMeshGpu.validateMesh(verts, idx), isNull);
+      expect(SceneMeshGpu.maxVertices, 512);
+      expect(SceneMeshGpu.maxIndices, 1536);
+    });
+
+    test('one vertex over 512 is explicitly rejected (no silent fallback)', () {
+      final verts = List.filled((SceneMeshGpu.maxVertices + 1) * 3, 0.1);
+      final err = SceneMeshGpu.validateMesh(verts, [0, 1, 2]);
+      expect(err, isNotNull);
+      expect(err, contains('512'));
+      expect(err, contains('vertices'));
+    });
+
+    test('one index over 1536 is explicitly rejected', () {
+      final verts = List.filled(9, 0.1);
+      final idx = List.filled(SceneMeshGpu.maxIndices + 3, 0);
+      final err = SceneMeshGpu.validateMesh(verts, idx);
+      expect(err, isNotNull);
+      expect(err, contains('1536'));
+      expect(err, contains('indices'));
+    });
+
+    test('NaN / Infinity vertices are rejected before the native channel', () {
+      final nanVerts = [double.nan, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+      expect(
+        SceneMeshGpu.validateMesh(nanVerts, [0, 1, 2]),
+        contains('finite'),
+      );
+      final infVerts = [
+        double.infinity, 0.0, 0.0,
+        0.0, 1.0, 0.0,
+        0.0, 0.0, 1.0,
+      ];
+      expect(
+        SceneMeshGpu.validateMesh(infVerts, [0, 1, 2]),
+        contains('finite'),
+      );
+    });
+
+    test('out-of-range and fractional-shape indices are rejected', () {
+      final verts = List.filled(9, 0.1);
+      expect(
+        SceneMeshGpu.validateMesh(verts, [0, 1, 3]),
+        contains('outside'),
+      );
+      expect(
+        SceneMeshGpu.validateMesh(verts, [0, 1]),
+        contains('triangles'),
+      );
+      expect(SceneMeshGpu.validateMesh(const [], const [0, 1, 2]), isNotNull);
+      expect(SceneMeshGpu.validateMesh(verts, const []), isNotNull);
+    });
+  });
 }

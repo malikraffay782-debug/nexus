@@ -249,4 +249,69 @@ void main() {
     await f.timeout(const Duration(seconds: 2));
     // Future completed without hanging — success.
   });
+
+  // Run → Stop → Run where native stop reports "nothing to kill" (race:
+  // the process already exited, or the stop call failed). The generation
+  // moves on, so run()'s finally can no longer clear _launching — stop()
+  // must clear it or every later Run is silently ignored forever.
+  test('stop-during-run with failed native stop does not block the next Run',
+      () async {
+    gateway.holdRun = Completer<void>();
+    gateway.stopReturns = false;
+    gateway.runResult =
+        const SessionRunResult(exitCode: 0, stdout: 'ok', stderr: '');
+
+    final first = controller.run('proj1');
+    await waitUntil(() => gateway.runCalls >= 1 && controller.state.phase.isBusy);
+    await controller.stop();
+    await first;
+    expect(controller.state.phase, RunPhase.cancelled);
+    expect(gateway.stopCalls, 1);
+
+    gateway.holdRun = null;
+    gateway.stopReturns = true;
+    await controller.run('proj2');
+    expect(gateway.runCalls, 2,
+        reason: 'the second Run must actually reach the gateway');
+    expect(controller.state.phase, RunPhase.finished);
+  });
+
+  test('rapid Run → Stop → Run produces cancelled then finished', () async {
+    gateway.holdRun = Completer<void>();
+    gateway.runResult =
+        const SessionRunResult(exitCode: 0, stdout: 'ok', stderr: '');
+
+    final first = controller.run('proj1');
+    await waitUntil(() => gateway.runCalls >= 1 && controller.state.phase.isBusy);
+    await controller.stop();
+    await first;
+    expect(controller.state.phase, RunPhase.cancelled);
+
+    gateway.holdRun = null;
+    await controller.run('proj2');
+    expect(gateway.runCalls, 2);
+    expect(controller.state.phase, RunPhase.finished);
+    expect(controller.state.stdout, 'ok');
+  });
+
+  test('no listener fires after dispose when a held run completes', () async {
+    gateway.holdRun = Completer<void>();
+    gateway.runResult =
+        const SessionRunResult(exitCode: 0, stdout: 'ok', stderr: '');
+    var disposed = false;
+    var notificationsAfterDispose = 0;
+    controller.addListener(() {
+      if (disposed) notificationsAfterDispose++;
+    });
+
+    final f = controller.run('proj1');
+    await waitUntil(() => gateway.runCalls >= 1);
+    controller.dispose();
+    disposed = true;
+    if (!gateway.holdRun!.isCompleted) gateway.holdRun!.complete();
+    await f.timeout(const Duration(seconds: 2));
+    expect(notificationsAfterDispose, 0);
+    expect(gateway.stopCalls, greaterThanOrEqualTo(1),
+        reason: 'dispose must stop a busy run (native proot child)');
+  });
 }

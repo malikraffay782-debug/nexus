@@ -204,6 +204,160 @@ void main() {
       expect(moved.cy, closeTo(parentPose.cy + localY, 1e-9));
       expect(moved.cz, closeTo(parentPose.cz + child.z, 1e-9));
     });
+
+    test('a self-parented node resolves as a root without hanging', () {
+      final selfish = node(
+        'me',
+        type: SceneNodeTypes.sprite,
+        x: 10,
+        y: 20,
+        parentId: 'me',
+      );
+      final pose = ScenePose.resolve(
+        selfish,
+        byId: ScenePose.index([selfish]),
+      );
+      expect(pose.composed, isFalse);
+      expect(pose.cx, 20); // x + w/2
+      expect(pose.cy, 30);
+      expect(pose.r00, 1);
+      expect(pose.r11, 1);
+    });
+
+    test('a chain deeper than maxDepth terminates and stays finite', () {
+      // 20 nodes, each parented to the previous one: the walk must stop at
+      // ScenePose.maxDepth (16) instead of looping or throwing.
+      final nodes = <SceneNode>[
+        node('n0', type: SceneNodeTypes.sprite, x: 0, y: 0),
+      ];
+      for (var i = 1; i < 20; i++) {
+        nodes.add(node(
+          'n$i',
+          type: SceneNodeTypes.sprite,
+          x: 5,
+          y: 5,
+          parentId: 'n${i - 1}',
+        ));
+      }
+      final byId = ScenePose.index(nodes);
+      final leaf = ScenePose.resolve(nodes.last, byId: byId);
+      expect(leaf.composed, isTrue);
+      expect(leaf.cx.isFinite, isTrue);
+      expect(leaf.cy.isFinite, isTrue);
+      expect(leaf.cz.isFinite, isTrue);
+      for (final v in [
+        leaf.r00, leaf.r01, leaf.r02,
+        leaf.r10, leaf.r11, leaf.r12,
+        leaf.r20, leaf.r21, leaf.r22,
+      ]) {
+        expect(v.isFinite, isTrue);
+      }
+    });
+
+    test('a dangling grandparent truncates to the outermost real ancestor', () {
+      final root = node(
+        'root',
+        type: SceneNodeTypes.sprite,
+        x: 100,
+        y: 100,
+        w: 50,
+        h: 50,
+      );
+      // Mid node exists but points at a parent that does not.
+      final mid = node(
+        'mid',
+        type: SceneNodeTypes.sprite,
+        x: 0,
+        y: 0,
+        parentId: 'ghost',
+      );
+      final leaf = node(
+        'leaf',
+        type: SceneNodeTypes.sprite,
+        x: 10,
+        y: 10,
+        parentId: 'mid',
+      );
+      final pose = ScenePose.resolve(
+        leaf,
+        byId: ScenePose.index([root, mid, leaf]),
+      );
+      expect(pose.composed, isTrue);
+      expect(pose.cx.isFinite, isTrue);
+      expect(pose.cy.isFinite, isTrue);
+      // 'mid' became the (world-space) root, so the leaf rides on mid's pose.
+      expect(pose.cx, closeTo(mid.x + mid.w * 0.5 + leaf.x + leaf.w * 0.5, 1e-9));
+    });
+
+    test('NaN node coordinates and rotations degrade to a finite pose', () {
+      final broken = SceneNode(
+        id: 'bad',
+        type: SceneNodeTypes.sprite,
+        name: 'bad',
+        x: double.nan,
+        y: double.infinity,
+        z: double.negativeInfinity,
+        w: double.nan,
+        h: double.nan,
+        rx: double.nan,
+        ry: double.infinity,
+        rz: double.nan,
+      );
+      final pose = ScenePose.resolve(
+        broken,
+        byId: ScenePose.index([broken]),
+      );
+      expect(pose.cx.isFinite, isTrue);
+      expect(pose.cy.isFinite, isTrue);
+      expect(pose.cz.isFinite, isTrue);
+      for (final v in [
+        pose.r00, pose.r01, pose.r02,
+        pose.r10, pose.r11, pose.r12,
+        pose.r20, pose.r21, pose.r22,
+      ]) {
+        expect(v.isFinite, isTrue);
+      }
+      // Non-finite rotation degrades to identity, not to NaN rows.
+      expect(pose.r00, 1);
+      expect(pose.r11, 1);
+      expect(pose.r22, 1);
+    });
+
+    test('a parented child of a NaN parent still resolves finite', () {
+      final badParent = SceneNode(
+        id: 'p',
+        type: SceneNodeTypes.sprite,
+        name: 'p',
+        x: double.nan,
+        y: double.nan,
+        w: 40,
+        h: 40,
+        rz: double.nan,
+      );
+      final child = node(
+        'c',
+        type: SceneNodeTypes.sprite,
+        x: 10,
+        y: 10,
+        parentId: 'p',
+      );
+      final pose = ScenePose.resolve(
+        child,
+        byId: ScenePose.index([badParent, child]),
+      );
+      expect(pose.composed, isTrue);
+      expect(pose.cx.isFinite, isTrue);
+      expect(pose.cy.isFinite, isTrue);
+      expect(pose.cz.isFinite, isTrue);
+    });
+
+    test('size() guards zero, negative and non-finite extents', () {
+      expect(ScenePose.size(0), 1.0);
+      expect(ScenePose.size(-5), 1.0);
+      expect(ScenePose.size(double.nan), 1.0);
+      expect(ScenePose.size(double.infinity), 1.0);
+      expect(ScenePose.size(64), 64);
+    });
   });
 
   group('CPU painter == GL packer', () {

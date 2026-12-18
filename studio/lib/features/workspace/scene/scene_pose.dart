@@ -108,6 +108,10 @@ class ScenePose {
   /// Authored size with the packer's guard: non-finite / non-positive → 1.
   static double size(double v) => (v.isFinite && v > 0) ? v : 1.0;
 
+  /// Finite coordinate guard: NaN / ±Infinity (or overflowed sums) → [fallback].
+  static double finite(double v, double fallback) =>
+      v.isFinite ? v : fallback;
+
   /// World pose of [node] under [byId] (hierarchy) and [play] (runtime pose).
   static SceneWorldPose resolve(
     SceneNode node, {
@@ -116,13 +120,16 @@ class ScenePose {
   }) {
     // Fast path: no authored parent → authored stage pose. Same arithmetic as
     // the compose loop below, without building a chain (the common case).
+    // Every input is run through [finite]/[size]/[rotation] so a corrupt
+    // node (NaN/Infinity from hand-edited JSON or a scripted move) can never
+    // poison the packed frame or the CPU painter — both read this resolver.
     if (node.parentId.isEmpty) {
       final off = play?.runtimeOffset(node);
       final r = rotation(node.rx, node.ry, node.rz);
       return SceneWorldPose(
-        cx: node.x + (off?.dx ?? 0.0) + size(node.w) * 0.5,
-        cy: node.y + (off?.dy ?? 0.0) + size(node.h) * 0.5,
-        cz: play?.worldZ(node) ?? node.z,
+        cx: finite(node.x, 0.0) + finite(off?.dx ?? 0.0, 0.0) + size(node.w) * 0.5,
+        cy: finite(node.y, 0.0) + finite(off?.dy ?? 0.0, 0.0) + size(node.h) * 0.5,
+        cz: finite(play?.worldZ(node) ?? node.z, 0.0),
         r00: r.r00,
         r01: r.r01,
         r02: r.r02,
@@ -161,9 +168,9 @@ class ScenePose {
       final off = play?.runtimeOffset(current);
       final nodeW = size(current.w);
       final nodeH = size(current.h);
-      final tx = current.x + (off?.dx ?? 0.0) + nodeW * 0.5;
-      final ty = current.y + (off?.dy ?? 0.0) + nodeH * 0.5;
-      final tz = play?.worldZ(current) ?? current.z;
+      final tx = finite(current.x, 0.0) + finite(off?.dx ?? 0.0, 0.0) + nodeW * 0.5;
+      final ty = finite(current.y, 0.0) + finite(off?.dy ?? 0.0, 0.0) + nodeH * 0.5;
+      final tz = finite(play?.worldZ(current) ?? current.z, 0.0);
 
       if (!hasRoot) {
         // The outermost available node is in world coordinates. If a cycle or
@@ -203,23 +210,27 @@ class ScenePose {
     }
 
     return SceneWorldPose(
-      cx: cx,
-      cy: cy,
-      cz: cz,
-      r00: r00,
-      r01: r01,
-      r02: r02,
-      r10: r10,
-      r11: r11,
-      r12: r12,
-      r20: r20,
-      r21: r21,
-      r22: r22,
+      cx: finite(cx, 0.0),
+      cy: finite(cy, 0.0),
+      cz: finite(cz, 0.0),
+      r00: finite(r00, 1.0),
+      r01: finite(r01, 0.0),
+      r02: finite(r02, 0.0),
+      r10: finite(r10, 0.0),
+      r11: finite(r11, 1.0),
+      r12: finite(r12, 0.0),
+      r20: finite(r20, 0.0),
+      r21: finite(r21, 0.0),
+      r22: finite(r22, 1.0),
       composed: chain.length > 1,
     );
   }
 
   /// `R = Rz·Ry·Rx` (degrees), matching the packed model convention.
+  ///
+  /// Non-finite angles (NaN / ±Infinity) degrade to 0 instead of poisoning
+  /// every downstream matrix — cos/sin(NaN) is NaN and would propagate all
+  /// the way into `gl_Position`.
   static ({
     double r00,
     double r01,
@@ -231,6 +242,9 @@ class ScenePose {
     double r21,
     double r22,
   }) rotation(double rxDeg, double ryDeg, double rzDeg) {
+    if (!rxDeg.isFinite) rxDeg = 0;
+    if (!ryDeg.isFinite) ryDeg = 0;
+    if (!rzDeg.isFinite) rzDeg = 0;
     final ax = rxDeg * math.pi / 180.0;
     final ay = ryDeg * math.pi / 180.0;
     final az = rzDeg * math.pi / 180.0;

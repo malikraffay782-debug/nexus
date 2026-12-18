@@ -84,6 +84,22 @@ void main() {
     expect(state.runtimeZOffset(crate), 42);
   });
 
+  test('non-finite moveNode coordinates are ignored (runtime stays clean)', () {
+    final doc = docWithPlayer();
+    final state = ScenePlayState.fromDoc(doc);
+    final before = state.positionOf('s2');
+
+    state.moveNode('Crate', double.nan, 210, doc: doc);
+    state.moveNode('Crate', 180, double.infinity, doc: doc);
+    state.moveNode('Player', double.negativeInfinity, double.nan, doc: doc);
+
+    expect(state.positionOf('s2'), before);
+    expect(state.positionOf('s2').dx.isFinite, isTrue);
+    expect(state.positionOf('s2').dy.isFinite, isTrue);
+    expect(state.positionOf('p1').dx.isFinite, isTrue);
+    expect(state.positionOf('p1').dy.isFinite, isTrue);
+  });
+
   test('B9: partial stick is slower than full stick', () {
     final full = ScenePlayState.fromDoc(docWithPlayer());
     final half = ScenePlayState.fromDoc(docWithPlayer());

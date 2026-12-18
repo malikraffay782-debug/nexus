@@ -164,6 +164,58 @@ void main() {
       expect(n.near, greaterThan(0));
       expect(n.far, greaterThan(n.near));
     });
+
+    test('non-finite x/y/z/w/h fall back to authored defaults on load', () {
+      final n = SceneNode.fromJson({
+        'id': 'bad',
+        'type': 'sprite',
+        'name': 'bad',
+        'x': double.nan,
+        'y': double.infinity,
+        'z': double.negativeInfinity,
+        'w': double.nan,
+        'h': double.infinity,
+        'rx': double.nan,
+        'rz': double.infinity,
+        'zDepth': double.negativeInfinity,
+        'fov': double.nan,
+      });
+      expect(n.x.isFinite, isTrue);
+      expect(n.y.isFinite, isTrue);
+      expect(n.z.isFinite, isTrue);
+      expect(n.w.isFinite, isTrue);
+      expect(n.h.isFinite, isTrue);
+      expect(n.rx.isFinite, isTrue);
+      expect(n.rz.isFinite, isTrue);
+      expect(n.zDepth.isFinite, isTrue);
+      expect(n.fov.isFinite, isTrue);
+      expect(n.x, 0);
+      expect(n.w, 64);
+      // NaN fov must not survive as NaN (NaN.clamp is NaN) — it would
+      // poison the projection matrix; fall back to the authored default.
+      expect(n.fov, 60);
+    });
+
+    test('non-finite points are repaired instead of poisoning boundsOf', () {
+      final n = SceneNode.fromJson({
+        'id': 'poly',
+        'type': 'sprite',
+        'name': 'poly',
+        'points': [
+          {'x': double.nan, 'y': 10},
+          {'x': 20, 'y': double.infinity},
+          {'x': 30, 'y': 40},
+        ],
+      });
+      expect(n.points, isNotNull);
+      for (final p in n.points!) {
+        expect(p.x.isFinite, isTrue);
+        expect(p.y.isFinite, isTrue);
+      }
+      final b = SceneNode.boundsOf(n.points!);
+      expect(b.$1.isFinite && b.$2.isFinite, isTrue);
+      expect(b.$3.isFinite && b.$4.isFinite, isTrue);
+    });
   });
 
   group('SceneDoc JSON', () {
@@ -217,6 +269,25 @@ void main() {
       });
       expect(loaded.nodes.length, 2);
       expect(loaded.nodes[0].id, isNot(equals(loaded.nodes[1].id)));
+    });
+
+    test('overflowing / non-finite stage numbers cannot fail the load', () {
+      // `1e999` parses to Infinity and num.toInt() throws — the whole scene
+      // used to fail to load on this hand-edit.
+      final loaded = SceneDoc.fromJson({
+        'name': 'corrupt',
+        'width': double.parse('1e999'), // overflows to +Infinity
+        'height': double.nan,
+        'version': double.infinity,
+        'ambient': double.nan,
+        'lightX': double.nan,
+        'nodes': <Object>[],
+      });
+      expect(loaded.width, 720);
+      expect(loaded.height, 1280);
+      expect(loaded.version, 1);
+      expect(loaded.ambient.isFinite, isTrue);
+      expect(loaded.lightX.isFinite, isTrue);
     });
   });
 

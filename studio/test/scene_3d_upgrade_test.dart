@@ -57,4 +57,47 @@ void main() {
     expect(ctrl.camYawOffset, 0.0);
     expect(ctrl.camPitchOffset, 0.0);
   });
+
+  // The Scene tab can be disposed mid-frame (tab switch, mode switch, app
+  // teardown) while the fixed-step ticker is live. dispose() must stop the
+  // ticker first — a surviving Ticker fails the binding with "Ticker was
+  // not disposed" and keeps the play loop running after the widget is gone.
+  testWidgets('dispose during an active play ticker stops the loop cleanly',
+      (tester) async {
+    final ctrl = ScenePlayController(tester);
+    final doc = SceneDoc.starter('t');
+
+    expect(ctrl.toggle(doc), isTrue);
+    expect(ctrl.playing, isTrue);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(ctrl.playTime.value, greaterThan(0),
+        reason: 'ticker advanced the play clock');
+
+    ctrl.dispose();
+    final frozen = ctrl.playTime.value;
+
+    // A surviving ticker would keep ticking (and set playTime on a disposed
+    // ValueNotifier) as soon as frames are pumped.
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(ctrl.playTime.value, frozen);
+    expect(ctrl.playing, isFalse);
+  });
+
+  testWidgets('rapid play on/off/on then dispose leaves no live ticker',
+      (tester) async {
+    final ctrl = ScenePlayController(tester);
+    final doc = SceneDoc.starter('t');
+
+    expect(ctrl.toggle(doc), isTrue);
+    ctrl.stop();
+    expect(ctrl.toggle(doc), isTrue);
+    expect(ctrl.toggle(doc), isFalse); // toggles off
+    expect(ctrl.toggle(doc), isTrue); // and back on
+    await tester.pump(const Duration(milliseconds: 33));
+
+    ctrl.dispose();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(ctrl.playing, isFalse);
+  });
 }

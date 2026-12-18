@@ -168,10 +168,11 @@ class ScenePoint {
   Map<String, dynamic> toJson() => {'x': x, 'y': y};
 
   factory ScenePoint.fromJson(Map<String, dynamic> json) {
-    return ScenePoint(
-      (json['x'] as num?)?.toDouble() ?? 0,
-      (json['y'] as num?)?.toDouble() ?? 0,
-    );
+    // NaN / Infinity from hand-edited JSON must not poison boundsOf() —
+    // min/max with NaN silently returns NaN and the whole polygon dies.
+    final x = (json['x'] as num?)?.toDouble() ?? 0;
+    final y = (json['y'] as num?)?.toDouble() ?? 0;
+    return ScenePoint(x.isFinite ? x : 0, y.isFinite ? y : 0);
   }
 
   ScenePoint copyWith({double? x, double? y}) =>
@@ -398,15 +399,22 @@ class SceneNode {
       if (points.length < 3) points = null;
     }
     final rawId = (json['id'] as String?)?.trim() ?? '';
-    final px = (json['x'] as num?)?.toDouble() ?? 0;
-    final py = (json['y'] as num?)?.toDouble() ?? 0;
-    final pz = (json['z'] as num?)?.toDouble() ?? defaultZ;
+    // Non-finite x/y/z/w/h (NaN / ±Infinity from corrupt JSON) fall back to
+    // the authored defaults; renderers would otherwise pack NaN straight into
+    // gl_Position and the CPU painter would draw nothing.
+    final rawX = (json['x'] as num?)?.toDouble() ?? 0;
+    final rawY = (json['y'] as num?)?.toDouble() ?? 0;
+    final rawZ = (json['z'] as num?)?.toDouble() ?? defaultZ;
+    final rawW = (json['w'] as num?)?.toDouble() ?? 64;
+    final rawH = (json['h'] as num?)?.toDouble() ?? 64;
+    final px = rawX.isFinite ? rawX : 0;
+    final py = rawY.isFinite ? rawY : 0;
+    final pz = rawZ.isFinite ? rawZ : defaultZ;
     final rawZd = (json['zDepth'] as num?)?.toDouble() ?? defaultZDepth;
     final zDepth = rawZd.isFinite && rawZd > 0 ? rawZd : defaultZDepth;
     final rx = normalizeDegrees((json['rx'] as num?)?.toDouble() ?? 0);
     final ry = normalizeDegrees((json['ry'] as num?)?.toDouble() ?? 0);
     final rz = normalizeDegrees((json['rz'] as num?)?.toDouble() ?? 0);
-    final fov = (json['fov'] as num?)?.toDouble() ?? defaultFov;
     // Clamp near/far so invariant always holds: near > 0 and far > near.
     // Hand-edited or corrupt JSON must not produce invalid cameras.
     var near = (json['near'] as num?)?.toDouble() ?? defaultNear;
@@ -416,6 +424,10 @@ class SceneNode {
     final mesh = SceneMeshes.normalize(json['mesh'] as String?);
     final sprite = SceneSprites.normalize(json['sprite'] as String?);
     final gameplayRole = SceneGameplayRole.fromJson(json['gameplayRole']);
+    // NaN/±Infinity fov would pass the range clamp below (NaN.clamp is NaN)
+    // and poison the projection matrix.
+    var fov = (json['fov'] as num?)?.toDouble() ?? defaultFov;
+    if (!fov.isFinite) fov = defaultFov;
     // Empty id → unique per decode (position alone collides for stacked nodes).
     final id = rawId.isEmpty
         ? 'n_${DateTime.now().microsecondsSinceEpoch}_${_nextFallbackId()}'
@@ -431,8 +443,8 @@ class SceneNode {
       rx: rx,
       ry: ry,
       rz: rz,
-      w: (json['w'] as num?)?.toDouble() ?? 64,
-      h: (json['h'] as num?)?.toDouble() ?? 64,
+      w: rawW.isFinite ? rawW : 64,
+      h: rawH.isFinite ? rawH : 64,
       color: color,
       points: points,
       mesh: mesh,
@@ -573,18 +585,32 @@ class SceneDoc {
       }
     }
     return SceneDoc(
-      version: (json['version'] as num?)?.toInt() ?? 1,
+      version: _intOr(json['version'], 1),
       name: json['name'] as String? ?? 'untitled',
-      width: (json['width'] as num?)?.toInt() ?? 720,
-      height: (json['height'] as num?)?.toInt() ?? 1280,
+      width: _intOr(json['width'], 720),
+      height: _intOr(json['height'], 1280),
       // Files written before the grid existed get it; explicit `false` wins.
       showGrid: json['showGrid'] as bool? ?? true,
-      lightX: (json['lightX'] as num?)?.toDouble() ?? defaultLightX,
-      lightY: (json['lightY'] as num?)?.toDouble() ?? defaultLightY,
-      lightZ: (json['lightZ'] as num?)?.toDouble() ?? defaultLightZ,
-      ambient: ((json['ambient'] as num?)?.toDouble() ?? defaultAmbient).clamp(0.0, 1.0),
+      lightX: _doubleOr(json['lightX'], defaultLightX),
+      lightY: _doubleOr(json['lightY'], defaultLightY),
+      lightZ: _doubleOr(json['lightZ'], defaultLightZ),
+      ambient: _doubleOr(json['ambient'], defaultAmbient).clamp(0.0, 1.0),
       nodes: unique,
     );
+  }
+
+  /// Corrupt-JSON int: NaN/±Infinity (`1e999`) or out-of-int64-range values
+  /// would make `num.toInt()` throw and fail the whole scene load.
+  static int _intOr(Object? raw, int fallback) {
+    final d = (raw as num?)?.toDouble();
+    if (d == null || !d.isFinite || d > 9.2e18 || d < -9.2e18) return fallback;
+    return d.toInt();
+  }
+
+  /// Corrupt-JSON double: non-finite → [fallback] (never NaN into the doc).
+  static double _doubleOr(Object? raw, double fallback) {
+    final d = (raw as num?)?.toDouble();
+    return d != null && d.isFinite ? d : fallback;
   }
 
   static SceneDoc empty(String name) => SceneDoc(name: name);
