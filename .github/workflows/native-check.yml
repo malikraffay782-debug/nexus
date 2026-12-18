@@ -89,7 +89,7 @@ jobs:
             rc=$?
           fi
           if [ "$rc" -ne 0 ]; then
-            echo "::error title=native gradle failed::$(grep -E '^e: |error:|FAIL|Exception|Compilation' /tmp/nexus-native.log | head -12 | tr '\n' '|' | cut -c1-3500 || true)"
+            echo "::error title=native gradle failed::$(tail -120 /tmp/nexus-native.log | tr '\n' '|' | cut -c1-3500 || true)"
             tail -100 /tmp/nexus-native.log
           else
             tail -40 /tmp/nexus-native.log
