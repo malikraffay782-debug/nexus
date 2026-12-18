@@ -200,6 +200,15 @@ class SceneStageCanvas extends StatelessWidget {
                     );
                     return pose.composed ? pose : null;
                   },
+                  parentPoseForNode: (node) {
+                    final parent = hierarchy[node.parentId];
+                    if (parent == null) return null;
+                    return ScenePose.resolve(
+                      parent,
+                      byId: hierarchy,
+                      play: chromePlayState,
+                    );
+                  },
                   onSelect: onSelect,
                   onMove: onMove,
                   onResize: onResize,

@@ -8,6 +8,30 @@ import 'scene_chrome_layout.dart';
 
 enum SceneResizeCorner { tl, tr, bl, br }
 
+/// Maps a pointer delta in stage pixels into the parent's local X/Y plane.
+/// The parent pose's projected 2×2 basis is inverted; singular/edge-on poses
+/// retain the prior stage-space behavior rather than amplifying noise.
+@visibleForTesting
+Offset sceneDragDeltaToParentLocal(
+  Offset delta, {
+  required double scaleX,
+  required double scaleY,
+  SceneWorldPose? parentPose,
+}) {
+  final stageDx = delta.dx / scaleX;
+  final stageDy = delta.dy / scaleY;
+  if (parentPose == null) return Offset(stageDx, stageDy);
+  final determinant = parentPose.r00 * parentPose.r11 -
+      parentPose.r01 * parentPose.r10;
+  if (!determinant.isFinite || determinant.abs() < 1e-6) {
+    return Offset(stageDx, stageDy);
+  }
+  return Offset(
+    (parentPose.r11 * stageDx - parentPose.r01 * stageDy) / determinant,
+    (-parentPose.r10 * stageDx + parentPose.r00 * stageDy) / determinant,
+  );
+}
+
 /// Edit-mode node hit targets + resize/rotate/point handles.
 class SceneNodeChrome extends StatelessWidget {
   const SceneNodeChrome({
@@ -23,6 +47,7 @@ class SceneNodeChrome extends StatelessWidget {
     required this.scheme,
     required this.resolveNode,
     this.poseForNode,
+    this.parentPoseForNode,
     required this.onSelect,
     required this.onMove,
     required this.onResize,
@@ -49,6 +74,22 @@ class SceneNodeChrome extends StatelessWidget {
   /// Composed world pose used by the painter for a parented child. Null keeps
   /// the original authored/root layout path (including for dangling parents).
   final SceneWorldPose? Function(SceneNode node)? poseForNode;
+
+  /// World pose of a node's parent, used to convert screen drag deltas back to
+  /// the child model's parent-local X/Y axes.
+  final SceneWorldPose? Function(SceneNode node)? parentPoseForNode;
+
+  Offset _dragDeltaInParentAxes(SceneNode node, Offset delta) {
+    final parentPose = node.parentId.isEmpty
+        ? null
+        : parentPoseForNode?.call(node);
+    return sceneDragDeltaToParentLocal(
+      delta,
+      scaleX: scaleX,
+      scaleY: scaleY,
+      parentPose: parentPose,
+    );
+  }
   final ValueChanged<String> onSelect;
   final void Function(String id, double x, double y) onMove;
   final void Function(
@@ -235,9 +276,9 @@ class SceneNodeChrome extends StatelessWidget {
             if (poseDrag) return;
             SceneNode? cur = resolveNode();
             if (cur == null) return;
-            // Outside rotate transform — delta stays in stage space.
-            final newX = cur.x + details.delta.dx / scaleX;
-            final newY = cur.y + details.delta.dy / scaleY;
+            final localDelta = _dragDeltaInParentAxes(cur, details.delta);
+            final newX = cur.x + localDelta.dx;
+            final newY = cur.y + localDelta.dy;
             onMove(n.id, newX, newY);
           },
           child: Transform.rotate(
@@ -311,9 +352,9 @@ class SceneNodeChrome extends StatelessWidget {
           if (poseDrag) return;
           SceneNode? cur = resolveNode();
           if (cur == null) return;
-          // Parent of the rotate transform — delta stays in stage space.
-          final newX = cur.x + details.delta.dx / scaleX;
-          final newY = cur.y + details.delta.dy / scaleY;
+          final localDelta = _dragDeltaInParentAxes(cur, details.delta);
+          final newX = cur.x + localDelta.dx;
+          final newY = cur.y + localDelta.dy;
           onMove(n.id, newX, newY);
         },
         child: Transform.rotate(

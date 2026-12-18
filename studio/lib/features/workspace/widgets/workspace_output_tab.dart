@@ -206,9 +206,7 @@ class WorkspaceOutputTab extends StatelessWidget {
         : '…[earlier output truncated]\n${state.stdout.substring(state.stdout.length - maxChars)}';
     final dur = state.duration;
     final phaseColor = _phaseColor(scheme);
-    final isBusy = state.phase == RunPhase.checking ||
-        state.phase == RunPhase.starting ||
-        state.phase == RunPhase.running;
+    final isBusy = state.phase.isBusy;
 
     return ColoredBox(
       color: const Color(0xFF101016),

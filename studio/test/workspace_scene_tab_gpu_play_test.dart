@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -24,11 +25,13 @@ void main() {
   final calls = <MethodCall>[];
   late Directory projectDir;
   late SceneBridgeController bridge;
+  Completer<int?>? pendingCreate;
 
   int syncCount() => calls.where((c) => c.method == 'syncFrame').length;
 
   setUp(() {
     calls.clear();
+    pendingCreate = null;
     projectDir = Directory.systemTemp.createTempSync('nexus_scene_tab_gpu_');
     Directory('${projectDir.path}/scenes').createSync(recursive: true);
     File('${projectDir.path}/scenes/main.json')
@@ -39,7 +42,7 @@ void main() {
       calls.add(call);
       switch (call.method) {
         case 'create':
-          return 7;
+          return pendingCreate?.future ?? 7;
         case 'status':
           return <String, Object?>{'ready': true, 'error': null};
         default:
@@ -151,5 +154,41 @@ void main() {
     } finally {
       FlutterError.onError = innerOnError;
     }
+  });
+
+  testWidgets('switching to Soft invalidates a pending GPU startup',
+      (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
+    pendingCreate = Completer<int?>();
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: WorkspaceSceneTab(
+          projectPath: projectDir.path,
+          bridge: bridge,
+          initialRenderMode: 'soft',
+        ),
+      ),
+    ));
+    await ioCycles(tester);
+
+    await tester.tap(find.byKey(const ValueKey('scene-stage-mode')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('scene-stage-mode-gpu')));
+    await tester.pump();
+    expect(calls.where((call) => call.method == 'create'), hasLength(1));
+
+    await tester.tap(find.byKey(const ValueKey('scene-stage-mode')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('scene-stage-mode-soft')));
+    await tester.pumpAndSettle();
+    pendingCreate!.complete(99);
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Stage mode: Soft'), findsOneWidget,
+        reason: 'late gl.initialize must not re-enable GPU after Soft was chosen');
+    await tester.pumpWidget(const SizedBox());
   });
 }
