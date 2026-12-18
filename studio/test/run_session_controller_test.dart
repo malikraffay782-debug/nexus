@@ -42,7 +42,7 @@ class FakeRunGateway implements RunGateway {
   @override
   Future<bool> stop() async {
     stopCalls++;
-    if (holdRun != null && !holdRun!.isCompleted) {
+    if (stopReturns && holdRun != null && !holdRun!.isCompleted) {
       holdRun!.complete();
     }
     if (holdReadiness != null && !holdReadiness!.isCompleted) {
@@ -258,12 +258,10 @@ void main() {
     // Future completed without hanging — success.
   });
 
-  // Run → Stop → Run where native stop reports "nothing to kill" (race:
-  // the process already exited, or the stop call failed). The generation
-  // moves on, so run()'s finally can no longer clear _launching — stop()
-  // must clear it or every later Run is silently ignored forever.
-  test('stop-during-run with failed native stop does not block the next Run',
-      () async {
+  // Stop can arrive before ProotExecutor.beginRun; native then reports idle
+  // without cancelling the submitted native call. Keep the launch gate held
+  // and represent the still-running call accurately.
+  test('idle native stop does not orphan or overlap an in-flight run', () async {
     gateway.holdRun = Completer<void>();
     gateway.stopReturns = false;
     gateway.runResult =
@@ -273,22 +271,32 @@ void main() {
     await waitUntil(
         () => gateway.runCalls >= 1 && controller.state.phase.isBusy);
     await controller.stop();
+    expect(controller.state.phase, RunPhase.running);
+
+    await controller.run('proj2');
+    expect(gateway.runCalls, 1,
+        reason: 'a second run must not overlap the first native call');
+
+    gateway.holdRun!.complete();
     await first;
-    expect(controller.state.phase, RunPhase.cancelled);
-    expect(gateway.stopCalls, 1);
+    expect(controller.state.phase, RunPhase.finished);
 
     gateway.holdRun = null;
     gateway.stopReturns = true;
     await controller.run('proj2');
     expect(gateway.runCalls, 2,
-        reason: 'the second Run must actually reach the gateway');
+        reason: 'a later run must start after the first completes');
     expect(controller.state.phase, RunPhase.finished);
   });
 
   test('rapid Run → Stop → Run produces cancelled then finished', () async {
     gateway.holdRun = Completer<void>();
-    gateway.runResult =
-        const SessionRunResult(exitCode: 0, stdout: 'ok', stderr: '');
+    gateway.runResult = const SessionRunResult(
+      exitCode: -1,
+      stdout: 'ok',
+      stderr: '',
+      stoppedByUser: true,
+    );
 
     final first = controller.run('proj1');
     await waitUntil(

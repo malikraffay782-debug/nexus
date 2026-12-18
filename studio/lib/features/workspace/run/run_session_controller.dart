@@ -97,7 +97,6 @@ class RunSessionController extends ChangeNotifier {
     if (phase != RunPhase.starting && phase != RunPhase.running) return;
 
     final gen = _generation;
-    _stopRequested = true;
     _emit(RunSessionState(
       phase: RunPhase.stopping,
       startedAt: _state.startedAt,
@@ -110,25 +109,23 @@ class RunSessionController extends ChangeNotifier {
     } catch (_) {
       nativeStopped = false;
     }
-    // If native had nothing to kill (race / already ended) and run() has not
-    // finished yet, do not leave the UI stuck in stopping forever.
-    if (!_isCurrent(gen)) return;
-    if (_state.phase == RunPhase.stopping && !nativeStopped) {
-      _generation++;
-      // Invalidate the in-flight run() too: its finally only clears
-      // _launching when gen still matches, so without this a stop that beat
-      // the run's completion permanently blocks every later Run.
-      _launching = false;
+    if (!_isCurrent(gen) || _state.phase != RunPhase.stopping) return;
+    if (!nativeStopped) {
+      // Native can report idle if Stop beats ProotExecutor.beginRun(). With
+      // idle-stop latching disabled, the submitted run may still start; do
+      // not mark it cancelled or release the launch gate while it is in flight.
+      // Restore Running so the UI remains truthful until that run completes.
       _emit(RunSessionState(
-        phase: RunPhase.cancelled,
+        phase: RunPhase.running,
         startedAt: _state.startedAt,
         stdout: _state.stdout,
         stderr: _state.stderr,
-        errorMessage: 'Stopped by user',
-        endedAt: DateTime.now(),
       ));
+      return;
     }
-    // Otherwise final phase still comes from run() completion (_finish).
+    _stopRequested = true;
+    // Once native confirms a stop, the in-flight run completion supplies the
+    // final cancelled state. Keep the launch gate held until that completion.
   }
 
   /// Clear the run panel after a finished / failed / cancelled run.
