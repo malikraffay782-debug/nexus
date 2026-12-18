@@ -498,7 +498,7 @@ class ProotExecutor(
         return null
     }
 
-    fun stopActive(latchIfIdle: Boolean = true): Boolean {
+    fun stopActive(latchIfIdle: Boolean = false): Boolean {
         if (!stopGate.requestStop(latchIfIdle)) return false
         val p = activeProcess
         if (p != null && p.isAlive) killProcessTree(p)

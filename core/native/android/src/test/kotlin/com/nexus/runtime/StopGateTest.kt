@@ -34,13 +34,15 @@ class StopGateTest {
     }
 
     @Test
-    fun idleStopWithinGraceCancelsImminentRunOnce() {
+    fun idleStopAfterPreviousRunDoesNotCancelNextRun() {
         val g = gate()
-        assertTrue(g.requestStop())
-        now += 1_000
         g.beginRun()
-        assertTrue(g.isStopRequested())
         g.endRun()
+
+        // A late stop (for example, delivered after the prior native run
+        // ended but before Dart received its result) must not poison a new run.
+        assertFalse(g.requestStop())
+        now += 1_000
         g.beginRun()
         assertFalse(g.isStopRequested())
         g.endRun()

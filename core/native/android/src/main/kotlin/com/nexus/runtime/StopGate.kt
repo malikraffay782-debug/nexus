@@ -29,7 +29,7 @@ class StopGate(
         }
     }
 
-    fun requestStop(latchIfIdle: Boolean = true): Boolean {
+    fun requestStop(latchIfIdle: Boolean = false): Boolean {
         synchronized(lock) {
             if (runActive) {
                 stopRequested = true
