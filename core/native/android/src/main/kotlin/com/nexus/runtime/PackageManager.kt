@@ -199,27 +199,34 @@ class PackageManager(
             val quoted = batch.joinToString(" ") { shellQuote(it) }
             val cmd = """
                 export DEBIAN_FRONTEND=noninteractive
+                export APT_CONFIG=/dev/null
                 export PATH="${'$'}PREFIX/bin:/bin:/usr/bin:${'$'}PATH"
                 export LD_LIBRARY_PATH="${'$'}PREFIX/lib${'$'}{LD_LIBRARY_PATH:+:${'$'}LD_LIBRARY_PATH}"
                 export SSL_CERT_FILE="${'$'}PREFIX/etc/tls/cert.pem"
                 export CURL_CA_BUNDLE="${'$'}PREFIX/etc/tls/cert.pem"
                 if command -v apt-get >/dev/null 2>&1; then
-                  apt-get install -y \
+                  apt-get \
                     -o APT::Get::AllowUnauthenticated=false \
                     -o Acquire::AllowInsecureRepositories=false \
                     -o Acquire::https::Verify-Peer=true \
                     -o Acquire::https::Verify-Host=true \
                     -o Acquire::http::AllowRedirect=false \
                     -o Acquire::https::AllowRedirect=false \
-                    -o Acquire::Retries=0 $quoted
+                    -o Acquire::Retries=0 \
+                    -o "Dir::Etc::sourcelist=${'$'}PREFIX/etc/apt/sources.list" \
+                    -o "Dir::Etc::sourceparts=-" \
+                    install -y $quoted
                 elif command -v pkg >/dev/null 2>&1; then
-                  pkg -o APT::Get::AllowUnauthenticated=false \
+                  pkg \
+                    -o APT::Get::AllowUnauthenticated=false \
                     -o Acquire::AllowInsecureRepositories=false \
                     -o Acquire::https::Verify-Peer=true \
                     -o Acquire::https::Verify-Host=true \
                     -o Acquire::http::AllowRedirect=false \
                     -o Acquire::https::AllowRedirect=false \
                     -o Acquire::Retries=0 \
+                    -o "Dir::Etc::sourcelist=${'$'}PREFIX/etc/apt/sources.list" \
+                    -o "Dir::Etc::sourceparts=-" \
                     install -y $quoted
                 else
                   echo "Neither apt-get nor pkg found" >&2
@@ -252,34 +259,41 @@ class PackageManager(
         }
         return """
             export DEBIAN_FRONTEND=noninteractive
+            export APT_CONFIG=/dev/null
             export PATH="${'$'}PREFIX/bin:/bin:/usr/bin:${'$'}PATH"
             export LD_LIBRARY_PATH="${'$'}PREFIX/lib:/lib${'$'}{LD_LIBRARY_PATH:+:${'$'}LD_LIBRARY_PATH}"
             export SSL_CERT_FILE="${'$'}PREFIX/etc/tls/cert.pem"
             export CURL_CA_BUNDLE="${'$'}PREFIX/etc/tls/cert.pem"
-            mkdir -p "${'$'}PREFIX/etc/apt/apt.conf.d" "${'$'}PREFIX/var/lib/apt/lists/partial"
-            rm -f "${'$'}PREFIX/etc/apt/sources.list.d/"*.list 2>/dev/null || true
+            mkdir -p "${'$'}PREFIX/etc/apt/apt.conf.d" "${'$'}PREFIX/etc/apt/sources.list.d" "${'$'}PREFIX/var/lib/apt/lists/partial"
+            rm -f "${'$'}PREFIX/etc/apt/sources.list.d/"*.list "${'$'}PREFIX/etc/apt/sources.list.d/"*.sources 2>/dev/null || true
 
             try_update() {
               local src="${'$'}1"
               echo "Using sources: ${'$'}src"
               printf '%s\n' "${'$'}src" > "${'$'}PREFIX/etc/apt/sources.list"
               if command -v apt-get >/dev/null 2>&1; then
-                apt-get update -y \
+                apt-get \
                   -o APT::Get::AllowUnauthenticated=false \
                   -o Acquire::AllowInsecureRepositories=false \
                   -o Acquire::https::Verify-Peer=true \
                   -o Acquire::https::Verify-Host=true \
                   -o Acquire::http::AllowRedirect=false \
                   -o Acquire::https::AllowRedirect=false \
-                  -o Acquire::Retries=0
+                  -o Acquire::Retries=0 \
+                  -o "Dir::Etc::sourcelist=${'$'}PREFIX/etc/apt/sources.list" \
+                  -o "Dir::Etc::sourceparts=-" \
+                  update -y
               elif command -v pkg >/dev/null 2>&1; then
-                pkg -o APT::Get::AllowUnauthenticated=false \
+                pkg \
+                  -o APT::Get::AllowUnauthenticated=false \
                   -o Acquire::AllowInsecureRepositories=false \
                   -o Acquire::https::Verify-Peer=true \
                   -o Acquire::https::Verify-Host=true \
                   -o Acquire::http::AllowRedirect=false \
                   -o Acquire::https::AllowRedirect=false \
                   -o Acquire::Retries=0 \
+                  -o "Dir::Etc::sourcelist=${'$'}PREFIX/etc/apt/sources.list" \
+                  -o "Dir::Etc::sourceparts=-" \
                   update -y
               else
                 echo "Neither apt-get nor pkg found" >&2

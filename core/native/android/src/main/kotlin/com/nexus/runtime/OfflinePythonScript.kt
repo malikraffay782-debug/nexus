@@ -16,6 +16,8 @@ internal object OfflinePythonScript {
         cd /tmp/nexus-debs
         # Never let a stale or hand-placed deb reach the final dpkg command.
         rm -f -- ./*.deb ./*.part Packages Packages.gz
+        # Keep failed indexes and partial downloads out of the guest workspace.
+        trap 'rm -f -- ./*.part Packages Packages.gz' EXIT
         BASE="https://packages-cf.termux.dev/apt/termux-main"
         MAX_REDIRECTS=5
 
