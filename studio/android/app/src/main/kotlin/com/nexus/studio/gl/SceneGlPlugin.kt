@@ -42,7 +42,9 @@ class SceneGlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             "create" -> {
                 val registry = textureRegistry
                     ?: return result.error("NO_REG", "TextureRegistry unavailable", null)
-                disposeCurrent()
+                if (!disposeCurrent()) {
+                    return result.error("DISPOSING", "Previous GL renderer is still exiting", null)
+                }
                 val (width, height) = clampTextureSize(
                     (call.argument<Any>("width") as? Number)?.toInt() ?: 360,
                     (call.argument<Any>("height") as? Number)?.toInt() ?: 640
@@ -79,11 +81,24 @@ class SceneGlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 val rawIdx = call.argument<Any>("indices")
 
                 val verts = toFloatArrayStrict(rawVerts)
-                    ?: return result.error("ARG", "vertices must be finite numbers (x,y,z triples)", null)
+                    ?: return result.error(
+                        "ARG",
+                        "vertices must be finite xyz triples within ${SceneGlRenderer.MAX_VERTICES_PER_MESH} vertices",
+                        null
+                    )
                 val idx = toShortArrayStrict(rawIdx)
-                    ?: return result.error("ARG", "indices must be integers in 0..65535", null)
+                    ?: return result.error(
+                        "ARG",
+                        "indices must be integers in 0..65535 within ${SceneGlRenderer.MAX_INDICES_PER_MESH} indices",
+                        null
+                    )
 
-                renderer?.queueMeshUpload(meshId, verts, idx)
+                val currentRenderer = renderer
+                    ?: return result.error("NO_GL", "Scene renderer is not available", null)
+                val uploadError = currentRenderer.queueMeshUpload(meshId, verts, idx)
+                if (uploadError != null) {
+                    return result.error("MESH", uploadError, null)
+                }
                 result.success(null)
             }
             "uploadTexture" -> {
@@ -126,8 +141,11 @@ class SceneGlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 result.success(null)
             }
             "dispose" -> {
-                disposeCurrent()
-                result.success(null)
+                if (disposeCurrent()) {
+                    result.success(null)
+                } else {
+                    result.error("DISPOSING", "GL renderer has not exited", null)
+                }
             }
             "status" -> {
                 // EGL/shader setup runs on the render thread after "create"
@@ -193,21 +211,28 @@ class SceneGlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         if (list.size > SceneGlRenderer.MAX_INDICES_PER_MESH) return null
         val out = ShortArray(list.size)
         for (i in list.indices) {
-            val v = (list[i] as? Number)?.toInt() ?: return null
-            if (v < 0 || v > 0xFFFF) return null
-            out[i] = v.toShort()
+            val value = (list[i] as? Number)?.toDouble() ?: return null
+            if (!value.isFinite() || value < 0 || value > 0xFFFF) return null
+            // Do not let Double.toInt() silently truncate a fractional index.
+            if (value != value.toLong().toDouble()) return null
+            out[i] = value.toInt().toShort()
         }
         return out
     }
 
-    private fun disposeCurrent() {
-        renderer?.dispose()
+    /** Returns false rather than releasing native owners while GL is still alive. */
+    private fun disposeCurrent(): Boolean {
+        val currentRenderer = renderer
+        currentRenderer?.dispose()
+        if (currentRenderer != null && !currentRenderer.isTerminated) return false
+
         renderer = null
-        // The plugin created this Surface, so the plugin releases it (after the
-        // render thread has stopped) to avoid leaking the native producer.
+        // The plugin created this Surface, so release it only after the render
+        // thread's completion latch and EGL cleanup have both finished.
         surface?.release()
         surface = null
         entry?.release()
         entry = null
+        return true
     }
 }

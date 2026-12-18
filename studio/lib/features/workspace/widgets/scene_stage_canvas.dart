@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../scene/scene_model.dart';
 import '../scene/scene_play_controller.dart';
 import '../scene/scene_play_state.dart';
+import '../scene/scene_pose.dart';
 import '../scene/scene_renderer.dart';
 import '../scene/scene_mesh_cache.dart';
 import '../scene/scene_sprite_cache.dart';
@@ -88,6 +89,8 @@ class SceneStageCanvas extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hierarchy = ScenePose.index(doc.nodes);
+    final chromePlayState = playing ? play.playState : null;
     return Container(
       width: width,
       height: height,
@@ -187,6 +190,15 @@ class SceneStageCanvas extends StatelessWidget {
                   stageH: height,
                   scheme: scheme,
                   resolveNode: () => resolveNode(n.id),
+                  poseForNode: (node) {
+                    if (node.parentId.isEmpty) return null;
+                    final pose = ScenePose.resolve(
+                      node,
+                      byId: hierarchy,
+                      play: chromePlayState,
+                    );
+                    return pose.composed ? pose : null;
+                  },
                   onSelect: onSelect,
                   onMove: onMove,
                   onResize: onResize,

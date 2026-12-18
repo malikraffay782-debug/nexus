@@ -28,8 +28,24 @@ private class PackedFrame(
 
 private class GpuMesh(
     val vboId: Int,
-    val vertexCount: Int
+    /** Expanded vertices passed to glDrawArrays (one per source index). */
+    val vertexCount: Int,
+    /** Source triangle indices retained for the frame index budget. */
+    val indexCount: Int
 )
+
+internal data class SceneGlMeshBudget(
+    val drawVertices: Int,
+    val sourceIndices: Int
+)
+
+/**
+ * Budget for the non-indexed VBO produced by [SceneGlRenderer]. Expansion creates
+ * one vertex per source index, so the old `vertexCount * 3` charge was both
+ * mislabelled and three times too large.
+ */
+internal fun meshBudgetForExpandedDraw(indexCount: Int) =
+    SceneGlMeshBudget(drawVertices = indexCount, sourceIndices = indexCount)
 
 class SceneGlRenderer(
     private val surface: Surface,
@@ -39,8 +55,9 @@ class SceneGlRenderer(
     companion object {
         // Hard caps for 2 GB low-end Android devices
         const val MAX_CACHED_MESHES = 16
-        const val MAX_VERTICES_PER_MESH = 256   // low-poly default (matches Dart)
-        const val MAX_INDICES_PER_MESH = 512     // ≤ 170 triangles (matches Dart)
+        // SceneMeshGpu emits 8 vertices / 24 indices per valid edge (64 max).
+        const val MAX_VERTICES_PER_MESH = 512   // matches Dart SceneMeshGpu/Cache
+        const val MAX_INDICES_PER_MESH = 1536   // 512 triangles (matches Dart)
         const val MAX_NODES_PER_FRAME = 128
 
         // Frame-level caps: total verts and indices across all nodes in a single packed frame.
@@ -53,6 +70,28 @@ class SceneGlRenderer(
         private const val COLOR_OFFSET = 16
         private const val MESH_OFFSET = 20
         private const val TARGET_FRAME_MS = 33L // ~30 fps cap
+
+        /** Returns a user-visible rejection reason, or null for a valid upload. */
+        internal fun validateMeshUpload(vertices: FloatArray, indices: ShortArray): String? {
+            if (vertices.isEmpty() || indices.isEmpty()) return "Mesh must not be empty"
+            if (vertices.size % 3 != 0) return "Vertices must be xyz triples"
+            if (vertices.any { !it.isFinite() }) return "Mesh vertices must be finite"
+            val vertexCount = vertices.size / 3
+            if (vertexCount > MAX_VERTICES_PER_MESH) {
+                return "Mesh has $vertexCount vertices; limit is $MAX_VERTICES_PER_MESH"
+            }
+            if (indices.size % 3 != 0) return "Indices must describe complete triangles"
+            if (indices.size > MAX_INDICES_PER_MESH) {
+                return "Mesh has ${indices.size} indices; limit is $MAX_INDICES_PER_MESH"
+            }
+            for (index in indices) {
+                val i = index.toInt() and 0xFFFF
+                if (i >= vertexCount) {
+                    return "Mesh index $i is outside $vertexCount vertices"
+                }
+            }
+            return null
+        }
 
         private const val VERTEX_SHADER = """
             uniform mat4 uMvp;
@@ -163,14 +202,20 @@ class SceneGlRenderer(
         }
     }
 
-    private val running = AtomicBoolean(true)
+    private val lifecycle = SceneGlRenderLifecycle()
+    private val running get() = lifecycle.running
     private val paused = AtomicBoolean(false)
-    @Volatile var lastError: String? = null
-        private set
+
+    val lastError: String?
+        get() = lifecycle.lastError
 
     /** True once EGL, shaders and the built-in meshes are set up (render thread). */
-    @Volatile var ready = false
-        private set
+    val ready: Boolean
+        get() = lifecycle.ready
+
+    /** True only after releaseGl() has finished on the render thread. */
+    val isTerminated: Boolean
+        get() = lifecycle.isTerminated
     private val frameRef = AtomicReference<PackedFrame?>(null)
     private val glTasks = ConcurrentLinkedQueue<Runnable>()
     private val meshCache = LinkedHashMap<String, GpuMesh>(16, 0.75f, true)
@@ -199,8 +244,19 @@ class SceneGlRenderer(
 
     private var thread: Thread? = null
 
+    @Synchronized
     fun start() {
-        thread = Thread({ runLoop() }, "nexus-scene-gl").apply { start() }
+        if (thread != null || !running.get() || lifecycle.isTerminated) return
+        if (!lifecycle.markStarted()) return
+        try {
+            val renderThread = Thread({ runLoop() }, "nexus-scene-gl")
+            thread = renderThread
+            renderThread.start()
+        } catch (t: Throwable) {
+            thread = null
+            lifecycle.fail("Unable to start render thread: ${t.message ?: t.javaClass.simpleName}")
+            lifecycle.complete()
+        }
     }
 
     /**
@@ -215,18 +271,13 @@ class SceneGlRenderer(
         return true
     }
 
-    fun queueMeshUpload(meshId: String, vertices: FloatArray, indices: ShortArray) {
-        if (vertices.isEmpty() || indices.isEmpty()) return
-        if (vertices.size / 3 > MAX_VERTICES_PER_MESH || indices.size > MAX_INDICES_PER_MESH) {
-            return
-        }
-        // Reject malformed meshes before they reach the GPU (bad indices can crash drivers).
-        if (vertices.size % 3 != 0 || indices.size % 3 != 0) return
-        val vertexCount = vertices.size / 3
-        for (i in indices.indices) {
-            if ((indices[i].toInt() and 0xFFFF) >= vertexCount) return
-        }
+    /** Returns null when queued, or an explicit rejection reason. */
+    fun queueMeshUpload(meshId: String, vertices: FloatArray, indices: ShortArray): String? {
+        val error = validateMeshUpload(vertices, indices)
+        if (error != null) return error
+        if (!running.get() || lifecycle.isTerminated) return "Scene renderer is not running"
         glTasks.add(Runnable { uploadMeshInternal(meshId, vertices, indices) })
+        return null
     }
 
     fun queueUnloadUnused(activeMeshIds: Set<String>) {
@@ -251,64 +302,90 @@ class SceneGlRenderer(
         paused.set(false)
     }
 
+    @Synchronized
     fun dispose() {
-        running.set(false)
+        val renderThread = thread
+        lifecycle.requestStop()
         paused.set(false)
-        thread?.interrupt()
-        try {
-            thread?.join(1500)
-        } catch (_: InterruptedException) {
-            // ignore
+        renderThread?.interrupt()
+        if (renderThread == null) {
+            // No render thread can be drawing, so native owners may release.
+            lifecycle.complete()
+            return
         }
+        if (renderThread == Thread.currentThread()) {
+            // The render thread will count down in runLoop's finally block.
+            // Callers must not release the Surface until isTerminated is true.
+            return
+        }
+        lifecycle.awaitCompletion()
         thread = null
     }
 
     private fun runLoop() {
-        if (!initEgl()) {
-            lastError = "EGL init failed (no config or surface)"
-            releaseGl() // partial EGL state (display/context) must not leak
-            return
-        }
-        if (!initShaders()) {
-            if (lastError == null) lastError = "Shader setup failed"
-            releaseGl()
-            return
-        }
-        uploadBuiltinMeshes()
-        ready = true
-
-        while (running.get()) {
-            // Drain mesh tasks even while paused so uploads/unloads stay consistent.
-            while (true) {
-                val task = glTasks.poll() ?: break
-                task.run()
+        try {
+            if (!initEgl()) {
+                lifecycle.fail("EGL init failed (no config or surface)")
+                return
             }
+            if (!initShaders()) {
+                lifecycle.fail(lastError ?: "Shader setup failed")
+                return
+            }
+            uploadBuiltinMeshes()
+            lifecycle.markReady()
 
-            if (paused.get()) {
-                try {
-                    Thread.sleep(200)
-                } catch (_: InterruptedException) {
+            while (running.get()) {
+                // Drain mesh tasks even while paused so uploads/unloads stay consistent.
+                while (true) {
+                    val task = glTasks.poll() ?: break
+                    task.run()
+                }
+
+                if (paused.get()) {
+                    try {
+                        Thread.sleep(200)
+                    } catch (_: InterruptedException) {
+                        if (running.get()) lifecycle.fail("Render thread interrupted")
+                        break
+                    }
+                    continue
+                }
+
+                val startMs = System.currentTimeMillis()
+                drawFrame()
+                if (!EGL14.eglSwapBuffers(eglDisplay, eglSurface)) {
+                    val error = EGL14.eglGetError()
+                    lifecycle.fail("eglSwapBuffers failed (0x${Integer.toHexString(error)})")
                     break
                 }
-                continue
-            }
 
-            val startMs = System.currentTimeMillis()
-            drawFrame()
-            EGL14.eglSwapBuffers(eglDisplay, eglSurface)
-
-            val elapsed = System.currentTimeMillis() - startMs
-            val sleepMs = TARGET_FRAME_MS - elapsed
-            if (sleepMs > 0) {
-                try {
-                    Thread.sleep(sleepMs)
-                } catch (_: InterruptedException) {
-                    break
+                val elapsed = System.currentTimeMillis() - startMs
+                val sleepMs = TARGET_FRAME_MS - elapsed
+                if (sleepMs > 0) {
+                    try {
+                        Thread.sleep(sleepMs)
+                    } catch (_: InterruptedException) {
+                        if (running.get()) lifecycle.fail("Render thread interrupted")
+                        break
+                    }
                 }
             }
+        } catch (t: Throwable) {
+            // A later upload/draw/swap failure must not leave status ready=true.
+            lifecycle.fail(t.message ?: t.javaClass.simpleName)
+        } finally {
+            lifecycle.requestStop()
+            try {
+                releaseGl() // partial EGL state (display/context) must not leak
+            } catch (t: Throwable) {
+                lifecycle.recordError("GL cleanup failed: ${t.message ?: t.javaClass.simpleName}")
+            } finally {
+                // This is the only point at which native Surface owners may
+                // proceed after dispose(), and it is always reached.
+                lifecycle.complete()
+            }
         }
-
-        releaseGl()
     }
 
     private fun initEgl(): Boolean {
@@ -359,7 +436,7 @@ class SceneGlRenderer(
         val linked = IntArray(1)
         GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, linked, 0)
         if (linked[0] == 0) {
-            lastError = "Shader link failed: ${GLES20.glGetProgramInfoLog(program)}"
+            lifecycle.recordError("Shader link failed: ${GLES20.glGetProgramInfoLog(program)}")
             GLES20.glDeleteProgram(program)
             program = 0
             return false
@@ -376,7 +453,7 @@ class SceneGlRenderer(
         aNormalLoc = GLES20.glGetAttribLocation(program, "aNormal")
         aUvLoc = GLES20.glGetAttribLocation(program, "aUv")
         if (uMvpLoc < 0 || uNormalMatrixLoc < 0 || uColorLoc < 0 || uLightDirLoc < 0 || uAmbientLoc < 0 || uTexLoc < 0 || uHasTexLoc < 0 || aPosLoc < 0 || aNormalLoc < 0 || aUvLoc < 0) {
-            lastError = "Shader locations missing"
+            lifecycle.recordError("Shader locations missing")
             return false
         }
 
@@ -393,7 +470,7 @@ class SceneGlRenderer(
     private fun compileShader(type: Int, src: String): Int {
         val shader = GLES20.glCreateShader(type)
         if (shader == 0) {
-            lastError = "glCreateShader failed"
+            lifecycle.recordError("glCreateShader failed")
             return 0
         }
         GLES20.glShaderSource(shader, src)
@@ -401,7 +478,7 @@ class SceneGlRenderer(
         val ok = IntArray(1)
         GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, ok, 0)
         if (ok[0] == 0) {
-            lastError = "Shader compile failed: ${GLES20.glGetShaderInfoLog(shader)}"
+            lifecycle.recordError("Shader compile failed: ${GLES20.glGetShaderInfoLog(shader)}")
             GLES20.glDeleteShader(shader)
             return 0
         }
@@ -434,11 +511,15 @@ class SceneGlRenderer(
         for (i in 0 until frame.count) {
             val o = VP_FLOATS + i * NODE_STRIDE
             val meshId = frame.meshes.getOrNull(data[o + MESH_OFFSET].toInt()) ?: "crate"
-            val mesh = meshCache[meshId] ?: meshCache["crate"] ?: continue
-            val meshVerts = mesh.vertexCount * 3
-            if (totalVerts + meshVerts > MAX_VERTS_PER_FRAME || totalIdx + mesh.vertexCount > MAX_INDICES_PER_FRAME) break
+            val mesh = meshCache[meshId] ?: continue
+            // vertexCount is already the expanded glDrawArrays vertex count;
+            // indexCount is the source triangle-index count. Neither needs a
+            // second multiplication by three.
+            val meshVerts = mesh.vertexCount
+            val meshIndices = mesh.indexCount
+            if (totalVerts + meshVerts > MAX_VERTS_PER_FRAME || totalIdx + meshIndices > MAX_INDICES_PER_FRAME) break
             totalVerts += meshVerts
-            totalIdx += mesh.vertexCount
+            totalIdx += meshIndices
             drawCount++
         }
 
@@ -453,7 +534,9 @@ class SceneGlRenderer(
             if (drawn >= drawCount) break
             val o = VP_FLOATS + i * NODE_STRIDE
             val meshId = frame.meshes.getOrNull(data[o + MESH_OFFSET].toInt()) ?: "crate"
-            val mesh = meshCache[meshId] ?: meshCache["crate"] ?: continue
+            // A missing custom mesh is not a request to draw an unrelated crate.
+            // The upload path reports rejection; skip until a valid VBO exists.
+            val mesh = meshCache[meshId] ?: continue
 
             val texKey = nodeTextures.getOrNull(i)
             val texId = if (!texKey.isNullOrEmpty()) textureCache[texKey] else null
@@ -612,7 +695,12 @@ class SceneGlRenderer(
         GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, expanded.size * 4, vboBuf, GLES20.GL_STATIC_DRAW)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
 
-        meshCache[meshId] = GpuMesh(ids[0], indices.size)
+        val budget = meshBudgetForExpandedDraw(indices.size)
+        meshCache[meshId] = GpuMesh(
+            ids[0],
+            vertexCount = budget.drawVertices,
+            indexCount = budget.sourceIndices
+        )
     }
 
     private fun uploadBuiltinMeshes() {

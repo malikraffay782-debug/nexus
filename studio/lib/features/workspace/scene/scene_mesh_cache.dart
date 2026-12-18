@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 
+import 'scene_mesh_gpu.dart';
 import 'scene_mesh_wire.dart';
 import 'scene_model.dart';
 
@@ -40,9 +41,10 @@ class SceneMeshCache extends ChangeNotifier {
   final String projectRoot;
 
   static const int maxBytes = 16 * 1024; // 16 KB JSON
-  static const int maxEdges = 64;
-  static const int maxVertices = 256; // xyz triples → ≤ 768 floats (low-poly default)
-  static const int maxIndices = 512; // ≤ 170 triangles (low-poly default)
+  static const int maxEdges = SceneMeshGpu.maxEdges;
+  // Keep JSON solids and wire-generated meshes on the same native contract.
+  static const int maxVertices = SceneMeshGpu.maxVertices;
+  static const int maxIndices = SceneMeshGpu.maxIndices;
   static const int maxEntries = 12;
   static const double maxCoord = 2.0;
 
@@ -175,8 +177,15 @@ class SceneMeshCache extends ChangeNotifier {
         }
         indices = <int>[];
         for (final n in rawIdx) {
-          final i = (n as num?)?.toInt();
-          if (i == null || i < 0 || i >= vCount) return null;
+          final value = (n as num?)?.toDouble();
+          if (value == null ||
+              !value.isFinite ||
+              value < 0 ||
+              value != value.truncateToDouble()) {
+            return null;
+          }
+          final i = value.toInt();
+          if (i >= vCount) return null;
           indices.add(i);
         }
       } else if (rawVerts != null || rawIdx != null) {

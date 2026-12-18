@@ -49,13 +49,13 @@ void main() {
       );
       expect(
         SceneBudget.maxVertsPerMesh,
-        256,
-        reason: 'low-poly default for mesh vertices',
+        512,
+        reason: 'wire generator maximum for mesh vertices',
       );
       expect(
         SceneBudget.maxIndicesPerMesh,
-        512,
-        reason: 'low-poly default for mesh indices',
+        1536,
+        reason: 'wire generator maximum for mesh indices',
       );
       expect(SceneBudget.maxVertsPerFrame, 32768);
       expect(SceneBudget.maxIndicesPerFrame, 49152);
@@ -107,31 +107,31 @@ void main() {
   });
 
   group('SceneMeshCache low-poly defaults', () {
-    test('maxVertices is 256 (xyz triples)', () {
-      expect(SceneMeshCache.maxVertices, 256);
+    test('maxVertices is 512 (xyz triples)', () {
+      expect(SceneMeshCache.maxVertices, 512);
     });
 
-    test('maxIndices is 512', () {
-      expect(SceneMeshCache.maxIndices, 512);
+    test('maxIndices is 1536', () {
+      expect(SceneMeshCache.maxIndices, 1536);
     });
 
     test('parseMeshAsset rejects oversized vertices', () {
-      // 257 xyz triples exceeds maxVertices 256
-      final vertices = List<double>.generate(257 * 3, (i) => 0.0);
+      // 513 xyz triples exceeds maxVertices 512.
+      final vertices = List<double>.generate(513 * 3, (i) => 0.0);
       final indices = List<int>.generate(3, (i) => i);
       final json = {'vertices': vertices, 'indices': indices};
       final text = const JsonEncoder().convert(json);
       final parsed = SceneMeshCache.parseMeshAsset(text);
-      expect(parsed, isNull, reason: 'vertex count 257 exceeds max 256');
+      expect(parsed, isNull, reason: 'vertex count 513 exceeds max 512');
     });
 
     test('parseMeshAsset rejects oversized indices', () {
       final vertices = List<double>.generate(3, (i) => 0.0);
-      final indices = List<int>.generate(513, (i) => 0);
+      final indices = List<int>.generate(1539, (i) => 0);
       final json = {'vertices': vertices, 'indices': indices};
       final text = const JsonEncoder().convert(json);
       final parsed = SceneMeshCache.parseMeshAsset(text);
-      expect(parsed, isNull, reason: 'index count 513 exceeds max 512');
+      expect(parsed, isNull, reason: 'index count 1539 exceeds max 1536');
     });
 
     test('parseMeshAsset rejects bad triangle index count', () {
@@ -141,6 +141,18 @@ void main() {
       final text = const JsonEncoder().convert(json);
       final parsed = SceneMeshCache.parseMeshAsset(text);
       expect(parsed, isNull, reason: '4 indices not divisible by 3');
+    });
+
+    test('parseMeshAsset rejects fractional indices', () {
+      final vertices = List<double>.generate(3, (i) => 0.0);
+      final json = {
+        'vertices': vertices,
+        'indices': [0, 1.5, 2],
+      };
+      final parsed = SceneMeshCache.parseMeshAsset(
+        const JsonEncoder().convert(json),
+      );
+      expect(parsed, isNull, reason: 'fractional indices must not be truncated');
     });
 
     test('parseMeshAsset rejects coord values beyond maxCoord', () {
@@ -153,20 +165,19 @@ void main() {
       expect(parsed, isNull, reason: 'coord 3.0 exceeds maxCoord 2.0');
     });
 
-    test('parseMeshAsset accepts at cap (510 indices = 170 triangles)', () {
-      // 512 % 3 != 0, so the largest valid multiple-of-3 under 512 is 510.
-      final vertices = List<double>.generate(256 * 3, (i) => 0.0);
-      final indices = List<int>.generate(510, (i) => i % 256);
+    test('parseMeshAsset accepts at cap (1536 indices = 512 triangles)', () {
+      final vertices = List<double>.generate(512 * 3, (i) => 0.0);
+      final indices = List<int>.generate(1536, (i) => i % 512);
       final json = {'vertices': vertices, 'indices': indices};
       final text = const JsonEncoder().convert(json);
       final parsed = SceneMeshCache.parseMeshAsset(text);
       expect(
         parsed,
         isNotNull,
-        reason: '256 verts + 510 indices within caps and valid triangles',
+        reason: '512 verts + 1536 indices within caps and valid triangles',
       );
-      expect(parsed!.vertices!.length, 256 * 3);
-      expect(parsed.indices!.length, 510);
+      expect(parsed!.vertices!.length, 512 * 3);
+      expect(parsed.indices!.length, 1536);
     });
 
     test('parseMeshAsset accepts small valid mesh', () {

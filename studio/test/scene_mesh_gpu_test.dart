@@ -31,7 +31,20 @@ void main() {
     final edges = SceneMeshWire.edges('crate');
     final mesh = SceneMeshGpu.fromEdges(edges);
     expect(mesh, isNotNull);
-    expect(mesh!.vertices.length ~/ 3, lessThanOrEqualTo(2048));
-    expect(mesh.indices.length, lessThanOrEqualTo(4096));
+    expect(mesh!.vertices.length ~/ 3, lessThanOrEqualTo(SceneMeshGpu.maxVertices));
+    expect(mesh.indices.length, lessThanOrEqualTo(SceneMeshGpu.maxIndices));
+  });
+
+  test('64 valid edges stay within the shared native mesh limits', () {
+    final edges = List.generate(
+      SceneMeshGpu.maxEdges,
+      (i) => MeshEdge(Offset(i * 0.001, 0), Offset(i * 0.001 + 0.1, 0.1)),
+    );
+    final mesh = SceneMeshGpu.fromEdges(edges);
+    expect(mesh, isNotNull);
+    expect(mesh!.vertices.length ~/ 3, SceneMeshGpu.maxVertices);
+    expect(mesh.indices.length, SceneMeshGpu.maxIndices);
+    expect(mesh.vertices.length ~/ 3, 512);
+    expect(mesh.indices.length, 1536);
   });
 }
