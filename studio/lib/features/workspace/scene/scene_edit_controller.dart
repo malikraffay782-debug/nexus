@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import 'scene_model.dart';
+import 'scene_command.dart';
 
 /// Edit-time scene mutations (select, move, resize, points, reorder).
 ///
@@ -27,6 +28,57 @@ class SceneEditController extends ChangeNotifier {
   double _pendingNudgeDx = 0;
   double _pendingNudgeDy = 0;
   bool _nudgeFrameScheduled = false;
+  static const int historyLimit = 100;
+  final List<SceneCommand> _undo = <SceneCommand>[];
+  final List<SceneCommand> _redo = <SceneCommand>[];
+
+  int get undoCount => _undo.length;
+  int get redoCount => _redo.length;
+
+  bool executeCommand(SceneCommand command) {
+    final doc = _doc;
+    if (doc == null) return false;
+    final result = SceneCommandExecutor.execute(doc, command);
+    if (!result.succeeded) return false;
+    _doc = result.doc;
+    _undo.add(result.inverse!);
+    if (_undo.length > historyLimit) _undo.removeAt(0);
+    _redo.clear();
+    dirty = true;
+    notifyListeners();
+    return true;
+  }
+
+  bool undo() {
+    if (_undo.isEmpty || _doc == null) return false;
+    final inverse = _undo.removeLast();
+    final result = SceneCommandExecutor.execute(_doc!, inverse);
+    if (!result.succeeded) {
+      _undo.add(inverse);
+      return false;
+    }
+    _doc = result.doc;
+    _redo.add(result.inverse!);
+    dirty = true;
+    notifyListeners();
+    return true;
+  }
+
+  bool redo() {
+    if (_redo.isEmpty || _doc == null) return false;
+    final command = _redo.removeLast();
+    final result = SceneCommandExecutor.execute(_doc!, command);
+    if (!result.succeeded) {
+      _redo.add(command);
+      return false;
+    }
+    _doc = result.doc;
+    _undo.add(result.inverse!);
+    if (_undo.length > historyLimit) _undo.removeAt(0);
+    dirty = true;
+    notifyListeners();
+    return true;
+  }
 
   /// Replace the working document (load / select / create).
   /// When [resetSelection] is true, clears selection and point edit.
@@ -39,6 +91,8 @@ class SceneEditController extends ChangeNotifier {
       nameCtrl.clear();
     }
     dirty = false;
+    _undo.clear();
+    _redo.clear();
     notifyListeners();
   }
 
@@ -90,11 +144,9 @@ class SceneEditController extends ChangeNotifier {
       near: isCam ? SceneNode.defaultNear : SceneNode.defaultNear,
       far: isCam ? SceneNode.defaultFar : SceneNode.defaultFar,
     );
-    _doc = doc.withNodeAdded(node);
+    if (!executeCommand(AddNode(node, doc.nodes.length))) return;
     selectedNodeId = node.id;
     _syncNameField(node);
-    dirty = true;
-    notifyListeners();
   }
 
   void setNodeType(String type) {
@@ -159,13 +211,11 @@ class SceneEditController extends ChangeNotifier {
     final doc = _doc;
     final id = selectedNodeId;
     if (doc == null || id == null) return;
-    _doc = doc.withNodeRemoved(id);
+    if (!executeCommand(RemoveNode(id))) return;
     selectedNodeId = null;
     editPointIndex = null;
     _nameEditNodeId = null;
     nameCtrl.clear();
-    dirty = true;
-    notifyListeners();
   }
 
   /// delta -1 = send backward (earlier paint), +1 = bring forward (later paint).
@@ -224,26 +274,40 @@ class SceneEditController extends ChangeNotifier {
   }
 
   void updateSelectedNode(SceneNode Function(SceneNode) fn) {
-    final doc = _doc;
-    final id = selectedNodeId;
-    if (doc == null || id == null) return;
-    SceneNode? current;
-    for (final n in doc.nodes) {
-      if (n.id == id) {
-        current = n;
-        break;
-      }
-    }
+    final current = resolveNode(selectedNodeId ?? '');
     if (current == null) return;
     final updated = fn(current);
-    _doc = doc.withNodeUpdated(updated);
-    selectedNodeId = id;
-    if (_nameEditNodeId == id && updated.name != nameCtrl.text) {
+    if (updated.rx != current.rx || updated.ry != current.ry || updated.rz != current.rz) {
+      executeCommand(RotateNode(current.id, updated.rx, updated.ry, updated.rz));
+    } else if (updated.gameplayRole != current.gameplayRole) {
+      executeCommand(SetNodeRole(current.id, updated.gameplayRole));
+    } else {
+      const props = ['name', 'color', 'mesh', 'sprite', 'z', 'zDepth', 'fov', 'near', 'far'];
+      for (final property in props) {
+        final before = _property(current, property);
+        final after = _property(updated, property);
+        if (before != after) executeCommand(SetNodeProperty(current.id, property, after));
+      }
+    }
+    if (_nameEditNodeId == current.id && updated.name != nameCtrl.text) {
       nameCtrl.text = updated.name;
     }
-    dirty = true;
-    notifyListeners();
   }
+
+  Object _property(SceneNode n, String key) => switch (key) {
+    'name' => n.name, 'color' => n.color, 'mesh' => n.mesh, 'sprite' => n.sprite,
+    'z' => n.z, 'zDepth' => n.zDepth, 'fov' => n.fov, 'near' => n.near, 'far' => n.far,
+    _ => throw ArgumentError.value(key),
+  };
+
+  bool setNodeRole(String id, SceneGameplayRole role) =>
+      executeCommand(SetNodeRole(id, role));
+
+  bool setParent(String id, String parentId) =>
+      executeCommand(SetParent(id, parentId));
+
+  bool rotateNode(String id, {required double rx, required double ry, required double rz}) =>
+      executeCommand(RotateNode(id, rx, ry, rz));
 
   void renameSelected(String name) {
     final trimmed = name.trim();
@@ -357,46 +421,20 @@ class SceneEditController extends ChangeNotifier {
         ny = doc.height - nh;
       }
     }
-    nw = nw.clamp(24.0, 512.0);
-    nh = nh.clamp(24.0, 512.0);
-    _doc = doc.withNodeUpdated(
-      current.copyWith(x: nx, y: ny, w: nw, h: nh),
-    );
+    nw = nw.clamp(24.0, 512.0).toDouble();
+    nh = nh.clamp(24.0, 512.0).toDouble();
+    executeCommand(ResizeNode(id, nx, ny, nw, nh));
     selectedNodeId = id;
-    dirty = true;
-    notifyListeners();
   }
 
   void moveNode(String id, double x, double y) {
     final doc = _doc;
-    if (doc == null) return;
-    final nodes = doc.nodes.map((n) {
-      if (n.id != id) return n;
-      final maxX = (doc.width - n.w).clamp(0, doc.width.toDouble()).toDouble();
-      final maxY =
-          (doc.height - n.h).clamp(0, doc.height.toDouble()).toDouble();
-      final nx = x.clamp(0, maxX).toDouble();
-      final ny = y.clamp(0, maxY).toDouble();
-      final dx = nx - n.x;
-      final dy = ny - n.y;
-      if (n.hasPoints) {
-        final shifted =
-            n.points!.map((p) => ScenePoint(p.x + dx, p.y + dy)).toList();
-        final b = SceneNode.boundsOf(shifted);
-        return n.copyWith(
-          x: b.$1,
-          y: b.$2,
-          w: b.$3,
-          h: b.$4,
-          points: shifted,
-        );
-      }
-      return n.copyWith(x: nx, y: ny);
-    }).toList();
-    _doc = doc.copyWith(nodes: nodes);
+    final node = resolveNode(id);
+    if (doc == null || node == null || !x.isFinite || !y.isFinite) return;
+    final maxX = (doc.width - node.w).clamp(0, doc.width.toDouble()).toDouble();
+    final maxY = (doc.height - node.h).clamp(0, doc.height.toDouble()).toDouble();
+    executeCommand(MoveNode(id, x.clamp(0, maxX).toDouble(), y.clamp(0, maxY).toDouble()));
     selectedNodeId = id;
-    dirty = true;
-    notifyListeners();
   }
 
   /// Resize with optional origin shift (for non-BR corners). Clamps inside stage.
@@ -410,27 +448,28 @@ class SceneEditController extends ChangeNotifier {
   }) {
     final doc = _doc;
     if (doc == null) return;
-    final nodes = doc.nodes.map((n) {
-      if (n.id != id) return n;
-      if (lockCenter) {
-        // Rotation is around the center — keep that pivot while scaling.
-        var nw = w.clamp(24.0, 512.0);
-        var nh = h.clamp(24.0, 512.0);
-        if (nw > doc.width) nw = doc.width.toDouble();
-        if (nh > doc.height) nh = doc.height.toDouble();
-        final cx = n.x + n.w / 2;
-        final cy = n.y + n.h / 2;
-        final maxX = math.max(0.0, doc.width - nw);
-        final maxY = math.max(0.0, doc.height - nh);
-        final nx = (cx - nw / 2).clamp(0.0, maxX);
-        final ny = (cy - nh / 2).clamp(0.0, maxY);
-        return n.copyWith(x: nx, y: ny, w: nw, h: nh);
-      }
-      var nx = x ?? n.x;
-      var ny = y ?? n.y;
-      var nw = w;
-      var nh = h;
-      // Min size (origin shift for non-BR corners).
+    final nodes = doc.nodes;
+    final index = nodes.indexWhere((n) => n.id == id);
+    if (index < 0 || !w.isFinite || !h.isFinite) return;
+    final n = nodes[index];
+    double nx;
+    double ny;
+    double nw;
+    double nh;
+    if (lockCenter) {
+      nw = w.clamp(24.0, 512.0).toDouble();
+      nh = h.clamp(24.0, 512.0).toDouble();
+      if (nw > doc.width) nw = doc.width.toDouble();
+      if (nh > doc.height) nh = doc.height.toDouble();
+      final cx = n.x + n.w / 2;
+      final cy = n.y + n.h / 2;
+      nx = (cx - nw / 2).clamp(0.0, math.max(0.0, doc.width - nw)).toDouble();
+      ny = (cy - nh / 2).clamp(0.0, math.max(0.0, doc.height - nh)).toDouble();
+    } else {
+      nx = x ?? n.x;
+      ny = y ?? n.y;
+      nw = w;
+      nh = h;
       if (nw < 24) {
         if (x != null) nx = n.x + n.w - 24;
         nw = 24;
@@ -439,30 +478,18 @@ class SceneEditController extends ChangeNotifier {
         if (y != null) ny = n.y + n.h - 24;
         nh = 24;
       }
-      // Keep inside stage.
-      if (nx < 0) {
-        nw += nx;
-        nx = 0;
-      }
-      if (ny < 0) {
-        nh += ny;
-        ny = 0;
-      }
+      if (nx < 0) { nw += nx; nx = 0; }
+      if (ny < 0) { nh += ny; ny = 0; }
       if (nx + nw > doc.width) nw = doc.width - nx;
       if (ny + nh > doc.height) nh = doc.height - ny;
-      // Prefer >=24 only when stage has room; never overflow after min clamp.
-      final maxW = (doc.width - nx).clamp(0.0, 512.0);
-      final maxH = (doc.height - ny).clamp(0.0, 512.0);
+      final maxW = (doc.width - nx).clamp(0.0, 512.0).toDouble();
+      final maxH = (doc.height - ny).clamp(0.0, 512.0).toDouble();
       final minW = maxW >= 24 ? 24.0 : maxW;
       final minH = maxH >= 24 ? 24.0 : maxH;
-      nw = nw.clamp(minW, maxW);
-      nh = nh.clamp(minH, maxH);
-      return n.copyWith(x: nx, y: ny, w: nw, h: nh);
-    }).toList();
-    _doc = doc.copyWith(nodes: nodes);
-    selectedNodeId = id;
-    dirty = true;
-    notifyListeners();
+      nw = nw.clamp(minW, maxW).toDouble();
+      nh = nh.clamp(minH, maxH).toDouble();
+    }
+    if (executeCommand(ResizeNode(id, nx, ny, nw, nh))) selectedNodeId = id;
   }
 
   // ---- points / polygon mode ------------------------------------------------
