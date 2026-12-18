@@ -73,37 +73,53 @@ void main() {
 
   testWidgets('playTime ticks keep syncing the GPU preview while playing',
       (tester) async {
-    await tester.pumpWidget(MaterialApp(
-      home: WorkspaceSceneTab(
-        projectPath: projectDir.path,
-        bridge: bridge,
-        initialRenderMode: 'gpu',
-      ),
-    ));
-    // Load the scene, auto-start the GPU preview, and run its status poll.
-    await ioCycles(tester);
-    expect(syncCount(), greaterThan(0),
-        reason: 'GPU auto-start synced the loaded scene');
-
-    // Start play with gravity + steering through the Run → Scene bridge:
-    // the Player falls AND moves sideways every fixed step, so its packed
-    // content key changes on every tick.
-    bridge.ingestOutput('@nexus:gravity 980\n@nexus:steer 1 0\n');
-    // _togglePlay reads the (absent) play-checkpoint file — real I/O.
-    await ioCycles(tester, cycles: 10);
-
-    final afterPlayStart = syncCount();
-    expect(afterPlayStart, greaterThan(0), reason: 'play start reached GL');
-
-    // Fixed-step ticks advance the Player; without the playTime listener
-    // registered in initState, no further syncFrame reaches the platform.
-    for (var i = 0; i < 15; i++) {
-      await tester.pump(const Duration(milliseconds: 40));
+    // Frame exceptions are stored by the binding instead of thrown at the
+    // pump call; surface them as expect failures so the CI annotation
+    // (which greps Expected/Actual/Error) shows the real message.
+    void checkNoException(String phase) {
+      expect(tester.takeException(), isNull, reason: 'during $phase');
     }
-    expect(syncCount(), greaterThan(afterPlayStart),
-        reason: 'playTime ticks must drive _syncGpu while playing');
 
-    // Unmount first so the tab removes its bridge/playTime listeners.
-    await tester.pumpWidget(const SizedBox());
+    try {
+      await tester.pumpWidget(MaterialApp(
+        home: WorkspaceSceneTab(
+          projectPath: projectDir.path,
+          bridge: bridge,
+          initialRenderMode: 'gpu',
+        ),
+      ));
+      checkNoException('pumpWidget');
+      // Load the scene, auto-start the GPU preview, and run its status poll.
+      await ioCycles(tester);
+      checkNoException('load + GPU auto-start');
+      expect(syncCount(), greaterThan(0),
+          reason: 'GPU auto-start synced the loaded scene');
+
+      // Start play with gravity + steering through the Run → Scene bridge:
+      // the Player falls AND moves sideways every fixed step, so its packed
+      // content key changes on every tick.
+      bridge.ingestOutput('@nexus:gravity 980\n@nexus:steer 1 0\n');
+      // _togglePlay reads the (absent) play-checkpoint file — real I/O.
+      await ioCycles(tester, cycles: 10);
+      checkNoException('bridge play start');
+
+      final afterPlayStart = syncCount();
+      expect(afterPlayStart, greaterThan(0), reason: 'play start reached GL');
+
+      // Fixed-step ticks advance the Player; without the playTime listener
+      // registered in initState, no further syncFrame reaches the platform.
+      for (var i = 0; i < 15; i++) {
+        await tester.pump(const Duration(milliseconds: 40));
+      }
+      checkNoException('play ticks');
+      expect(syncCount(), greaterThan(afterPlayStart),
+          reason: 'playTime ticks must drive _syncGpu while playing');
+
+      // Unmount first so the tab removes its bridge/playTime listeners.
+      await tester.pumpWidget(const SizedBox());
+      checkNoException('unmount');
+    } catch (e, st) {
+      fail('Error in widget test body: $e\n$st');
+    }
   });
 }
