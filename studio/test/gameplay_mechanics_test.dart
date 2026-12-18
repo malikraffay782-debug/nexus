@@ -182,7 +182,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 40));
     // Advance once more so the saved enter-step pose differs from the frame-end
     // pose regardless of how the first ticker frame is timestamped.
-    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 20));
 
     expect(controller.hasCheckpoint, isTrue);
     expect(controller.playWon, isTrue);
