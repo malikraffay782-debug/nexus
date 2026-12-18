@@ -1,10 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
-import '../gl_spike/gl_spike_screen.dart';
 import 'runtime_facade.dart';
 
 enum _Py { unknown, missing, ready }
@@ -351,15 +352,12 @@ class _RuntimeDebugScreenState extends ConsumerState<RuntimeDebugScreen> {
                 icon: const Icon(Icons.refresh),
                 label: const Text('Re-check'),
               ),
-              OutlinedButton.icon(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const GlSpikeScreen(),
-                  ),
+              if (kDebugMode)
+                OutlinedButton.icon(
+                  onPressed: () => context.push('/gl-spike'),
+                  icon: const Icon(Icons.view_in_ar),
+                  label: const Text('GL spike'),
                 ),
-                icon: const Icon(Icons.view_in_ar),
-                label: const Text('GL spike'),
-              ),
             ],
           ),
           const SizedBox(height: 16),

@@ -175,4 +175,107 @@ class PackageIntegrityTest {
         val problem = rejection(tempDeb(), pkg.sha256)
         assertTrue(problem, problem.contains("no valid SHA-256"))
     }
+
+    private fun expectParseRejection(index: String) {
+        try {
+            DebianPackagesIndex.parse(index)
+        } catch (_: IllegalArgumentException) {
+            return
+        }
+        throw AssertionError("Expected unsafe Packages index to be rejected")
+    }
+
+    private fun withFilename(filename: String): String =
+        pythonStanza.replace(
+            "Filename: pool/main/p/python/python_3.12.7_aarch64.deb",
+            "Filename: $filename"
+        )
+
+    @Test
+    fun rejectsParentTraversalFilenames() {
+        listOf(
+            "../outside.deb",
+            "pool/main/../../outside.deb",
+            "pool/main/python..deb"
+        ).forEach { filename ->
+            expectParseRejection(sampleIndex(withFilename(filename)))
+        }
+    }
+
+    @Test
+    fun rejectsAbsoluteAndUriFilenames() {
+        listOf(
+            "/tmp/outside.deb",
+            "C:/outside.deb",
+            "file:///tmp/outside.deb"
+        ).forEach { filename ->
+            expectParseRejection(sampleIndex(withFilename(filename)))
+        }
+    }
+
+    @Test
+    fun rejectsBackslashAndControlCharacterFilenames() {
+        listOf(
+            "pool\\main\\python.deb",
+            "pool/main/\u0000python.deb",
+            "pool/main/\tpython.deb"
+        ).forEach { filename ->
+            expectParseRejection(sampleIndex(withFilename(filename)))
+        }
+    }
+
+    @Test
+    fun rejectsShellMetacharacterFilenames() {
+        expectParseRejection(sampleIndex(withFilename("pool/main/python;touch_pwned.deb")))
+        expectParseRejection(sampleIndex(withFilename("pool/main/python*.deb")))
+    }
+
+    @Test
+    fun parsesUppercaseAndLowercaseShaWithExtraWhitespace() {
+        val upper = pythonStanza.replace(
+            "SHA256: $NEXUS_SHA",
+            "SHA256: \t${NEXUS_SHA.uppercase()} \t"
+        )
+        val lower = pythonStanza.replace(
+            "SHA256: $NEXUS_SHA",
+            "SHA256:   $NEXUS_SHA\t "
+        )
+        assertEquals(
+            NEXUS_SHA,
+            DebianPackagesIndex.parse(sampleIndex(upper))["python"]?.sha256
+        )
+        assertEquals(
+            NEXUS_SHA,
+            DebianPackagesIndex.parse(sampleIndex(lower))["python"]?.sha256
+        )
+    }
+
+    @Test
+    fun parsesMultipleIndependentStanzas() {
+        val zlibStanza = listOf(
+            "Package: zlib",
+            "Filename: pool/main/z/zlib/zlib_1.3_aarch64.deb",
+            "SHA256: $NEXUS_SHA"
+        ).joinToString("\n")
+        val parsed = DebianPackagesIndex.parse(sampleIndex(pythonStanza, zlibStanza))
+        assertEquals(2, parsed.size)
+        assertEquals("python", parsed["python"]?.name)
+        assertEquals("zlib", parsed["zlib"]?.name)
+    }
+
+    @Test
+    fun duplicateSha256FieldIsRejected() {
+        val duplicate = pythonStanza + "\nSHA256: ${NEXUS_SHA.uppercase()}"
+        expectParseRejection(sampleIndex(duplicate))
+    }
+
+    @Test
+    fun malformedSha256AlsoFailsClosedAtVerifyTime() {
+        val malformed = pythonStanza.replace(
+            "SHA256: $NEXUS_SHA",
+            "SHA256: not-a-real-hash"
+        )
+        val pkg = DebianPackagesIndex.parse(sampleIndex(malformed))["python"]!!
+        assertTrue(rejection(tempDeb(), pkg.sha256).contains("no valid SHA-256"))
+    }
 }

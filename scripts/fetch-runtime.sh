@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/https_download.sh
+source "$SCRIPT_DIR/https_download.sh"
+
 # Usage:
 #   TARGET_TAG=bootstrap-2025.01.01 EXPECTED_SHA256=<64 hex chars> \
 #     bash scripts/fetch-runtime.sh aarch64
@@ -14,11 +18,20 @@ ASSETS_DIR="studio/android/app/src/main/assets/bootstrap"
 JNI_DIR="studio/android/app/src/main/jniLibs/arm64-v8a"
 EXPECTED_SHA256="${EXPECTED_SHA256:-}"
 
+if ! [[ "$ARCH" =~ ^[A-Za-z0-9_-]+$ ]]; then
+  echo "ERROR: ARCH must contain only letters, digits, '_' or '-'." >&2
+  exit 1
+fi
+
 if [ -z "${TARGET_TAG:-}" ]; then
   echo "ERROR: TARGET_TAG must be set for reproducible builds." >&2
   echo "Example:" >&2
-  echo "  TARGET_TAG=\$(curl -fsSL https://api.github.com/repos/termux/termux-packages/releases/latest | python3 -c 'import json,sys; print(json.load(sys.stdin)[\"tag_name\"])')" >&2
+  echo "  TARGET_TAG=\$(curl -fsS --proto '=https' https://api.github.com/repos/termux/termux-packages/releases/latest | python3 -c 'import json,sys; print(json.load(sys.stdin)[\"tag_name\"])')" >&2
   echo "  TARGET_TAG=\$TARGET_TAG EXPECTED_SHA256=<64 hex chars> bash scripts/fetch-runtime.sh aarch64" >&2
+  exit 1
+fi
+if ! [[ "$TARGET_TAG" =~ ^[A-Za-z0-9._+-]+$ ]]; then
+  echo "ERROR: TARGET_TAG contains unsafe URL/path characters." >&2
   exit 1
 fi
 
@@ -55,23 +68,29 @@ OUT_FILE="${ASSETS_DIR}/bootstrap-${ARCH}.zip"
 
 mkdir -p "$ASSETS_DIR" "$JNI_DIR"
 
+OUT_PART="${OUT_FILE}.part"
+trap 'rm -f -- "$OUT_PART"' EXIT
+
 echo "Downloading: $BOOTSTRAP_URL"
-if ! curl -fsSL --fail -o "$OUT_FILE" "$BOOTSTRAP_URL"; then
-  rm -f "$OUT_FILE"
+if ! https_download_part "$BOOTSTRAP_URL" "$OUT_PART"; then
   echo "ERROR: download failed: $BOOTSTRAP_URL" >&2
   exit 1
 fi
 
 echo "Verifying SHA-256..."
-ACTUAL_SHA256="$(sha256_of "$OUT_FILE")"
+ACTUAL_SHA256="$(sha256_of "$OUT_PART")"
 if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
-  echo "ERROR: SHA-256 mismatch for $OUT_FILE" >&2
+  echo "ERROR: SHA-256 mismatch for $OUT_PART" >&2
   echo "  expected: $EXPECTED_SHA256" >&2
   echo "  actual:   $ACTUAL_SHA256" >&2
-  rm -f "$OUT_FILE"
   exit 1
 fi
 echo "✓ Checksum OK"
+
+# The temporary file is in the destination directory, so mv is a rename and
+# the verified file becomes visible atomically.
+mv -f -- "$OUT_PART" "$OUT_FILE"
+trap - EXIT
 
 echo "✓ Bootstrap saved to: $OUT_FILE"
 echo "Next: copy libproot.so + libproot-loader.so into $JNI_DIR/"

@@ -2,9 +2,6 @@ package com.nexus.runtime
 
 import android.content.Context
 import java.io.File
-import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.zip.GZIPInputStream
 
 /**
@@ -164,19 +161,25 @@ class PythonInstaller(
                   name=$(basename "${'$'}deb")
                   echo "-> ${'$'}name"
                   if command -v timeout >/dev/null 2>&1; then
-                    timeout 60 dpkg --force-unsafe-io --force-depends --force-confdef --force-confold --no-triggers -i "${'$'}deb" </dev/null >>/tmp/dpkg.err 2>&1
+                    timeout 60 dpkg -i "${'$'}deb" </dev/null >>/tmp/dpkg.err 2>&1
                     rc=${'$'}?
                   else
-                    dpkg --force-unsafe-io --force-depends --force-confdef --force-confold --no-triggers -i "${'$'}deb" </dev/null >>/tmp/dpkg.err 2>&1
+                    dpkg -i "${'$'}deb" </dev/null >>/tmp/dpkg.err 2>&1
                     rc=${'$'}?
                   fi
                   if [ "${'$'}rc" -ne 0 ]; then
-                    echo "   fallback dpkg-deb -x (${'$'}name, rc=${'$'}rc)"
-                    if ! dpkg-deb -x "${'$'}deb" / </dev/null >>/tmp/dpkg.err 2>&1; then
-                      echo "   ERROR: dpkg-deb -x failed for ${'$'}name" >>/tmp/dpkg.err
-                    fi
+                    echo "dpkg failed for ${'$'}name (rc=${'$'}rc)" >&2
+                    tail -40 /tmp/dpkg.err >&2
+                    exit 1
                   fi
                 done
+                dpkg --configure -a </dev/null >>/tmp/dpkg.err 2>&1
+                rc=${'$'}?
+                if [ "${'$'}rc" -ne 0 ]; then
+                  echo "dpkg --configure -a failed (rc=${'$'}rc)" >&2
+                  tail -40 /tmp/dpkg.err >&2
+                  exit 1
+                fi
                 if command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1; then
                   echo PYTHON_OK
                   python3 --version 2>/dev/null || python --version
@@ -220,25 +223,19 @@ for m in ('ssl','sqlite3','ctypes','zlib','bz2','lzma'):
             checkDeadline(deadlineMs, "fetching package index")
             val url = "$base/$PACKAGES_REL"
             log.appendLine("Trying mirror: $base")
-            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = INDEX_READ_TIMEOUT_MS
-                instanceFollowRedirects = true
-                requestMethod = "GET"
-                setRequestProperty("User-Agent", "NexusStudio/1.0")
-            }
             try {
-                if (conn.responseCode !in 200..299) {
-                    throw IllegalStateException("Packages.gz HTTP ${conn.responseCode}")
+                val text = SecureHttp.request(
+                    url,
+                    CONNECT_TIMEOUT_MS,
+                    INDEX_READ_TIMEOUT_MS
+                ) { conn ->
+                    GZIPInputStream(conn.inputStream).bufferedReader().use { it.readText() }
                 }
-                val text = GZIPInputStream(conn.inputStream).bufferedReader().use { it.readText() }
                 return base to text
             } catch (e: Exception) {
                 deadMirrors.add(base)
                 lastError = e
                 log.appendLine("Mirror failed ($base): ${e.message}")
-            } finally {
-                conn.disconnect()
             }
         }
         throw IllegalStateException("All Termux mirrors unreachable: ${lastError?.message}", lastError)
@@ -261,8 +258,10 @@ for m in ('ssl','sqlite3','ctypes','zlib','bz2','lzma'):
         for (base in candidates) {
             checkDeadline(deadlineMs, "downloading $relPath")
             try {
-                downloadToFile("$base/$relPath", dest)
+                downloadToFile("$base/$relPath", dest, expectedSha256)
                 // A fallback mirror is not trusted either: verify before returning.
+                // SecureHttp has already verified the .part file and moved it
+                // atomically; this is a second check at the installation boundary.
                 val problem = PackageIntegrity.verify(dest, expectedSha256)
                 if (problem == null) return
                 dest.delete()
@@ -299,31 +298,13 @@ for m in ('ssl','sqlite3','ctypes','zlib','bz2','lzma'):
         return ordered
     }
 
-    private fun downloadToFile(url: String, dest: File) {
-        val tmp = File(dest.absolutePath + ".partial")
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = DEB_READ_TIMEOUT_MS
-            instanceFollowRedirects = true
-            requestMethod = "GET"
-            setRequestProperty("User-Agent", "NexusStudio/1.0")
-        }
-        try {
-            if (conn.responseCode !in 200..299) {
-                throw IllegalStateException("HTTP ${conn.responseCode} for $url")
-            }
-            conn.inputStream.use { input ->
-                FileOutputStream(tmp).use { output ->
-                    input.copyTo(output)
-                }
-            }
-            if (!tmp.renameTo(dest)) {
-                tmp.copyTo(dest, overwrite = true)
-                tmp.delete()
-            }
-        } finally {
-            conn.disconnect()
-            if (tmp.exists() && !dest.exists()) tmp.delete()
-        }
+    private fun downloadToFile(url: String, dest: File, expectedSha256: String) {
+        SecureHttp.downloadToFile(
+            url,
+            dest,
+            expectedSha256,
+            CONNECT_TIMEOUT_MS,
+            DEB_READ_TIMEOUT_MS
+        )
     }
 }

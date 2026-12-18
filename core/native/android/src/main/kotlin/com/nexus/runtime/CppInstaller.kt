@@ -2,9 +2,6 @@ package com.nexus.runtime
 
 import android.content.Context
 import java.io.File
-import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.zip.GZIPInputStream
 
 /**
@@ -23,6 +20,9 @@ class CppInstaller(
     companion object {
         private const val BASE = "https://packages-cf.termux.dev/apt/termux-main"
         private const val PACKAGES_GZ = "$BASE/dists/stable/main/binary-aarch64/Packages.gz"
+        private const val CONNECT_TIMEOUT_MS = 30_000
+        private const val INDEX_READ_TIMEOUT_MS = 60_000
+        private const val DEB_READ_TIMEOUT_MS = 180_000
 
         // clang++ / C++17 stack — dpkg resolves order; missing index entries are skipped.
         private val NEED = listOf(
@@ -85,7 +85,9 @@ class CppInstaller(
                     out.delete()
                 }
                 log.appendLine("GET ${meta.filename}")
-                downloadToFile("$BASE/${meta.filename}", out)
+                downloadToFile("$BASE/${meta.filename}", out, expected)
+                // SecureHttp verifies the .part file before the atomic move;
+                // verify the destination once more at the dpkg boundary.
                 val problem = PackageIntegrity.verify(out, expected)
                 if (problem != null) {
                     out.delete()
@@ -158,42 +160,22 @@ class CppInstaller(
     }
 
     private fun downloadPackagesIndex(): String {
-        val conn = (URL(PACKAGES_GZ).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 30_000
-            readTimeout = 60_000
-            instanceFollowRedirects = true
-            requestMethod = "GET"
-            setRequestProperty("User-Agent", "NexusStudio/1.0")
-        }
-        try {
-            if (conn.responseCode !in 200..299) {
-                throw IllegalStateException("Packages.gz HTTP ${conn.responseCode}")
-            }
-            return GZIPInputStream(conn.inputStream).bufferedReader().use { it.readText() }
-        } finally {
-            conn.disconnect()
+        return SecureHttp.request(
+            PACKAGES_GZ,
+            CONNECT_TIMEOUT_MS,
+            INDEX_READ_TIMEOUT_MS
+        ) { conn ->
+            GZIPInputStream(conn.inputStream).bufferedReader().use { it.readText() }
         }
     }
 
-    private fun downloadToFile(url: String, out: File) {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 30_000
-            readTimeout = 180_000
-            instanceFollowRedirects = true
-            requestMethod = "GET"
-            setRequestProperty("User-Agent", "NexusStudio/1.0")
-        }
-        try {
-            if (conn.responseCode !in 200..299) {
-                throw IllegalStateException("HTTP ${conn.responseCode} for $url")
-            }
-            conn.inputStream.use { input ->
-                FileOutputStream(out).use { output ->
-                    input.copyTo(output)
-                }
-            }
-        } finally {
-            conn.disconnect()
-        }
+    private fun downloadToFile(url: String, out: File, expectedSha256: String) {
+        SecureHttp.downloadToFile(
+            url,
+            out,
+            expectedSha256,
+            CONNECT_TIMEOUT_MS,
+            DEB_READ_TIMEOUT_MS
+        )
     }
 }

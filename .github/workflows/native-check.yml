@@ -83,4 +83,15 @@ jobs:
             chmod +x android/gradlew
           fi
           cd android
-          ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest --no-daemon --console=plain
+          if ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest --no-daemon --console=plain > /tmp/nexus-native.log 2>&1; then
+            rc=0
+          else
+            rc=$?
+          fi
+          if [ "$rc" -ne 0 ]; then
+            echo "::error title=native gradle failed::$(tr '\r' '\n' < /tmp/nexus-native.log | grep -Ei 'e:|error:|fail|exception|compilation|unresolved|cannot|no such' | grep -v 'Deeplink|FlutterPluginUtils' | head -40 | tr '\n' '|' | cut -c1-3500 || true)"
+            tail -100 /tmp/nexus-native.log
+          else
+            tail -40 /tmp/nexus-native.log
+          fi
+          exit "$rc"
