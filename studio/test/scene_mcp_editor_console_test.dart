@@ -239,8 +239,7 @@ void main() {
     final edit = SceneEditController()..bindDoc(const SceneDoc(name: 'sceneA', nodes: [
       SceneNode(id: 'a', type: 'sprite', name: 'A', x: 1, y: 2),
     ]));
-    final docA = edit.doc!;
-    final sceneABefore = jsonEncode(docA.toJson());
+    final sceneABefore = jsonEncode(edit.doc!.toJson());
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SceneMcpConsole(controller: edit))));
 
     Future<void> send(Map<String, Object?> request) async {
@@ -261,6 +260,9 @@ void main() {
     expect(edit.dirty, isTrue);
     final sceneAAfter = jsonEncode(edit.doc!.toJson());
     expect(sceneAAfter, isNot(sceneABefore));
+    // The document actually bound when the switch happens — post-switch
+    // calls must never mutate this object (guards in-place mutation too).
+    final docA = edit.doc!;
 
     // Scene switch: the tab rebinds the SAME controller to the new document,
     // exactly like SceneEditController.bindDoc does after a scene load.
@@ -271,11 +273,14 @@ void main() {
     expect(edit.redoCount, 0);
     expect(edit.dirty, isFalse);
     final sceneBBefore = jsonEncode(edit.doc!.toJson());
+    final docB = edit.doc!;
 
     // A stale request naming scene A's node must fail against scene B and
-    // leave scene B byte-identical.
+    // leave scene B byte-identical (no new document instance either).
     await send(move('a'));
     expect(transcript(), contains('missing_node'));
+    expect(identical(edit.doc, docB), isTrue,
+        reason: 'a failed call must not commit a new document');
     expect(jsonEncode(edit.doc!.toJson()), sceneBBefore);
     expect(edit.undoCount, 0);
     expect(edit.dirty, isFalse);
