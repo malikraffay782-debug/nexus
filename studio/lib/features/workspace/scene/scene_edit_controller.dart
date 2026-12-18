@@ -19,6 +19,15 @@ class SceneEditController extends ChangeNotifier {
   int? editPointIndex;
   bool dirty = false;
 
+  /// True while an async scene load/reload is in flight (set by the scene
+  /// tab around `_service.load`). While set, [executeTool] rejects with a
+  /// `scene_busy` error: applying a mutation to the outgoing document would
+  /// be silently wiped by the trailing `bindDoc`, so it must fail loudly
+  /// instead. The tab clears it before binding the newly loaded document
+  /// (its notification flushes the bridge queue, which must see an unlocked
+  /// editor).
+  bool mutationLocked = false;
+
   /// True while a corner or the rotate handle owns the pointer.
   /// Stops the body-drag recognizer from also translating the node.
   bool poseDrag = false;
@@ -77,6 +86,17 @@ class SceneEditController extends ChangeNotifier {
     String toolName,
     Map<String, Object?> args,
   ) {
+    // Async scene load in flight (project/scene switch, reload): the doc is
+    // about to be replaced, so any mutation would be silently discarded by
+    // the trailing bindDoc. Reject explicitly instead of losing the edit.
+    if (mutationLocked) {
+      return SceneToolRegistry.errorResponse(
+        const SceneCommandError(
+          'scene_busy',
+          'scene load in flight; tool mutations are paused until it completes',
+        ),
+      );
+    }
     final doc = _doc;
     if (doc == null) {
       return SceneToolRegistry.errorResponse(

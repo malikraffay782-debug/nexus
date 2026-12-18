@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nexus_studio/features/workspace/scene/scene_code_bridge.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_edit_controller.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_mcp_adapter.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_model.dart';
@@ -558,6 +559,96 @@ void main() {
         reason: 'short-height console must not overflow');
 
     // Clean dispose of console + tab: nothing may throw on teardown.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('MCP mutation during an in-flight scene load fails busy and never corrupts the new scene',
+      (tester) async {
+    final projectDir = Directory.systemTemp.createTempSync('nexus_mcp_busy_');
+    addTearDown(() {
+      try {
+        projectDir.deleteSync(recursive: true);
+      } catch (_) {}
+    });
+    Directory('${projectDir.path}/scenes').createSync(recursive: true);
+    // Sorted listing loads a.json first — deterministic starting scene.
+    final docA = SceneDoc(name: 'a', nodes: const [
+      SceneNode(id: 'node_a', type: 'sprite', name: 'A', x: 1, y: 2),
+    ]);
+    final docB = SceneDoc(name: 'b', nodes: const [
+      SceneNode(id: 'node_b', type: 'sprite', name: 'B', x: 3, y: 4),
+    ]);
+    File('${projectDir.path}/scenes/a.json').writeAsStringSync(docA.encodePretty());
+    File('${projectDir.path}/scenes/b.json').writeAsStringSync(docB.encodePretty());
+
+    // Phone chrome, like the other tab-level tests.
+    tester.view.physicalSize = const Size(1080, 1920);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
+
+    final bridge = SceneBridgeController();
+    addTearDown(bridge.dispose);
+
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: WorkspaceSceneTab(
+      projectPath: projectDir.path,
+      bridge: bridge,
+      initialRenderMode: 'soft',
+    ))));
+    await ioCycles(tester); // a.json loads first (sorted listing)
+    expect(find.text('MCP console'), findsOneWidget);
+    await tester.tap(find.text('MCP console'));
+    await tester.pumpAndSettle();
+
+    Future<void> send(Map<String, Object?> request) async {
+      await tester.enterText(
+          find.byKey(const Key('mcp_request')), jsonEncode(request));
+      tester.testTextInput.hide();
+      await tester.tap(find.text('Send'));
+      await tester.pump();
+    }
+
+    String transcript() =>
+        tester.widget<SelectableText>(find.byKey(const Key('mcp_transcript'))).data ?? '';
+
+    final epochBefore = bridge.epoch;
+
+    // Switch scenes: the async load is now in flight (real I/O cannot
+    // complete outside ioCycles) and the epoch advances at switch start.
+    await tester.tap(find.widgetWithText(ChoiceChip, 'b'));
+    await tester.pump();
+    expect(bridge.epoch, epochBefore + 1,
+        reason: 'scene switch must advance the bridge epoch');
+
+    // An MCP mutation during the in-flight load fails loudly instead of
+    // landing on scene a and being wiped by the trailing bindDoc.
+    await send(move('node_a'));
+    expect(transcript(), contains('scene_busy'));
+    expect(transcript(), isNot(contains('move_node ok')));
+    expect(find.byIcon(Icons.circle), findsNothing,
+        reason: 'nothing may be applied to the stale document (no dirty dot)');
+
+    // The load completes: scene b binds intact — node_a gone, node_b
+    // untouched — and the lock is released (a follow-up mutation works).
+    await ioCycles(tester);
+    await tester.tap(find.text('Clear'));
+    await tester.pump();
+    expect(transcript(), isEmpty);
+    await tester.tap(find.text('get_scene_summary'));
+    await tester.tap(find.text('Send'));
+    await tester.pump();
+    expect(transcript(), contains('"name":"b"'));
+    expect(transcript(), contains('"nodeCount":1'));
+    expect(transcript(), contains('node_b'));
+    expect(transcript(), isNot(contains('node_a')),
+        reason: 'scene b must not contain scene a\'s node');
+
+    // Lock released: the same mutation now succeeds and marks the doc dirty.
+    await send(move('node_b'));
+    expect(transcript(), contains('move_node ok'));
+    expect(find.byIcon(Icons.circle), findsOneWidget);
+
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
