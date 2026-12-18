@@ -111,18 +111,16 @@ class RuntimePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamHandl
     }
 
     private val outputLock = Any()
-    private val pendingStdout = StringBuilder()
-    private val pendingStderr = StringBuilder()
+    private val pendingStdout = BoundedOutputBuffer()
+    private val pendingStderr = BoundedOutputBuffer()
     @Volatile private var outputFlushScheduled = false
 
     private val flushOutputRunnable = Runnable {
         val outText: String
         val errText: String
         synchronized(outputLock) {
-            outText = pendingStdout.toString()
-            errText = pendingStderr.toString()
-            pendingStdout.setLength(0)
-            pendingStderr.setLength(0)
+            outText = pendingStdout.drain()
+            errText = pendingStderr.drain()
             outputFlushScheduled = false
         }
         if (destroyed) return@Runnable
@@ -144,9 +142,7 @@ class RuntimePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamHandl
         val schedule: Boolean
         synchronized(outputLock) {
             val target = if (streamName == "stderr") pendingStderr else pendingStdout
-            if (target.length < 65_536) {
-                target.append(chunk)
-            }
+            target.append(chunk)
             flushNow = target.length >= 4_096
             schedule = !outputFlushScheduled
             if (schedule) outputFlushScheduled = true
@@ -162,8 +158,8 @@ class RuntimePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamHandl
     private fun clearOutputQueue() {
         synchronized(outputLock) {
             mainHandler.removeCallbacks(flushOutputRunnable)
-            pendingStdout.setLength(0)
-            pendingStderr.setLength(0)
+            pendingStdout.clear()
+            pendingStderr.clear()
             outputFlushScheduled = false
         }
     }
