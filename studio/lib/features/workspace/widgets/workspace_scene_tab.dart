@@ -19,6 +19,7 @@ import '../scene/scene_project.dart';
 import '../scene/scene_service.dart';
 import '../scene/scene_sprite_cache.dart';
 import 'scene_file_strip.dart';
+import 'scene_mcp_console.dart';
 import 'scene_phone_inspector.dart';
 import 'scene_points_pad.dart';
 import 'scene_node_list.dart';
@@ -58,6 +59,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   String? _error;
   bool _loading = true;
   bool _saving = false;
+  bool _consoleOpen = false;
 
   /// Play preview (ticker / steer / Soft↔NDC) — see [ScenePlayController].
   late final ScenePlayController _play;
@@ -763,6 +765,15 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
               onAddSprite: () => _edit.addNode(type: SceneNodeTypes.sprite),
               onAddCamera: () => _edit.addNode(type: SceneNodeTypes.camera),
             ),
+            if (_doc != null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: () => setState(() => _consoleOpen = !_consoleOpen),
+                  icon: const Icon(Icons.terminal),
+                  label: Text(_consoleOpen ? 'Close MCP console' : 'MCP console'),
+                ),
+              ),
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.all(8),
@@ -771,6 +782,8 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
             Expanded(
               child: _doc == null
                   ? _emptyScenes(scheme)
+                  : _consoleOpen
+                      ? SceneMcpConsole(controller: _edit)
                   : LayoutBuilder(
                       builder: (context, constraints) {
                         // Side-by-side only when both axes have room; else stack.
