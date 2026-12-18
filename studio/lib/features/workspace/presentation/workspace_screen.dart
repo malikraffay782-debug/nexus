@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../projects/application/projects_providers.dart';
+import '../../projects/data/project_exporter.dart';
 import '../../projects/domain/project.dart';
 import '../widgets/run_guard.dart';
 import '../widgets/file_tree_panel.dart';
@@ -168,6 +169,20 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
     super.dispose();
   }
 
+  Future<void> _exportProject(Project project) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final count = await ProjectExporter.exportAndShare(project);
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(content: Text('Share sheet opened ($count files zipped)')),
+      );
+    } on ProjectExportException catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
   void _flushBridgePending() {
     if (_bridgePending.isEmpty) return;
     final text = _bridgePending.toString();
@@ -265,6 +280,11 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
               appBar: AppBar(
                 title: Text(project.name, overflow: TextOverflow.ellipsis),
                 actions: [
+                  IconButton(
+                    tooltip: 'Export project (zip)',
+                    icon: const Icon(Icons.ios_share),
+                    onPressed: () => _exportProject(project),
+                  ),
                   IconButton(
                     tooltip: 'Project settings',
                     icon: const Icon(Icons.tune),
