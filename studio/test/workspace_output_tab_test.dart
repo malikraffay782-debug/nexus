@@ -46,6 +46,29 @@ void main() {
     expect(find.text('boom'), findsOneWidget);
     expect(find.text('exit 1'), findsOneWidget);
   });
+  testWidgets('Clear output is disabled while the run is stopping',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: WorkspaceOutputTab(
+            state: const RunSessionState(
+              phase: RunPhase.stopping,
+              stdout: 'partial output',
+            ),
+            onStop: () {},
+            onClear: () {},
+          ),
+        ),
+      ),
+    );
+
+    final clear = tester.widget<IconButton>(
+      find.widgetWithIcon(IconButton, Icons.delete_outline),
+    );
+    expect(clear.onPressed, isNull);
+  });
+
   test('parseColoredSpans auto-colors plain scene, bridge, and error lines',
       () {
     const base = TextStyle(color: Colors.white);

@@ -380,6 +380,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   /// GPU preview failed (native error / no plugin): drop back to the CPU
   /// preview and tell the user, instead of a blank texture or an error loop.
   void _gpuFailed(String reason) {
+    _gpuStarting = false;
     _teardownGpu();
     if (!mounted) return;
     setState(() {});
@@ -401,8 +402,11 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     final want = mode == SceneStageMode.ndc
         ? SceneProjectMode.ndc
         : SceneProjectMode.soft;
-    if (_gpuEnabled) {
+    if (_gpuEnabled || _gpuStarting) {
+      // Invalidate a pending initialize too: a stop request may complete while
+      // gl.initialize is still awaiting the native texture allocation.
       _teardownGpu();
+      _gpuStarting = false;
       if (mounted) setState(() {});
     }
     // Notifies the stage painter; no-op when the mode did not change.
@@ -434,9 +438,11 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       if (err != null && identical(_gl, gl)) _gpuFailed(err);
     } catch (e) {
       gl.dispose();
-      _gpuFailed(SceneGlController.describeError(e));
+      if (gen == _gpuGen) {
+        _gpuFailed(SceneGlController.describeError(e));
+      }
     } finally {
-      _gpuStarting = false;
+      if (gen == _gpuGen) _gpuStarting = false;
     }
   }
 
