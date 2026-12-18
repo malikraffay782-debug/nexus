@@ -48,6 +48,8 @@ class AptSourcesTest {
         assertFalse(AptSources.isHttpsSource("deb file:/opt/repo stable main"))
         assertFalse(AptSources.isHttpsSource("deb stable main"))
         assertFalse(AptSources.isHttpsSource("deb https:// stable main"))
+        assertFalse(AptSources.isHttpsSource("deb https://user@packages.termux.dev/apt stable main"))
+        assertFalse(AptSources.isHttpsSource("deb https://packages.termux.dev/apt stable"))
         assertFalse(AptSources.isHttpsSource("https://packages.termux.dev/apt/termux-main stable main"))
         assertFalse(AptSources.isHttpsSource(""))
         assertFalse(AptSources.isHttpsSource("   "))

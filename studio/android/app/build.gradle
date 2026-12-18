@@ -18,6 +18,12 @@ android {
         jvmTarget = "17"
     }
 
+    // AGP 9 no longer generates BuildConfig by default. MainActivity uses
+    // BuildConfig.DEBUG to keep the GL spike native plugin out of release.
+    buildFeatures {
+        buildConfig = true
+    }
+
     // Debug keystore is committed for CI/local debug installs only.
     // Release must use private secrets (or explicitly opt into debug signing).
     signingConfigs {
@@ -51,9 +57,11 @@ android {
 
     buildTypes {
         debug {
+            isDebuggable = true
             signingConfig = signingConfigs.debug
         }
         release {
+            isDebuggable = false
             // Prefer real release secrets; allow debug keystore only when opted in.
             if (System.getenv("NEXUS_RELEASE_STORE_FILE") != null) {
                 signingConfig = signingConfigs.release

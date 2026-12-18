@@ -171,7 +171,12 @@ class PackageManager(
               local src="${'$'}1"
               echo "Using sources: ${'$'}src"
               printf '%s\n' "${'$'}src" > "${'$'}PREFIX/etc/apt/sources.list"
-              apt-get update -y
+              apt-get update -y \
+                -o APT::Get::AllowUnauthenticated=false \
+                -o Acquire::AllowInsecureRepositories=false \
+                -o Acquire::https::Verify-Peer=true \
+                -o Acquire::https::Verify-Host=true \
+                -o Acquire::Retries=0
             }
 
             if ! command -v apt-get >/dev/null 2>&1; then
@@ -251,9 +256,17 @@ class PackageManager(
                 export SSL_CERT_FILE="${'$'}PREFIX/etc/tls/cert.pem"
                 export CURL_CA_BUNDLE="${'$'}PREFIX/etc/tls/cert.pem"
                 if command -v apt-get >/dev/null 2>&1; then
-                  apt-get install -y --allow-downgrades $quoted
+                  apt-get install -y \
+                    -o APT::Get::AllowUnauthenticated=false \
+                    -o Acquire::AllowInsecureRepositories=false \
+                    -o Acquire::https::Verify-Peer=true \
+                    -o Acquire::https::Verify-Host=true $quoted
                 elif command -v pkg >/dev/null 2>&1; then
-                  pkg install -y $quoted
+                  pkg -o APT::Get::AllowUnauthenticated=false \
+                    -o Acquire::AllowInsecureRepositories=false \
+                    -o Acquire::https::Verify-Peer=true \
+                    -o Acquire::https::Verify-Host=true \
+                    install -y $quoted
                 else
                   echo "Neither apt-get nor pkg found" >&2
                   exit 127
@@ -279,84 +292,7 @@ class PackageManager(
     fun install(packageName: String): InstallResult = install(listOf(packageName))
 
 
-    private fun offlinePythonScript(): String {
-        return """
-            export PATH="${'$'}PREFIX/bin:/bin:/usr/bin:${'$'}PATH"
-            export LD_LIBRARY_PATH="${'$'}PREFIX/lib:/lib"
-            export SSL_CERT_FILE="${'$'}PREFIX/etc/tls/cert.pem"
-            export CURL_CA_BUNDLE="${'$'}PREFIX/etc/tls/cert.pem"
-            set -e
-            mkdir -p /tmp/nexus-debs
-            cd /tmp/nexus-debs
-            BASE="https://packages-cf.termux.dev/apt/termux-main"
-            echo "Fetching Packages index via curl..."
-            curl -fsSL "${'$'}BASE/dists/stable/main/binary-aarch64/Packages.gz" -o Packages.gz
-            gzip -dc Packages.gz > Packages
-
-            # Fail closed: every deb must match the SHA256 declared by the index,
-            # otherwise the guest-curl fallback would bypass host-side verification.
-            sha256_of() {
-              if command -v sha256sum >/dev/null 2>&1; then
-                sha256sum "${'$'}1" | awk '{print ${'$'}1}'
-              elif command -v shasum >/dev/null 2>&1; then
-                shasum -a 256 "${'$'}1" | awk '{print ${'$'}1}'
-              else
-                return 127
-              fi
-            }
-
-            NEED="openssl3 openssl zlib python libandroid-posix-semaphore libandroid-support libbz2 libcrypt libexpat libffi liblzma libsqlite ncurses ncurses-ui-libs readline gdbm zstd"
-            for p in ${'$'}NEED; do
-              entry=${'$'}(awk -v pkg="${'$'}p" '
-                /^${'$'}/ { if (found) exit; next }
-                ${'$'}1=="Package:" { if (found) exit; if (${'$'}2==pkg) found=1; next }
-                found && ${'$'}1=="Filename:" {fn=${'$'}2}
-                found && ${'$'}1=="SHA256:" {sha=${'$'}2}
-                END { print fn " " sha }
-              ' Packages)
-              fn=${'$'}{entry%% *}
-              want=${'$'}{entry#* }
-              if [ -z "${'$'}fn" ]; then
-                echo "skip ${'$'}p (no Filename)"
-                continue
-              fi
-              if [ -z "${'$'}want" ] || [ "${'$'}{#want}" -ne 64 ]; then
-                echo "refusing ${'$'}p: no SHA256 in Packages index" >&2
-                exit 1
-              fi
-              echo "Downloading ${'$'}fn"
-              curl -fsSL "${'$'}BASE/${'$'}fn" -o "$(basename "${'$'}fn")" || {
-                echo "download failed: ${'$'}fn" >&2
-                exit 1
-              }
-              got=${'$'}(sha256_of "$(basename "${'$'}fn")") || {
-                echo "no sha256 tool available, refusing to install unverified deb" >&2
-                exit 1
-              }
-              want_lc=${'$'}(printf '%s' "${'$'}want" | tr 'A-F' 'a-f')
-              if [ "${'$'}got" != "${'$'}want_lc" ]; then
-                echo "SHA256 mismatch: ${'$'}fn" >&2
-                rm -f "$(basename "${'$'}fn")"
-                exit 1
-              fi
-            done
-            echo "Installing debs..."
-            for pdeb in /tmp/nexus-debs/openssl3_*.deb /tmp/nexus-debs/openssl_*.deb; do
-              [ -f "${'$'}pdeb" ] && dpkg -i "${'$'}pdeb" 2>>/tmp/dpkg.err || true
-              dpkg --configure -a 2>>/tmp/dpkg.err || true
-            done
-            dpkg -i /tmp/nexus-debs/*.deb 2>>/tmp/dpkg.err || true
-            dpkg --configure -a 2>>/tmp/dpkg.err || true
-            if command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1; then
-              echo "PYTHON_OK"
-              python3 --version 2>/dev/null || python --version
-              exit 0
-            fi
-            echo "python missing after offline install" >&2
-            tail -30 /tmp/dpkg.err 2>/dev/null >&2 || true
-            exit 1
-        """.trimIndent()
-    }
+    private fun offlinePythonScript(): String = OfflinePythonScript.script
 
     fun isInstalled(packageName: String): Boolean {
         if (validateName(packageName) != null) return false
