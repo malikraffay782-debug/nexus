@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_edit_controller.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_mcp_adapter.dart';
@@ -44,7 +44,6 @@ void main() {
   });
 
   testWidgets('phone console samples, mutation, undo and disposal', (tester) async {
-    try {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final edit = SceneEditController()..bindDoc(const SceneDoc(name: 'test', nodes: [
@@ -74,10 +73,5 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     edit.dispose();
-    } catch (error, stack) {
-      // Keep test diagnostics visible in the CI summary.
-      print('Error details: $error $stack');
-      rethrow;
-    }
   });
 }
