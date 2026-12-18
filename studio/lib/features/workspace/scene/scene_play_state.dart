@@ -42,15 +42,16 @@ class SceneTriggerEvent {
 
 /// Runtime play pose — never writes scene JSON / [SceneDoc].
 ///
-/// Holds a copy of node XY + player Z (+ velocities). [update] integrates
-/// steer with real [dt] (clamped). Releasing the stick leaves the Player
-/// where it stopped (no snap-back to the authored pose).
+/// Holds runtime XYZ for non-camera nodes plus Player velocities. [update]
+/// integrates steer with real [dt] (clamped). Releasing the stick leaves the
+/// Player where it stopped (no snap-back to the authored pose).
 class ScenePlayState {
   ScenePlayState._({
     required this.stageW,
     required this.stageH,
     required Map<String, Offset> positions,
     required Map<String, Offset> velocities,
+    required Map<String, double> zPositions,
     required this.playerId,
     required this.playerW,
     required this.playerH,
@@ -60,6 +61,7 @@ class ScenePlayState {
     required this.playerAuthoredZ,
   })  : _positions = positions,
         _velocities = velocities,
+        _zPositions = zPositions,
         _playerZ = playerZ,
         _playerZVel = playerZVel;
 
@@ -67,6 +69,7 @@ class ScenePlayState {
   factory ScenePlayState.fromDoc(SceneDoc doc) {
     final positions = <String, Offset>{};
     final velocities = <String, Offset>{};
+    final zPositions = <String, double>{};
     String? playerId;
     var playerW = 64.0;
     var playerH = 64.0;
@@ -79,6 +82,7 @@ class ScenePlayState {
       if (n.isCamera) continue;
       positions[n.id] = Offset(n.x, n.y);
       velocities[n.id] = Offset.zero;
+      zPositions[n.id] = n.z;
       if (playerId == null && n.name.toLowerCase() == 'player') {
         playerId = n.id;
         playerW = n.w > 0 ? n.w : 64.0;
@@ -94,6 +98,7 @@ class ScenePlayState {
       stageH: doc.height.toDouble(),
       positions: positions,
       velocities: velocities,
+      zPositions: zPositions,
       playerId: playerId,
       playerW: playerW,
       playerH: playerH,
@@ -120,16 +125,17 @@ class ScenePlayState {
 
   final Map<String, Offset> _positions;
   final Map<String, Offset> _velocities;
+  final Map<String, double> _zPositions;
   double _playerZ;
   double _playerZVel;
 
   /// Previous physics state for interpolation (captured each step).
-  /// Reused map — no per-step allocation on the play loop (2 GB).
+  /// Reused maps — no per-step allocation on the play loop (2 GB).
   final Map<String, Offset> _prevPositions = <String, Offset>{};
-  double _prevPlayerZ = 0.0;
+  final Map<String, double> _prevZPositions = <String, double>{};
 
   /// Interpolation alpha [0, 1] where 0 = prev state, 1 = curr state.
-  double _interpAlpha = 0;
+  double _interpAlpha = 1.0;
 
   /// Trigger node ids the player footprint overlaps this frame.
   final Set<String> _insideTriggers = {};
@@ -152,7 +158,7 @@ class ScenePlayState {
   bool isCollected(String nodeId) => _collectedIds.contains(nodeId);
 
   Offset? _spawnPos;
-  double _spawnZ = 0.0;
+  double? _spawnZ;
 
   /// Max simulation step (avoids huge jumps after a hitch). ~1/20 s.
   static const double maxDt = 1.0 / 20.0;
@@ -191,7 +197,10 @@ class ScenePlayState {
     if (id == null) return;
     final pos = Offset(ckpt.x, ckpt.y);
     _positions[id] = pos;
+    _prevPositions[id] = pos;
     _playerZ = ckpt.z.clamp(zMin, zMax);
+    _zPositions[id] = _playerZ;
+    _prevZPositions[id] = _playerZ;
     _velocities[id] = Offset.zero;
     _playerZVel = 0;
     _checkpointPos = pos;
@@ -223,11 +232,23 @@ class ScenePlayState {
     }
     targetId ??= playerId;
     if (targetId == null) return;
-    _positions[targetId] = Offset(x, y);
+
+    final position = Offset(x, y);
+    _positions[targetId] = position;
+    // Scripted moves are teleports, not physics steps: render the new pose
+    // immediately instead of interpolating from a stale prior snapshot.
+    _prevPositions[targetId] = position;
     _velocities[targetId] = Offset.zero;
-    if (targetId == playerId && z != null && z.isFinite) {
-      _playerZ = z.clamp(zMin, zMax);
-      _playerZVel = 0;
+
+    if (z != null && z.isFinite) {
+      final nextZ =
+          targetId == playerId ? z.clamp(zMin, zMax).toDouble() : z;
+      _zPositions[targetId] = nextZ;
+      _prevZPositions[targetId] = nextZ;
+      if (targetId == playerId) {
+        _playerZ = nextZ;
+        _playerZVel = 0;
+      }
     }
   }
 
@@ -242,8 +263,11 @@ class ScenePlayState {
       restoreCheckpoint();
     } else if (_spawnPos != null) {
       _positions[id] = _spawnPos!;
+      _prevPositions[id] = _spawnPos!;
       _velocities[id] = Offset.zero;
-      _playerZ = _spawnZ;
+      _playerZ = _spawnZ ?? _playerZ;
+      _zPositions[id] = _playerZ;
+      _prevZPositions[id] = _playerZ;
       _playerZVel = 0;
     }
   }
@@ -270,7 +294,10 @@ class ScenePlayState {
     final cp = _checkpointPos;
     if (id == null || cp == null) return;
     _positions[id] = cp;
+    _prevPositions[id] = cp;
     _playerZ = _checkpointZ ?? _playerZ;
+    _zPositions[id] = _playerZ;
+    _prevZPositions[id] = _playerZ;
     _velocities[id] = Offset.zero;
     _playerZVel = 0;
   }
@@ -290,33 +317,32 @@ class ScenePlayState {
     final curr = _positions[n.id];
     final prev = _prevPositions[n.id];
     if (curr == null || prev == null) return Offset.zero;
-    if (_interpAlpha <= 0.0) return Offset(curr.dx - n.x, curr.dy - n.y);
-    final t = _interpAlpha;
+    final t = _interpAlpha.clamp(0.0, 1.0);
     return Offset(
       prev.dx + (curr.dx - prev.dx) * t - n.x,
       prev.dy + (curr.dy - prev.dy) * t - n.y,
     );
   }
 
-  /// Runtime Z offset for drawing/projection (Player only, interpolated).
+  /// Runtime Z offset for drawing/projection (interpolated for every node).
   double runtimeZOffset(SceneNode n) {
-    if (playerId == null || n.id != playerId) return 0;
-    final t = _interpAlpha;
-    if (t <= 0.0) return _playerZ - playerAuthoredZ;
-    return (_prevPlayerZ + (_playerZ - _prevPlayerZ) * t) - playerAuthoredZ;
+    if (n.isCamera) return 0;
+    return worldZ(n) - n.z;
   }
 
-  /// World Z for a node during play (Player uses interpolated Z).
+  /// Runtime world Z for any movable node; Player Z is kept in sync with the
+  /// physics field while other nodes use the same interpolation maps.
   double worldZ(SceneNode n) {
-    if (playerId != null && n.id == playerId) {
-      final t = _interpAlpha;
-      if (t <= 0.0) return _playerZ;
-      return _prevPlayerZ + (_playerZ - _prevPlayerZ) * t;
-    }
-    return n.z;
+    if (n.isCamera) return n.z;
+    final curr = _zPositions[n.id];
+    if (curr == null) return n.z;
+    final prev = _prevZPositions[n.id];
+    if (prev == null) return curr;
+    final t = _interpAlpha.clamp(0.0, 1.0);
+    return prev + (curr - prev) * t;
   }
 
-  /// Center of the Player sprite in stage space, or null.
+  /// Center of the Player sprite in stage space (interpolated to match render).
   Offset? playerCenter(SceneDoc doc) {
     final id = playerId;
     if (id == null) return null;
@@ -328,8 +354,8 @@ class ScenePlayState {
       }
     }
     if (node == null) return null;
-    final p = positionOf(id);
-    return Offset(p.dx + node.w * 0.5, p.dy + node.h * 0.5);
+    final off = runtimeOffset(node);
+    return Offset(node.x + off.dx + node.w * 0.5, node.y + off.dy + node.h * 0.5);
   }
 
   /// Set interpolation alpha for smooth rendering [0, 1].
@@ -349,7 +375,9 @@ class ScenePlayState {
     _prevPositions
       ..clear()
       ..addAll(_positions);
-    _prevPlayerZ = _playerZ;
+    _prevZPositions
+      ..clear()
+      ..addAll(_zPositions);
 
     final id = playerId;
     if (id == null) return;
@@ -382,7 +410,10 @@ class ScenePlayState {
 
     final prev = pos;
     final prevZ = _playerZ;
+    // Capture the spawn pose once, XY and Z together — respawn without a
+    // checkpoint must restore the authored Z, not snap to 0.
     _spawnPos ??= pos;
+    _spawnZ ??= _playerZ;
     if (gravity > 0) {
       if (jump && _isGrounded) {
         vel = Offset(vel.dx, -jumpSpeed);
@@ -479,6 +510,7 @@ class ScenePlayState {
 
     _positions[id] = pos;
     _velocities[id] = vel;
+    _zPositions[id] = _playerZ;
     if (doc != null) {
       _scanTriggers(doc, id, pos.dx, pos.dy, playerW, playerH, _playerZ);
     } else {
@@ -530,8 +562,11 @@ class ScenePlayState {
           restoreCheckpoint();
         } else if (_spawnPos != null) {
           _positions[playerId] = _spawnPos!;
+          _prevPositions[playerId] = _spawnPos!;
           _velocities[playerId] = Offset.zero;
-          _playerZ = _spawnZ;
+          _playerZ = _spawnZ ?? _playerZ;
+          _zPositions[playerId] = _playerZ;
+          _prevZPositions[playerId] = _playerZ;
           _playerZVel = 0;
         }
       }
@@ -547,13 +582,19 @@ class ScenePlayState {
     double pz,
     SceneNode o,
   ) {
-    if (px + pw <= o.x || o.x + o.w <= px) return false;
-    if (py + ph <= o.y || o.y + o.h <= py) return false;
+    // Collision uses current runtime coordinates (not the render interpolation
+    // snapshot), so scripted moves and moving hazards/solids take effect now.
+    final position = _positions[o.id] ?? Offset(o.x, o.y);
+    final oX = position.dx;
+    final oY = position.dy;
+    final oZ = _zPositions[o.id] ?? o.z;
+    if (px + pw <= oX || oX + o.w <= px) return false;
+    if (py + ph <= oY || oY + o.h <= py) return false;
     final pZ0 = pz - playerHalfZ;
     final pZ1 = pz + playerHalfZ;
     final half = (o.zDepth.isFinite && o.zDepth > 1e-3) ? o.zDepth * 0.5 : 16.0;
-    final oZ0 = o.z - half;
-    final oZ1 = o.z + half;
+    final oZ0 = oZ - half;
+    final oZ1 = oZ + half;
     if (pZ1 <= oZ0 || oZ1 <= pZ0) return false;
     return true;
   }

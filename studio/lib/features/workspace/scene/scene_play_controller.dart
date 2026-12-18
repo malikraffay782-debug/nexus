@@ -323,28 +323,28 @@ class ScenePlayController extends ChangeNotifier {
       _lastElapsed = elapsed;
 
       // Fixed timestep physics (60 Hz) for deterministic simulation.
+      final t = elapsed.inMilliseconds / 1000.0;
+      final ps = _playState;
+      final doc = _playDoc;
+      var hadTrigger = false;
+
       _accumulator += rawDt;
       const fixedDt = 1.0 / 60.0;
       int steps = 0;
       while (_accumulator >= fixedDt && steps < 5) {
         final doJump = _jumpQueued;
         _jumpQueued = false;
-        _playState?.update(fixedDt, _steer, _steerZ, _playDoc, doJump);
+        ps?.update(fixedDt, _steer, _steerZ, doc, doJump);
+        if (ps != null && doc != null) {
+          if (_collectTriggerEvents(ps, doc, t)) hadTrigger = true;
+        }
         _accumulator -= fixedDt;
         steps++;
       }
 
       // Interpolation alpha for smooth rendering between physics frames.
       final alpha = _accumulator / fixedDt;
-      _playState?.setInterpolation(alpha);
-
-      final t = elapsed.inMilliseconds / 1000.0;
-      final ps = _playState;
-      final doc = _playDoc;
-      var hadTrigger = false;
-      if (ps != null && doc != null) {
-        hadTrigger = _collectTriggerEvents(ps, doc, t);
-      }
+      ps?.setInterpolation(alpha);
       // ~30 fps paint throttle for 2 GB phones; physics still 60 Hz.
       // Trigger edges always notify so enter/exit HUD stays instant.
       if ((t - playTime.value).abs() < 1 / 30 && !hadTrigger) return;

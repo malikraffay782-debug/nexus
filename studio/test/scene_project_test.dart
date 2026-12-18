@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_model.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_project.dart';
@@ -265,11 +267,12 @@ void main() {
       expect(sw, lessThan(sn));
     });
 
-    test('at FOV 60 scale matches legacy softRef/depth roughly', () {
+    test('scale matches the vertical NDC pixel-per-unit factor', () {
       final c = cam(fov: 60);
-      final depth = c.softRef;
-      final s = SceneProject.perspectiveScale(c, depth);
-      expect(s, closeTo(1.0, 0.05));
+      const depth = 200.0;
+      final expected = stageH /
+          (2 * math.tan(c.fovDeg * math.pi / 360.0) * depth);
+      expect(SceneProject.perspectiveScale(c, depth), closeTo(expected, 1e-9));
     });
   });
 
