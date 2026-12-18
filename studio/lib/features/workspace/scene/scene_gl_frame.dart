@@ -39,6 +39,7 @@ class SceneGlFrame {
     required this.data,
     required this.nodeCount,
     required this.meshes,
+    required this.nodeIds,
     this.nodeSpriteKeys = const [],
   });
 
@@ -50,6 +51,9 @@ class SceneGlFrame {
 
   /// Mesh id table; each node record stores an index into this list.
   final List<String> meshes;
+
+  /// Node IDs in exact packed-record order (after camera/frustum/LOD filtering).
+  final List<String> nodeIds;
 
   /// Normalized sprite keys in exact packed-record order (matches Kotlin indices).
   final List<String> nodeSpriteKeys;
@@ -90,6 +94,7 @@ class SceneGlFramePacker {
   /// Reused across packs so a 30 fps preview does not build a fresh mesh
   /// table every frame (2 GB / GC budget). Cleared on each pack.
   final Map<String, int> _table = <String, int>{};
+  final List<String> _nodeIds = <String>[];
 
   /// Camera that frames the whole stage plane (z = 0) exactly.
   static SceneCamFrame fitStageCam(SceneDoc doc, {double fovDeg = 60}) {
@@ -163,6 +168,7 @@ class SceneGlFramePacker {
 
     final table = _table..clear();
     final spriteKeys = <String>[];
+    final nodeIds = _nodeIds..clear();
     var count = 0;
     // LOD scale: true on-screen pixels per stage unit at depth 1, so a node of
     // size s at depth d covers about s * lodK / d pixels. This is the same
@@ -179,7 +185,7 @@ class SceneGlFramePacker {
     }
 
     for (final node in doc.nodes) {
-      if (node.isCamera) continue;
+      if (node.isCamera || play.isCollected(node.id)) continue;
       if (count >= maxNodes) break;
 
       final w = _size(node.w);
@@ -218,6 +224,7 @@ class SceneGlFramePacker {
       _buf[o + colorOffset + 2] = (c & 0xFF) / 255.0;
       _buf[o + colorOffset + 3] = ((c >> 24) & 0xFF) / 255.0;
       _buf[o + meshOffset] = meshIndex.toDouble();
+      nodeIds.add(node.id);
       spriteKeys.add(SceneSprites.normalize(node.sprite));
       count++;
     }
@@ -226,6 +233,8 @@ class SceneGlFramePacker {
       data: Float32List.sublistView(_buf, 0, vpFloats + count * nodeStride),
       nodeCount: count,
       meshes: table.keys.toList(growable: false),
+      // Snapshot reused scratch storage; the next `pack` clears it.
+      nodeIds: nodeIds.toList(growable: false),
       nodeSpriteKeys: spriteKeys,
     );
   }
