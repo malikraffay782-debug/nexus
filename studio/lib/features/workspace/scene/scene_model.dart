@@ -170,9 +170,11 @@ class ScenePoint {
   factory ScenePoint.fromJson(Map<String, dynamic> json) {
     // NaN / Infinity from hand-edited JSON must not poison boundsOf() —
     // min/max with NaN silently returns NaN and the whole polygon dies.
-    final x = (json['x'] as num?)?.toDouble() ?? 0;
-    final y = (json['y'] as num?)?.toDouble() ?? 0;
-    return ScenePoint(x.isFinite ? x : 0, y.isFinite ? y : 0);
+    // Double literals (0.0, not 0): without a double context an int
+    // literal would widen these locals to num and fail the constructor.
+    final x = (json['x'] as num?)?.toDouble() ?? 0.0;
+    final y = (json['y'] as num?)?.toDouble() ?? 0.0;
+    return ScenePoint(x.isFinite ? x : 0.0, y.isFinite ? y : 0.0);
   }
 
   ScenePoint copyWith({double? x, double? y}) =>
@@ -402,13 +404,13 @@ class SceneNode {
     // Non-finite x/y/z/w/h (NaN / ±Infinity from corrupt JSON) fall back to
     // the authored defaults; renderers would otherwise pack NaN straight into
     // gl_Position and the CPU painter would draw nothing.
-    final rawX = (json['x'] as num?)?.toDouble() ?? 0;
-    final rawY = (json['y'] as num?)?.toDouble() ?? 0;
+    final rawX = (json['x'] as num?)?.toDouble() ?? 0.0;
+    final rawY = (json['y'] as num?)?.toDouble() ?? 0.0;
     final rawZ = (json['z'] as num?)?.toDouble() ?? defaultZ;
-    final rawW = (json['w'] as num?)?.toDouble() ?? 64;
-    final rawH = (json['h'] as num?)?.toDouble() ?? 64;
-    final px = rawX.isFinite ? rawX : 0;
-    final py = rawY.isFinite ? rawY : 0;
+    final rawW = (json['w'] as num?)?.toDouble() ?? 64.0;
+    final rawH = (json['h'] as num?)?.toDouble() ?? 64.0;
+    final px = rawX.isFinite ? rawX : 0.0;
+    final py = rawY.isFinite ? rawY : 0.0;
     final pz = rawZ.isFinite ? rawZ : defaultZ;
     final rawZd = (json['zDepth'] as num?)?.toDouble() ?? defaultZDepth;
     final zDepth = rawZd.isFinite && rawZd > 0 ? rawZd : defaultZDepth;
