@@ -63,7 +63,7 @@ void main() {
     await tester.tap(find.text('get_scene_summary')); await tester.tap(find.text('Send')); await tester.pump();
     expect(find.textContaining('nodeCount'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('mcp_request')), jsonEncode(move('a')));
-    await tester.testTextInput.hide();
+    tester.testTextInput.hide();
     await tester.tap(find.text('Send')); await tester.pump();
     expect(edit.doc!.nodes.first.x, 50);
     await tester.tap(find.text('Undo')); await tester.pump();
