@@ -21,13 +21,6 @@ class PythonInstaller(
 ) {
     data class Result(val success: Boolean, val output: String, val error: String = "")
 
-    private data class PkgMeta(
-        val name: String,
-        val filename: String,
-        val preDepends: List<String>,
-        val depends: List<String>
-    )
-
     companion object {
         private val MIRRORS = listOf(
             "https://packages.termux.dev/apt/termux-main",
@@ -81,32 +74,33 @@ class PythonInstaller(
             val (activeBase, indexText) = downloadPackagesIndex(log, deadMirrors, deadlineMs)
             log.appendLine("Using mirror: $activeBase (index size=${indexText.length})")
 
-            val indexMap = parsePackagesIndex(indexText)
+            val indexMap = DebianPackagesIndex.parse(indexText)
             val orderedPkgs = resolveDependencyOrder(NEED, indexMap)
 
-            val filenames = mutableListOf<String>()
-            val preDepTargets = linkedSetOf<String>()
+            val wanted = mutableListOf<DebianPackage>()
             for (pkg in orderedPkgs) {
                 val meta = indexMap[pkg]
                 if (meta == null) {
                     log.appendLine("skip $pkg (not in index)")
                     continue
                 }
-                filenames.add(meta.filename)
-                preDepTargets.addAll(meta.preDepends)
+                wanted.add(meta)
             }
 
-            if (filenames.none { it.contains("/python_") }) {
+            if (wanted.none { it.filename.contains("/python_") }) {
                 return Result(false, log.toString(), "python package not found in Termux index")
             }
 
-            val preDepFilenames = orderedPkgs
-                .filter { it in preDepTargets }
-                .mapNotNull { indexMap[it]?.filename?.substringAfterLast('/') }
-
-            for (fn in filenames) {
-                checkDeadline(deadlineMs, "downloading $fn")
-                val name = fn.substringAfterLast('/')
+            // Fail closed: a deb is installed only when it matches the SHA256 from the index.
+            for (meta in wanted) {
+                checkDeadline(deadlineMs, "downloading ${meta.filename}")
+                val name = meta.filename.substringAfterLast('/')
+                val expected = meta.sha256
+                    ?: return Result(
+                        false,
+                        log.toString(),
+                        "refusing $name: Packages index has no SHA-256"
+                    )
                 val out = File(debsDir, name)
                 val validDebHeader = out.isFile && out.length() > 1000 && runCatching {
                     val magic = ByteArray(8)
@@ -114,32 +108,42 @@ class PythonInstaller(
                     read == 8 && String(magic, Charsets.US_ASCII) == "!<arch>\n"
                 }.getOrDefault(false)
                 if (validDebHeader) {
-                    log.appendLine("cached $name (${out.length()} bytes)")
-                    continue
+                    val problem = PackageIntegrity.verify(out, expected)
+                    if (problem == null) {
+                        log.appendLine("cached $name (${out.length()} bytes, sha256 ok)")
+                        continue
+                    }
+                    log.appendLine("discarding unverified cache: $problem")
                 } else if (out.exists()) {
                     log.appendLine("removing corrupt cache $name (${out.length()} bytes)")
-                    out.delete()
                 }
-                log.appendLine("GET $fn")
-                downloadDebWithFallback(activeBase, fn, out, deadMirrors, deadlineMs)
-                log.appendLine("saved $name (${out.length()} bytes)")
+                if (out.exists()) out.delete()
+                log.appendLine("GET ${meta.filename}")
+                downloadDebWithFallback(
+                    activeBase,
+                    meta.filename,
+                    out,
+                    expected,
+                    deadMirrors,
+                    deadlineMs
+                )
+                log.appendLine("saved $name (${out.length()} bytes, sha256 ok)")
             }
 
             val guestDebs = File(context.filesDir, "nexus-runtime/tmp/host-debs")
             guestDebs.mkdirs()
             guestDebs.listFiles()?.forEach { if (it.name.endsWith(".deb")) it.delete() }
 
-            val activeNames = filenames.map { it.substringAfterLast('/') }.toSet()
-            for (name in activeNames) {
+            // Copy verified debs only — nothing else can reach dpkg -i.
+            for (meta in wanted) {
+                val name = meta.filename.substringAfterLast('/')
                 val src = File(debsDir, name)
                 if (src.isFile) {
                     src.copyTo(File(guestDebs, name), overwrite = true)
                 }
             }
 
-            val installFilenames = orderedPkgs
-                .mapNotNull { indexMap[it]?.filename?.substringAfterLast('/') }
-                .distinct()
+            val installFilenames = wanted.map { it.filename.substringAfterLast('/') }.distinct()
             val installListStr = installFilenames.joinToString(" ") { "/tmp/host-debs/$it" }
 
             log.appendLine("Installing ${installFilenames.size} deb packages inside proot...")
@@ -244,6 +248,7 @@ for m in ('ssl','sqlite3','ctypes','zlib','bz2','lzma'):
         preferredBase: String,
         relPath: String,
         dest: File,
+        expectedSha256: String,
         deadMirrors: MutableSet<String>,
         deadlineMs: Long
     ) {
@@ -257,7 +262,11 @@ for m in ('ssl','sqlite3','ctypes','zlib','bz2','lzma'):
             checkDeadline(deadlineMs, "downloading $relPath")
             try {
                 downloadToFile("$base/$relPath", dest)
-                return
+                // A fallback mirror is not trusted either: verify before returning.
+                val problem = PackageIntegrity.verify(dest, expectedSha256)
+                if (problem == null) return
+                dest.delete()
+                lastError = IllegalStateException("$problem (from $base)")
             } catch (e: Exception) {
                 if (e is java.net.UnknownHostException || e is java.net.ConnectException) {
                     deadMirrors.add(base)
@@ -268,50 +277,7 @@ for m in ('ssl','sqlite3','ctypes','zlib','bz2','lzma'):
         throw IllegalStateException("Failed to download $relPath: ${lastError?.message}", lastError)
     }
 
-    private fun parseDepList(raw: String): List<String> {
-        return raw.split(',')
-            .mapNotNull { entry ->
-                val clean = entry.substringBefore('|')
-                    .substringBefore('(')
-                    .substringBefore(':')
-                    .trim()
-                clean.ifEmpty { null }
-            }
-    }
-
-    private fun parsePackagesIndex(index: String): Map<String, PkgMeta> {
-        val map = LinkedHashMap<String, PkgMeta>()
-        var name: String? = null
-        var filename: String? = null
-        var preDepends: List<String> = emptyList()
-        var depends: List<String> = emptyList()
-
-        fun flush() {
-            val n = name
-            val fn = filename
-            if (!n.isNullOrEmpty() && !fn.isNullOrEmpty() && !map.containsKey(n)) {
-                map[n] = PkgMeta(n, fn, preDepends, depends)
-            }
-            name = null
-            filename = null
-            preDepends = emptyList()
-            depends = emptyList()
-        }
-
-        for (line in index.lineSequence()) {
-            when {
-                line.isBlank() -> flush()
-                line.startsWith("Package: ") -> name = line.substringAfter("Package: ").trim()
-                line.startsWith("Filename: ") -> filename = line.substringAfter("Filename: ").trim()
-                line.startsWith("Pre-Depends: ") -> preDepends = parseDepList(line.substringAfter("Pre-Depends: "))
-                line.startsWith("Depends: ") -> depends = parseDepList(line.substringAfter("Depends: "))
-            }
-        }
-        flush()
-        return map
-    }
-
-    private fun resolveDependencyOrder(seeds: List<String>, indexMap: Map<String, PkgMeta>): List<String> {
+    private fun resolveDependencyOrder(seeds: List<String>, indexMap: Map<String, DebianPackage>): List<String> {
         val ordered = mutableListOf<String>()
         val visited = mutableSetOf<String>()
         val visiting = mutableSetOf<String>()

@@ -34,6 +34,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Runtime fetch guard (must fail closed without EXPECTED_SHA256)
+        run: |
+          set -euo pipefail
+          if TARGET_TAG=bootstrap-guard-test bash scripts/fetch-runtime.sh aarch64 > /tmp/fetch.log 2>&1; then
+            echo "::error title=fetch-runtime.sh::succeeded without EXPECTED_SHA256"
+            exit 1
+          fi
+          grep -q "EXPECTED_SHA256 must be set" /tmp/fetch.log
+          test ! -f studio/android/app/src/main/assets/bootstrap/bootstrap-aarch64.zip
+          echo "fetch-runtime.sh refuses unverified downloads"
+
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
