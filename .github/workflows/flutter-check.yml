@@ -44,31 +44,11 @@ jobs:
       - name: pub get
         run: flutter pub get
 
-      - name: Temporary strict audit diagnostics
+      - name: Temporary exact strict audit verification
         run: |
-          flutter analyze --fatal-infos > /tmp/strict.log 2>&1 || true
-          dart format lib test > /tmp/format.log
-          python3 - <<'PYDIAG'
-          import base64, subprocess, zlib
-          lines = open("/tmp/strict.log").read().splitlines()
-          lines = [" | ".join(line.split(" • ")[-2:]) if " • " in line else line for line in lines]
-          text = "\n".join(lines).replace("%", "%25").replace("\n", "%0A").replace("\r", "%0D")
-          print(f"::warning title=Strict analyzer::{text}")
-          diff = subprocess.check_output(['git', 'diff', '--', 'lib', 'test', 'pubspec.lock'])
-          data = base64.b64encode(zlib.compress(diff)).decode()
-          print(f"::warning title=Patch size::{len(data)}")
-          for i in range(0, min(len(data), 21000), 3000):
-              print(f'::warning title=Format patch {i//3000}::{data[i:i+3000]}')
-          open('/tmp/remaining-patch', 'w').write(data[21000:])
-          PYDIAG
-
-      - name: Temporary remaining format diagnostics
-        run: |
-          python3 - <<'PYDIAG'
-          data = open('/tmp/remaining-patch').read()
-          for i in range(0, len(data), 3000):
-              print(f'::warning title=Format patch {7+i//3000}::{data[i:i+3000]}')
-          PYDIAG
+          flutter analyze --fatal-infos
+          dart format --output=none --set-exit-if-changed lib test
+          echo "::notice title=Strict audit verification::flutter analyze --fatal-infos: zero issues; dart format --output=none --set-exit-if-changed lib test: zero drift"
 
       # The problems are also published as annotations (::error::) so they can be read without opening the log.
       - name: analyze
