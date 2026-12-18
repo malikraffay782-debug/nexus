@@ -29,6 +29,7 @@ This README is for **humans and agents** continuing the project. Prefer small st
 
 **What was done most recently (newest first)**
 
+1. **Project zip export (Option 1):** Workspace app bar has an *Export project* button. Native `ProjectExportPlugin` (`com.nexus/export`) zips the project folder off the main thread (symlinks skipped, max 5000 files / 200 MB, atomic write to `cache/exports/`) and opens the Android share sheet via FileProvider. Dart `ProjectExporter.zipFileName` makes a safe file name. Tests: `ProjectZipperTest.kt`, `project_exporter_test.dart`. Not yet verified on a device.
 1. **APK field-report fixes (B30–B33, §11.8):** Scene `@nexus:` bridge now ingests only new stdout (line-carry buffer, no cursor against a trimmed window), so commands past 64 KB and commands split across native flushes run; respawn without a checkpoint restores spawn Z; GL pass 2 draws the first N drawable nodes instead of an index prefix; Runtime tab auto-checks status once after first frame. Regression tests: `spawn_z_respawn_test.dart`, rewritten `live_bridge_buffer_test.dart`.
 2. **Stop latch fix + native CI (`748401e`):** `StopGate` scopes the stop flag to a run (idle stop expires after 5 s and fires once), so one Stop no longer cancels every later run. Checkpoint save errors are caught in `scene_play_controller.dart`. New `native-check.yml` compiles Kotlin and runs `StopGateTest` (5 JUnit tests). `wallet-check.yml` pinned to Flutter 3.50.2 with `contents: read`. README GPU notes synced.
 3. **GPU play camera ID + Language Manager polish (`b5bba89`, `c598d74`, `18759dd`):** Fixed GPU play-follow to pass the selected camera node ID instead of scene filename; wired `LanguageManagerScreen` (Python + C++17) into Settings navigation.
@@ -41,7 +42,7 @@ This README is for **humans and agents** continuing the project. Prefer small st
 
 * GL spike / `SceneGlRenderer` / `SceneGlPlugin` have not been measured on a real phone (fps, PSS, GPU name, `dispose()` 1.5s thread-join check). Needs an APK.
 * GPU mesh pipeline now has flat directional + ambient lighting and texture upload, but is not yet measured on a real device.
-* In-app export/package flow.
+* Runnable bundle export (project + runtime). Zip export is done (see §0 "most recently").
 * Remaining `package:flutter/material.dart` deprecation cleanup and `dart format` drift.
 
 ## 1. Product goal
