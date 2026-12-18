@@ -1,4 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+
+import 'scene_command.dart';
+import 'scene_edit_controller.dart';
+import 'scene_tool_registry.dart';
 
 enum SceneBridgeKind {
   gravity,
@@ -28,9 +34,48 @@ class SceneBridgeCommand {
   final int intValue;
 }
 
+/// A validated JSON scene-tool request extracted from an `@nexus:cmd` line.
+class SceneBridgeToolRequest {
+  const SceneBridgeToolRequest(this.toolName, this.args);
+
+  final String toolName;
+  final Map<String, Object?> args;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'tool': toolName,
+        'args': args,
+      };
+}
+
+/// The structured result of a JSON tool line. Legacy bridge commands do not
+/// pass through this queue and retain their original `drain()` behavior.
+class SceneBridgeToolResult {
+  const SceneBridgeToolResult(this.request, this.response);
+
+  final SceneBridgeToolRequest? request;
+  final Map<String, Object?> response;
+
+  bool get ok => response['ok'] == true;
+
+  Map<String, Object?> toJson() => response;
+}
+
+/// One parsed stdout line. Exactly one of `legacy`, `tool`, or `error` is set
+/// for a recognized bridge line; ordinary output produces an empty event.
+class SceneBridgeLineEvent {
+  const SceneBridgeLineEvent({this.legacy, this.tool, this.error});
+
+  final SceneBridgeCommand? legacy;
+  final SceneBridgeToolRequest? tool;
+  final SceneBridgeToolResult? error;
+
+  bool get isEmpty => legacy == null && tool == null && error == null;
+}
+
 class SceneBridgeParser {
   static const String prefix = '@nexus:';
 
+  /// Legacy parser retained bit-for-bit for existing stdout consumers.
   static List<SceneBridgeCommand> parseLines(String output) {
     final cmds = <SceneBridgeCommand>[];
     for (final raw in output.split('\n')) {
@@ -40,7 +85,130 @@ class SceneBridgeParser {
     return cmds;
   }
 
+  /// Parse both legacy commands and the strict JSON tool envelope. This is
+  /// additive; [parseLines] and [parseLine] keep their legacy return types.
+  static List<SceneBridgeLineEvent> parseEvents(String output) {
+    return output.split('\n').map(parseLineEvent).toList();
+  }
+
   static final RegExp _wsRe = RegExp(r'\s+');
+
+  static SceneBridgeLineEvent parseLineEvent(String rawLine) {
+    final line = rawLine.trim();
+    if (!line.startsWith(prefix)) return const SceneBridgeLineEvent();
+    final body = line.substring(prefix.length).trim();
+    if (body.isEmpty) return const SceneBridgeLineEvent();
+    final parts = body.split(_wsRe);
+    final op = parts.first.toLowerCase();
+    if (op == 'cmd' || body.startsWith('cmd{')) {
+      return _parseToolBody(body);
+    }
+    return SceneBridgeLineEvent(legacy: parseLine(rawLine));
+  }
+
+  /// Alias for adapters that only need to inspect a single JSON tool line.
+  static SceneBridgeLineEvent parseToolLine(String rawLine) =>
+      parseLineEvent(rawLine);
+
+  static SceneBridgeLineEvent _parseToolBody(String body) {
+    final whitespace = _wsRe.firstMatch(body);
+    if (whitespace == null) {
+      return _toolError('invalid_json', 'missing JSON payload');
+    }
+    final jsonText = body.substring(whitespace.end).trim();
+    if (jsonText.isEmpty) {
+      return _toolError('invalid_json', 'missing JSON payload');
+    }
+
+    try {
+      final decoded = jsonDecode(jsonText);
+      if (decoded is! Map) {
+        return _toolError('invalid_envelope', 'JSON command must be an object');
+      }
+      final envelope = Map<String, Object?>.from(decoded);
+      final keys = envelope.keys.toSet();
+      final hasEnvelopeTool = keys.any(
+        <String>['tool', 'toolName', 'name'].contains,
+      );
+      final hasEnvelopeArgs = keys.any(
+        <String>['args', 'arguments', 'params'].contains,
+      );
+      // Also accept the existing SceneCommand JSON representation directly:
+      // {"type":"moveNode","id":"child","x":1,"y":2}.
+      if (!hasEnvelopeTool && !hasEnvelopeArgs && envelope['type'] is String) {
+        final toolName = SceneToolRegistry.toolNameForCommandType(
+          envelope['type'] as String,
+        );
+        if (toolName != null) {
+          final args = Map<String, Object?>.from(envelope)..remove('type');
+          return _validatedToolEvent(toolName, args);
+        }
+      }
+      String? toolKey;
+      String? argsKey;
+      for (final key in <String>['tool', 'toolName', 'name']) {
+        if (keys.contains(key)) toolKey = key;
+      }
+      for (final key in <String>['args', 'arguments', 'params']) {
+        if (keys.contains(key)) argsKey = key;
+      }
+      // Exactly one tool key and one argument key are accepted. In particular,
+      // extra envelope fields are rejected instead of being silently ignored.
+      if (keys.length != 2 || toolKey == null || argsKey == null) {
+        return _toolError(
+          'invalid_envelope',
+          'expected exactly one tool/name field and one args/arguments field',
+        );
+      }
+      final rawTool = envelope[toolKey];
+      final rawArgs = envelope[argsKey];
+      if (rawTool is! String ||
+          rawTool.trim().isEmpty ||
+          rawArgs is! Map) {
+        return _toolError(
+          'invalid_envelope',
+          'tool must be a non-empty string and args must be an object',
+        );
+      }
+      final args = Map<String, Object?>.from(rawArgs);
+      return _validatedToolEvent(rawTool, args);
+    } on FormatException catch (e) {
+      return _toolError('invalid_json', e.message);
+    } catch (e) {
+      return _toolError('invalid_json', '$e');
+    }
+  }
+
+  static SceneBridgeLineEvent _validatedToolEvent(
+    String toolName,
+    Map<String, Object?> args,
+  ) {
+    // Validate the tool schema at the line boundary too. Document-dependent
+    // checks (missing ids, index bounds, and parent cycles) are performed by
+    // SceneCommandExecutor when the request is executed.
+    try {
+      SceneToolRegistry.decode(toolName, args);
+    } catch (e) {
+      return SceneBridgeLineEvent(
+        error: SceneBridgeToolResult(
+          null,
+          SceneToolRegistry.errorResponse(e),
+        ),
+      );
+    }
+    return SceneBridgeLineEvent(
+      tool: SceneBridgeToolRequest(toolName, args),
+    );
+  }
+
+  static SceneBridgeLineEvent _toolError(String code, String message) {
+    return SceneBridgeLineEvent(
+      error: SceneBridgeToolResult(
+        null,
+        SceneToolRegistry.errorResponse(SceneCommandError(code, message)),
+      ),
+    );
+  }
 
   static SceneBridgeCommand? parseLine(String rawLine) {
     final line = rawLine.trim();
@@ -116,7 +284,13 @@ class SceneBridgeParser {
 }
 
 class SceneBridgeController extends ChangeNotifier {
+  SceneBridgeController({SceneEditController? editor})
+      : _sceneEditor = editor;
+
   final List<SceneBridgeCommand> _pending = [];
+  final List<SceneBridgeToolRequest> _pendingToolRequests = [];
+  final List<SceneBridgeToolResult> _pendingToolResults = [];
+  SceneEditController? _sceneEditor;
 
   /// A trailing line that has not seen its `\n` yet. Commands can be split
   /// across native stdout flushes (4 KB / 33 ms batches), so the incomplete
@@ -124,10 +298,32 @@ class SceneBridgeController extends ChangeNotifier {
   /// silently dropped) on its own.
   final StringBuffer _carry = StringBuffer();
 
-  /// Upper bound for the unterminated tail. A real `@nexus:` line is well
-  /// under this; anything longer is line-buffered garbage whose head can be
-  /// dropped without losing a command that starts near the end.
+  /// Upper bound for the unterminated tail. A real legacy `@nexus:` line is
+  /// well under this; anything longer is line-buffered garbage whose head can
+  /// be dropped without losing a command that starts near the end.
   static const int _maxCarryChars = 4096;
+  static const int _maxJsonCarryChars = 1024 * 1024;
+
+  /// Only JSON tool lines get a larger carry window. Legacy output retains the
+  /// original 4 KB garbage-tail behavior, while a split add_node/points payload
+  /// is not truncated before its newline arrives.
+  static bool _isPotentialJsonCommand(String value) {
+    final start = value.lastIndexOf(SceneBridgeParser.prefix);
+    if (start < 0) return false;
+    final candidate = value.substring(start);
+    const commandPrefix = '@nexus:cmd';
+    if (candidate.length < commandPrefix.length ||
+        candidate.substring(0, commandPrefix.length).toLowerCase() !=
+            commandPrefix) {
+      return false;
+    }
+    if (candidate.length == commandPrefix.length) return true;
+    final next = candidate[commandPrefix.length];
+    return next == '{' || next.trim().isEmpty;
+  }
+
+  static int _carryLimit(String value) =>
+      _isPotentialJsonCommand(value) ? _maxJsonCarryChars : _maxCarryChars;
 
   List<SceneBridgeCommand> drain() {
     if (_pending.isEmpty) return const [];
@@ -136,10 +332,63 @@ class SceneBridgeController extends ChangeNotifier {
     return copy;
   }
 
+  List<SceneBridgeToolRequest> drainToolRequests() {
+    if (_pendingToolRequests.isEmpty) return const [];
+    final copy = List<SceneBridgeToolRequest>.from(_pendingToolRequests);
+    _pendingToolRequests.clear();
+    return copy;
+  }
+
+  List<SceneBridgeToolResult> drainToolResults() {
+    if (_pendingToolResults.isEmpty) return const [];
+    final copy = List<SceneBridgeToolResult>.from(_pendingToolResults);
+    _pendingToolResults.clear();
+    return copy;
+  }
+
+  List<SceneBridgeToolResult> drainToolResponses() => drainToolResults();
+
+  /// Bind the editor that owns the current document and undo/redo history.
+  /// Queued requests are flushed when a document is available.
+  void bindSceneEditor(SceneEditController? editor) {
+    _sceneEditor = editor;
+    if (flushToolRequests()) notifyListeners();
+  }
+
+  void unbindSceneEditor(SceneEditController editor) {
+    if (identical(_sceneEditor, editor)) _sceneEditor = null;
+  }
+
+  /// Execute queued tool requests against the bound editor. Requests remain
+  /// queued when no editor/document is available, so loading a scene cannot
+  /// cause a malformed or stale command to be applied accidentally.
+  bool flushToolRequests() {
+    final editor = _sceneEditor;
+    if (editor == null ||
+        editor.doc == null ||
+        _pendingToolRequests.isEmpty) {
+      return false;
+    }
+    final requests = List<SceneBridgeToolRequest>.of(_pendingToolRequests);
+    _pendingToolRequests.clear();
+    for (final request in requests) {
+      late final Map<String, Object?> response;
+      try {
+        response = editor.executeTool(request.toolName, request.args);
+      } catch (e) {
+        response = SceneToolRegistry.errorResponse(e);
+      }
+      _pendingToolResults.add(SceneBridgeToolResult(request, response));
+    }
+    return true;
+  }
+
   /// Start of a new run: drop any partial line and any queued commands.
   void resetOutputCursor() {
     _carry.clear();
     _pending.clear();
+    _pendingToolRequests.clear();
+    _pendingToolResults.clear();
   }
 
   /// Feed NEW stdout text — the delta since the previous call, not the
@@ -153,23 +402,43 @@ class SceneBridgeController extends ChangeNotifier {
     final lastNl = all.lastIndexOf('\n');
     if (lastNl < 0) {
       // No complete line yet — keep only a bounded tail.
-      if (all.length > _maxCarryChars) {
+      final limit = _carryLimit(all);
+      if (all.length > limit) {
         _carry
           ..clear()
-          ..write(all.substring(all.length - _maxCarryChars));
+          ..write(all.substring(all.length - limit));
       }
       return;
     }
     final complete = all.substring(0, lastNl + 1);
     final rest = all.substring(lastNl + 1);
+    final restLimit = _carryLimit(rest);
     _carry
       ..clear()
-      ..write(rest.length > _maxCarryChars
-          ? rest.substring(rest.length - _maxCarryChars)
+      ..write(rest.length > restLimit
+          ? rest.substring(rest.length - restLimit)
           : rest);
-    final parsed = SceneBridgeParser.parseLines(complete);
-    if (parsed.isEmpty) return;
-    _pending.addAll(parsed);
-    notifyListeners();
+
+    var changed = false;
+    for (final raw in complete.split('\n')) {
+      final event = SceneBridgeParser.parseLineEvent(raw);
+      final legacy = event.legacy;
+      final tool = event.tool;
+      final error = event.error;
+      if (legacy != null) {
+        _pending.add(legacy);
+        changed = true;
+      }
+      if (tool != null) {
+        _pendingToolRequests.add(tool);
+        changed = true;
+      }
+      if (error != null) {
+        _pendingToolResults.add(error);
+        changed = true;
+      }
+    }
+    if (flushToolRequests()) changed = true;
+    if (changed) notifyListeners();
   }
 }

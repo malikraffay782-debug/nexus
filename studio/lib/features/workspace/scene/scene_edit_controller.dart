@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import 'scene_model.dart';
 import 'scene_command.dart';
+import 'scene_tool_registry.dart';
 
 /// Edit-time scene mutations (select, move, resize, points, reorder).
 ///
@@ -34,19 +35,66 @@ class SceneEditController extends ChangeNotifier {
 
   int get undoCount => _undo.length;
   int get redoCount => _redo.length;
+  bool get canUndo => _doc != null && _undo.isNotEmpty;
+  bool get canRedo => _doc != null && _redo.isNotEmpty;
+
+  /// Monotonic document-edit generation. The scene tab uses this to force a
+  /// GPU sync even when two different documents have the same content hash.
+  int _revision = 0;
+  int get revision => _revision;
+
+  void _commitForward(SceneCommandResult result, {bool clearRedo = true}) {
+    _doc = result.doc;
+    _undo.add(result.inverse!);
+    if (_undo.length > historyLimit) _undo.removeAt(0);
+    if (clearRedo) _redo.clear();
+    _revision++;
+    dirty = true;
+    notifyListeners();
+  }
+
+  void _commitBackward(SceneCommandResult result) {
+    _doc = result.doc;
+    _redo.add(result.inverse!);
+    _revision++;
+    dirty = true;
+    notifyListeners();
+  }
 
   bool executeCommand(SceneCommand command) {
     final doc = _doc;
     if (doc == null) return false;
     final result = SceneCommandExecutor.execute(doc, command);
     if (!result.succeeded) return false;
-    _doc = result.doc;
-    _undo.add(result.inverse!);
-    if (_undo.length > historyLimit) _undo.removeAt(0);
-    _redo.clear();
-    dirty = true;
-    notifyListeners();
+    _commitForward(result);
     return true;
+  }
+
+  /// Execute a validated registry tool and record the same bounded history as
+  /// an editor-originated command. The returned response is JSON-ready and
+  /// contains a structured error rather than throwing on bad input.
+  Map<String, Object?> executeTool(
+    String toolName,
+    Map<String, Object?> args,
+  ) {
+    final doc = _doc;
+    if (doc == null) {
+      return SceneToolRegistry.errorResponse(
+        const SceneCommandError('no_scene', 'no scene is bound'),
+      );
+    }
+    late final SceneCommand command;
+    late final SceneCommandResult result;
+    late final Map<String, Object?> response;
+    try {
+      command = SceneToolRegistry.decode(toolName, args);
+      result = SceneCommandExecutor.execute(doc, command);
+      response = SceneToolRegistry.responseFor(command, result);
+    } catch (e) {
+      return SceneToolRegistry.errorResponse(e);
+    }
+    if (result.succeeded) _commitForward(result);
+    return response;
   }
 
   bool undo() {
@@ -57,10 +105,7 @@ class SceneEditController extends ChangeNotifier {
       _undo.add(inverse);
       return false;
     }
-    _doc = result.doc;
-    _redo.add(result.inverse!);
-    dirty = true;
-    notifyListeners();
+    _commitBackward(result);
     return true;
   }
 
@@ -72,11 +117,7 @@ class SceneEditController extends ChangeNotifier {
       _redo.add(command);
       return false;
     }
-    _doc = result.doc;
-    _undo.add(result.inverse!);
-    if (_undo.length > historyLimit) _undo.removeAt(0);
-    dirty = true;
-    notifyListeners();
+    _commitForward(result, clearRedo: false);
     return true;
   }
 
@@ -93,6 +134,7 @@ class SceneEditController extends ChangeNotifier {
     dirty = false;
     _undo.clear();
     _redo.clear();
+    _revision++;
     notifyListeners();
   }
 

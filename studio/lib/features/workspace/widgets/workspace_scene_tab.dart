@@ -81,6 +81,8 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
 
   /// Skip MethodChannel when play/edit did not change what the GPU draws.
   int _lastGpuContentKey = 0;
+  int _lastGpuEditRevision = -1;
+  bool _gpuForceNextSync = false;
 
   /// Cached merge — do not allocate Listenable.merge every build (2 GB).
   late final Listenable _editPlayListenable;
@@ -111,6 +113,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     _play.playTime.addListener(_onPlayTick);
     _service = SceneService(widget.projectPath);
     widget.bridge?.addListener(_onBridge);
+    widget.bridge?.bindSceneEditor(_edit);
     _reload();
   }
 
@@ -133,7 +136,9 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.bridge != widget.bridge) {
       oldWidget.bridge?.removeListener(_onBridge);
+      oldWidget.bridge?.unbindSceneEditor(_edit);
       widget.bridge?.addListener(_onBridge);
+      widget.bridge?.bindSceneEditor(_edit);
     }
     if (oldWidget.projectPath != widget.projectPath) {
       _sprites.removeListener(_onSprites);
@@ -157,6 +162,16 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
 
   void _onEdit() {
     widget.onDirtyChanged?.call(_edit.dirty);
+    if (_edit.revision != _lastGpuEditRevision) {
+      _lastGpuEditRevision = _edit.revision;
+      // Undo/redo can restore a document whose hash matches an earlier frame.
+      // Do not let the content-key optimization suppress that visual resync.
+      _gpuForceNextSync = true;
+    }
+    // A tool line can arrive before the asynchronous scene load completes.
+    // Flush it once a document is bound; executeTool clears the queue first,
+    // so its own notification cannot recurse into another flush.
+    if (_doc != null) widget.bridge?.flushToolRequests();
     // Rebuilds for selection / dirty / node list come from ListenableBuilder
     // on [_edit] in build() — not a full setState here (2 GB budget).
     unawaited(_syncGpu());
@@ -168,6 +183,9 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   Future<void> _onBridge() async {
     final b = widget.bridge;
     if (b == null) return;
+    // JSON tool lines edit the bound document/history; legacy lines retain
+    // their original play-controller path below.
+    b.flushToolRequests();
     final cmds = b.drain();
     if (cmds.isEmpty) return;
     if (!_playing && _doc != null) {
@@ -299,6 +317,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     _sprites.dispose();
     _meshes.removeListener(_onMeshes);
     _meshes.dispose();
+    widget.bridge?.unbindSceneEditor(_edit);
     widget.bridge?.removeListener(_onBridge);
     _play.removeListener(_onPlay);
     _play.playTime.removeListener(_onPlayTick);
@@ -315,6 +334,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     _gpuEnabled = false;
     _gpuTextureId = null;
     _lastGpuContentKey = 0;
+    _gpuForceNextSync = true;
   }
 
   /// Cheap fingerprint of what the packer would upload (poses + camera + looks).
@@ -476,7 +496,8 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     }
     final playState = _play.playState ?? ScenePlayState.fromDoc(doc);
     final key = _gpuContentKey(doc, playState);
-    if (key == _lastGpuContentKey) return;
+    final force = _gpuForceNextSync;
+    if (key == _lastGpuContentKey && !force) return;
     try {
       await _uploadCustomMeshesForDoc(doc);
       await gl.syncScene(
@@ -491,7 +512,10 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
         pitchOffset: _play.camPitchOffset,
         zoomOffset: _play.camZoomOffset,
       );
-      if (identical(_gl, gl) && mounted) _lastGpuContentKey = key;
+      if (identical(_gl, gl) && mounted) {
+        _lastGpuContentKey = key;
+        _gpuForceNextSync = false;
+      }
     } catch (e) {
       // A late failure from an old renderer must not tear down its replacement.
       if (identical(_gl, gl) && mounted) {
@@ -1075,6 +1099,10 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       resolveNode: _edit.resolveNode,
       gpuEnabled: _gpuEnabled,
       gpuTextureId: _gpuTextureId,
+      canUndo: _edit.canUndo,
+      canRedo: _edit.canRedo,
+      onUndo: _edit.undo,
+      onRedo: _edit.redo,
     );
   }
 }

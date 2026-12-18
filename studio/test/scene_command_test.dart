@@ -115,11 +115,16 @@ void main() {
     expect(edit.executeCommand(const MoveNode('absent', 1, 2)), isFalse);
     expect(edit.doc!.toJson(), before);
     expect(edit.undoCount, 0);
+    expect(edit.canUndo, isFalse);
+    expect(edit.canRedo, isFalse);
     for (var i = 0; i < SceneEditController.historyLimit + 5; i++) {
       edit.moveNode('parent', i.toDouble(), 20);
     }
     expect(edit.undoCount, SceneEditController.historyLimit);
+    expect(edit.canUndo, isTrue);
     expect(edit.undo(), isTrue);
+    expect(edit.canRedo, isTrue);
     expect(edit.redo(), isTrue);
+    expect(edit.canRedo, isFalse);
   });
 }
