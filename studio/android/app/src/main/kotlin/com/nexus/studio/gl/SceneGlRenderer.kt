@@ -6,7 +6,6 @@ import android.opengl.EGLContext
 import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
 import android.opengl.GLES20
-import android.opengl.Matrix
 import android.view.Surface
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -90,6 +89,34 @@ class SceneGlRenderer(
                 gl_FragColor = vec4(uColor.rgb * tex.rgb * shade, uColor.a * tex.a);
             }
         """
+
+        /**
+         * Writes `viewProjection × model` for one packed node record, column-major.
+         *
+         * Dart bakes the whole camera (including the play-time orbit/zoom and
+         * Player follow) into the frame header, so this is the *only* transform
+         * Kotlin applies: `gl_Position = uMvp * vec4(aPos, 1)` with
+         * `transpose = false`. Pure Kotlin on purpose — `android.opengl.Matrix`
+         * is a stub in local unit tests; `SceneGlRendererMvpTest` locks this
+         * against the same column-major `VP · model` the Dart bridge uses.
+         */
+        internal fun writeMvp(
+            viewProjection: FloatArray,
+            vpOffset: Int,
+            model: FloatArray,
+            modelOffset: Int,
+            out: FloatArray
+        ) {
+            for (col in 0 until 4) {
+                for (row in 0 until 4) {
+                    var sum = 0f
+                    for (k in 0 until 4) {
+                        sum += viewProjection[vpOffset + k * 4 + row] * model[modelOffset + col * 4 + k]
+                    }
+                    out[col * 4 + row] = sum
+                }
+            }
+        }
 
         /** Writes inverse-transpose(model[0..2, 0..2]) in column-major order. */
         internal fun writeNormalMatrix3(model: FloatArray, offset: Int, out: FloatArray) {
@@ -439,7 +466,7 @@ class SceneGlRenderer(
                 GLES20.glUniform1f(uHasTexLoc, 0f)
             }
 
-            Matrix.multiplyMM(mvpMatrix, 0, data, 0, data, o)
+            writeMvp(data, 0, data, o, mvpMatrix)
             GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
             writeNormalMatrix3(data, o, normalMatrix)
             GLES20.glUniformMatrix3fv(uNormalMatrixLoc, 1, false, normalMatrix, 0)

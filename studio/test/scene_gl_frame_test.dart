@@ -474,5 +474,95 @@ void main() {
         -240,
       );
     });
+
+    test('play orbit/zoom offsets match the CPU painter step for step', () {
+      final doc = docOf([cam('c'), player]);
+      final play = ScenePlayState.fromDoc(doc);
+      const yaw = 18.0;
+      const pitch = -7.0;
+      const zoom = 140.0;
+
+      // Exactly what `SceneRenderer.paint` does while playing: pick the camera,
+      // orbit (zoom moves the eye along Z), then follow the Player and keep the
+      // authored camera↔player depth gap.
+      SceneCamFrame cpuCamera() {
+        var c = SceneCamFrame.fromNodes(
+          doc.nodes,
+          stageW: doc.width.toDouble(),
+          stageH: doc.height.toDouble(),
+        )!;
+        c = c.withOrbit(yaw, pitch, dZoom: zoom);
+        final center = play.playerCenter(doc)!;
+        return c.withEyeXyz(
+          center.dx,
+          center.dy,
+          play.playerZ + (c.cz - play.playerAuthoredZ),
+        );
+      }
+
+      final gpu = SceneGlFramePacker.cameraForPlay(
+        doc,
+        play,
+        yawOffset: yaw,
+        pitchOffset: pitch,
+        zoomOffset: zoom,
+      );
+      final cpu = cpuCamera();
+      expect(gpu.cx, closeTo(cpu.cx, 1e-9));
+      expect(gpu.cy, closeTo(cpu.cy, 1e-9));
+      expect(gpu.cz, closeTo(cpu.cz, 1e-9));
+      expect(gpu.rx, closeTo(cpu.rx, 1e-9));
+      expect(gpu.ry, closeTo(cpu.ry, 1e-9));
+
+      // dZoom survives the follow eye: it used to be overwritten (dropped) when
+      // the eye Z was computed from the un-orbited camera.
+      final plain = SceneGlFramePacker.cameraForPlay(doc, play);
+      final authoredCam = SceneCamFrame.fromNodes(
+        doc.nodes,
+        stageW: doc.width.toDouble(),
+        stageH: doc.height.toDouble(),
+      )!;
+      expect(
+        gpu.cz,
+        closeTo(play.playerZ + (authoredCam.cz + zoom - play.playerAuthoredZ),
+            1e-9),
+      );
+      // The zoom is not silently replaced by the plain follow eye.
+      expect(gpu.cz, isNot(closeTo(plain.cz, 1e-9)));
+      // And the orbit is a real change, not a no-op.
+      expect(gpu.ry, isNot(closeTo(plain.ry, 1e-9)));
+    });
+
+    test('orbit applies without a Player too (no follow eye)', () {
+      final doc = docOf([cam('c')]);
+      final play = ScenePlayState.fromDoc(doc);
+      final plain = SceneGlFramePacker.cameraForPlay(doc, play);
+      final orbited = SceneGlFramePacker.cameraForPlay(
+        doc,
+        play,
+        yawOffset: 12,
+        zoomOffset: 90,
+      );
+      expect(orbited.ry, closeTo(plain.ry + 12, 1e-9));
+      // Zoom shifts the eye along Z, like the CPU painter's withOrbit(dZoom:).
+      expect(orbited.cz, closeTo(plain.cz + 90, 1e-9));
+    });
+
+    test('without a camera node the orbit offsets change nothing', () {
+      final doc = docOf([player]);
+      final play = ScenePlayState.fromDoc(doc);
+      final c = SceneGlFramePacker.cameraForPlay(
+        doc,
+        play,
+        yawOffset: 30,
+        pitchOffset: 20,
+        zoomOffset: 200,
+      );
+      final fit = SceneGlFramePacker.fitStageCam(doc);
+      expect(c.cx, fit.cx);
+      expect(c.cy, fit.cy);
+      expect(c.cz, fit.cz);
+      expect(c.ry, fit.ry);
+    });
   });
 }

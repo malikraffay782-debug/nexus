@@ -320,6 +320,12 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     }
     final camPref = _playing ? _preferredPlayCameraId(doc) : null;
     h = 0x1fffffff & (h * 31 + (camPref?.hashCode ?? 0));
+    if (_playing) {
+      // Play-mode orbit / pinch-zoom moves the camera without touching a node.
+      h = 0x1fffffff & (h * 31 + _play.camYawOffset.hashCode);
+      h = 0x1fffffff & (h * 31 + _play.camPitchOffset.hashCode);
+      h = 0x1fffffff & (h * 31 + _play.camZoomOffset.hashCode);
+    }
     for (final n in doc.nodes) {
       h = 0x1fffffff & (h * 31 + n.id.hashCode);
       if (n.isCamera) {
@@ -458,6 +464,11 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
         follow: _playing,
         cameraId: _preferredPlayCameraId(doc),
         sprites: _sprites,
+        // Play-mode orbit: the CPU painter applies these, so the GPU preview
+        // must receive the same offsets or the two previews disagree.
+        yawOffset: _play.camYawOffset,
+        pitchOffset: _play.camPitchOffset,
+        zoomOffset: _play.camZoomOffset,
       );
       _lastGpuContentKey = key;
     } catch (e) {

@@ -161,6 +161,71 @@ void main() {
     );
   });
 
+  test('syncScene(follow) forwards the play orbit/zoom into the packed header',
+      () async {
+    const cam = SceneNode(
+      id: 'c',
+      type: SceneNodeTypes.camera,
+      name: 'Cam',
+      x: 10,
+      y: 20,
+      z: -240,
+    );
+    const player = SceneNode(
+      id: 'p',
+      type: SceneNodeTypes.sprite,
+      name: 'Player',
+      x: 100,
+      y: 200,
+      z: 30,
+    );
+    final doc = SceneDoc(
+      name: 't',
+      width: 720,
+      height: 1280,
+      nodes: const [cam, player],
+    );
+    final play = ScenePlayState.fromDoc(doc);
+
+    final controller = SceneGlController();
+    await controller.initialize();
+    await controller.syncScene(doc, play, follow: true);
+    await controller.syncScene(
+      doc,
+      play,
+      follow: true,
+      yawOffset: 20,
+      pitchOffset: -6,
+      zoomOffset: 120,
+    );
+    controller.dispose();
+
+    final syncs = calls.where((c) => c.method == 'syncFrame').toList();
+    expect(syncs, hasLength(2));
+    Float32List vp(MethodCall c) =>
+        (c.arguments as Map<Object?, Object?>)['data']! as Float32List;
+    expectViewProjection(
+      vp(syncs[0]),
+      SceneGlFramePacker.cameraForPlay(doc, play).viewProjectionMatrix().m,
+    );
+    expectViewProjection(
+      vp(syncs[1]),
+      SceneGlFramePacker.cameraForPlay(
+        doc,
+        play,
+        yawOffset: 20,
+        pitchOffset: -6,
+        zoomOffset: 120,
+      ).viewProjectionMatrix().m,
+    );
+    // The orbit really changed the uploaded camera (otherwise nothing is proven).
+    var delta = 0.0;
+    for (var i = 0; i < SceneGlFramePacker.vpFloats; i++) {
+      delta += (vp(syncs[0])[i] - vp(syncs[1])[i]).abs();
+    }
+    expect(delta, greaterThan(1e-3));
+  });
+
   test('dispose twice is safe; describeError prefers the platform message', () {
     final controller = SceneGlController();
     controller.dispose();

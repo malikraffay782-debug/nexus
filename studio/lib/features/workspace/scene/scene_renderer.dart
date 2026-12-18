@@ -6,6 +6,7 @@ import 'scene_mesh_cache.dart';
 import 'scene_mesh_wire.dart';
 import 'scene_model.dart';
 import 'scene_play_state.dart';
+import 'scene_pose.dart';
 import 'scene_project.dart';
 import 'scene_sprite_cache.dart';
 
@@ -264,6 +265,28 @@ class SceneStagePainter extends CustomPainter {
     }
   }
 
+  /// Lazily built id → node map for the hierarchy resolver. Painters are
+  /// recreated per paint, so this cache never outlives a frame.
+  Map<String, SceneNode>? _byId;
+
+  Map<String, SceneNode> get _hierarchy =>
+      _byId ??= doc.nodes.any((n) => n.parentId.isNotEmpty)
+          ? ScenePose.index(doc.nodes)
+          : const <String, SceneNode>{};
+
+  /// World pose this painter draws [n] at, or null when [n] is not part of a
+  /// resolvable hierarchy (then its authored stage pose is used, which is what
+  /// [ScenePose.resolve] returns for a root anyway).
+  ///
+  /// Shared with the GL packer ([SceneGlFramePacker]) through [ScenePose], so
+  /// the CPU preview and the GPU preview cannot place a parented child
+  /// differently.
+  SceneWorldPose? poseForNode(SceneNode n) {
+    if (n.parentId.isEmpty) return null;
+    final pose = ScenePose.resolve(n, byId: _hierarchy, play: playState);
+    return pose.composed ? pose : null;
+  }
+
   void _paintNode(
     Canvas canvas,
     SceneNode n,
@@ -274,6 +297,9 @@ class SceneStagePainter extends CustomPainter {
     final isCamera = n.isCamera;
     final off = _previewOffset(n);
     final cam = _cam;
+    // Hierarchy pose (null for roots). Points carry authored stage coordinates,
+    // so they keep the local-bound path.
+    final pose = n.hasPoints ? null : poseForNode(n);
 
     // Play + camera: AABB (rect or poly bounds @ z) — skip if fully outside.
     // Project center for draw pose when visible. Edit (no cam) → always draw.
@@ -298,10 +324,21 @@ class SceneStagePainter extends CustomPainter {
       boundW = (maxX - minX).clamp(1.0, double.infinity);
       boundH = (maxY - minY).clamp(1.0, double.infinity);
     }
+    if (pose != null) {
+      // Parented child: its authored (x, y) is local to the parent centre.
+      boundX = pose.cx - boundW * 0.5;
+      boundY = pose.cy - boundH * 0.5;
+    }
     final midX = boundX + boundW * 0.5;
     final midY = boundY + boundH * 0.5;
     // Player can move in Z during play; others keep authored z.
-    final wz = playState?.worldZ(n) ?? n.z;
+    final wz = pose?.cz ?? (playState?.worldZ(n) ?? n.z);
+    // Screen pose: composed roll / foreshorten for parented nodes, the node's
+    // own Euler angles otherwise (identical numbers for a root node).
+    final rzDeg = pose?.screenRzDeg ?? n.rz;
+    final fore = pose?.screenForeshorten ?? SceneNode.foreshorten(n.rx, n.ry);
+    final rotated =
+        n.rx != 0 || n.ry != 0 || n.rz != 0 || (pose?.rotated ?? false);
     var pScale = 1.0;
     var outX = midX;
     var outY = midY;
@@ -311,7 +348,7 @@ class SceneStagePainter extends CustomPainter {
       var cullY = boundY;
       var cullW = boundW;
       var cullH = boundH;
-      if (n.rx != 0 || n.ry != 0 || n.rz != 0) {
+      if (rotated) {
         final diag = math.sqrt(boundW * boundW + boundH * boundH);
         final cx = boundX + boundW * 0.5;
         final cy = boundY + boundH * 0.5;
@@ -367,7 +404,7 @@ class SceneStagePainter extends CustomPainter {
           w: boundW,
           h: boundH,
           zDepth: n.zDepth,
-          rz: n.rz,
+          rz: rzDeg,
           scaleX: scaleX,
           scaleY: scaleY,
           fill: fill,
@@ -385,7 +422,7 @@ class SceneStagePainter extends CustomPainter {
           z: wz,
           w: boundW,
           h: boundH,
-          rz: n.rz,
+          rz: rzDeg,
           scaleX: scaleX,
           scaleY: scaleY,
           fill: fill,
@@ -416,15 +453,14 @@ class SceneStagePainter extends CustomPainter {
     }
     final drawW = n.w * (isCamera ? 1.0 : pScale);
     final drawH = n.h * (isCamera ? 1.0 : pScale);
-    final showPose = selected || n.rx != 0 || n.ry != 0 || n.rz != 0;
+    final showPose = selected || rotated;
 
     canvas.save();
     canvas.translate(outX * scaleX, outY * scaleY);
-    canvas.rotate(n.rz * math.pi / 180.0);
+    canvas.rotate(rzDeg * math.pi / 180.0);
     if (!isCamera) {
       // Yaw / pitch read as foreshorten on the flat stage (min so it never vanishes).
-      final sq = SceneNode.foreshorten(n.rx, n.ry);
-      canvas.scale(sq.$1, sq.$2);
+      canvas.scale(fore.$1, fore.$2);
     }
     final rect = Rect.fromCenter(
       center: Offset.zero,
@@ -476,7 +512,7 @@ class SceneStagePainter extends CustomPainter {
       // Frustum stays in stage space; roll it around the lens.
       canvas.save();
       canvas.translate(outX * scaleX, outY * scaleY);
-      canvas.rotate(n.rz * math.pi / 180.0);
+      canvas.rotate(rzDeg * math.pi / 180.0);
       canvas.translate(-outX * scaleX, -outY * scaleY);
       _paintCameraFrustum(canvas, n, scaleX, scaleY, selected);
       canvas.restore();
