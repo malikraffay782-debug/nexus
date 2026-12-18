@@ -51,37 +51,58 @@ class CppInstaller(
             val indexText = downloadPackagesIndex()
             log.appendLine("Index size=${indexText.length}")
 
-            val filenames = mutableListOf<String>()
+            val index = DebianPackagesIndex.parse(indexText)
+            val wanted = mutableListOf<DebianPackage>()
             for (pkg in NEED) {
-                val fn = findFilename(indexText, pkg)
-                if (fn == null) {
+                val meta = index[pkg]
+                if (meta == null) {
                     log.appendLine("skip $pkg (not in index)")
                     continue
                 }
-                filenames.add(fn)
+                wanted.add(meta)
             }
-            if (filenames.none { it.contains("/clang_") }) {
+            if (wanted.none { it.filename.contains("/clang_") }) {
                 return Result(false, log.toString(), "clang package not found in Termux index")
             }
 
-            for (fn in filenames) {
-                val name = fn.substringAfterLast('/')
+            // Every deb must match the SHA256 declared in the index — no exceptions.
+            for (meta in wanted) {
+                val name = meta.filename.substringAfterLast('/')
+                val expected = meta.sha256
+                    ?: return Result(
+                        false,
+                        log.toString(),
+                        "refusing $name: Packages index has no SHA-256"
+                    )
                 val out = File(debsDir, name)
                 if (out.isFile && out.length() > 1000) {
-                    log.appendLine("cached $name (${out.length()} bytes)")
-                    continue
+                    val problem = PackageIntegrity.verify(out, expected)
+                    if (problem == null) {
+                        log.appendLine("cached $name (${out.length()} bytes, sha256 ok)")
+                        continue
+                    }
+                    log.appendLine("discarding unverified cache: $problem")
+                    out.delete()
                 }
-                log.appendLine("GET $fn")
-                downloadToFile("$BASE/$fn", out)
-                log.appendLine("saved $name (${out.length()} bytes)")
+                log.appendLine("GET ${meta.filename}")
+                downloadToFile("$BASE/${meta.filename}", out)
+                val problem = PackageIntegrity.verify(out, expected)
+                if (problem != null) {
+                    out.delete()
+                    return Result(false, log.toString(), problem)
+                }
+                log.appendLine("saved $name (${out.length()} bytes, sha256 ok)")
             }
 
+            // Guest dir is rebuilt from verified debs only, so a stale (or hand-placed)
+            // file can never reach dpkg.
             val guestDebs = File(context.filesDir, "nexus-runtime/tmp/host-debs-cpp")
             guestDebs.mkdirs()
-            debsDir.listFiles()?.forEach { src ->
-                if (src.name.endsWith(".deb")) {
-                    src.copyTo(File(guestDebs, src.name), overwrite = true)
-                }
+            guestDebs.listFiles()?.forEach { if (it.name.endsWith(".deb")) it.delete() }
+            for (meta in wanted) {
+                val name = meta.filename.substringAfterLast('/')
+                val src = File(debsDir, name)
+                if (src.isFile) src.copyTo(File(guestDebs, name), overwrite = true)
             }
 
             log.appendLine("Running dpkg -i for C++17 toolchain inside proot...")
@@ -94,8 +115,6 @@ class CppInstaller(
                 DEBS=""
                 if ls /tmp/host-debs-cpp/*.deb >/dev/null 2>&1; then
                   DEBS=/tmp/host-debs-cpp/*.deb
-                elif ls /tmp/nexus-debs-cpp/*.deb >/dev/null 2>&1; then
-                  DEBS=/tmp/nexus-debs-cpp/*.deb
                 fi
                 if [ -z "${'$'}DEBS" ]; then
                   echo "no C++ deb files visible in guest" >&2
@@ -154,26 +173,6 @@ class CppInstaller(
         } finally {
             conn.disconnect()
         }
-    }
-
-    private fun findFilename(index: String, packageName: String): String? {
-        var found = false
-        var filename: String? = null
-        for (line in index.lineSequence()) {
-            when {
-                line.startsWith("Package: ") -> {
-                    found = line.substringAfter("Package: ").trim() == packageName
-                    filename = null
-                }
-                found && line.startsWith("Filename: ") -> {
-                    filename = line.substringAfter("Filename: ").trim()
-                }
-                found && line.isBlank() -> {
-                    return filename
-                }
-            }
-        }
-        return filename
     }
 
     private fun downloadToFile(url: String, out: File) {

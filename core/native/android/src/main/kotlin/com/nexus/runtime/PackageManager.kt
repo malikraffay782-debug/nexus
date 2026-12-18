@@ -138,8 +138,12 @@ class PackageManager(
             outputs.appendLine("Host Python install failed; trying apt/offline fallback...")
         }
 
-        // Prefer HTTP mirror first (apt "https" method is the same binary as
-        // "http" but SSL init often exits 100 under proot). Fall back to HTTPS CDN.
+        // HTTPS-only sources (validated in [AptSources]): apt's "https" method is the
+        // same binary as "http" but SSL init sometimes exits 100 under proot, so try
+        // both HTTPS mirrors — never fall back to a cleartext mirror.
+        val sourceAttempts = AptSources.sources.joinToString("\n") { source ->
+            "if try_update ${shellQuote(source)}; then exit 0; fi"
+        }
         val update = runLocked(
             """
             export DEBIAN_FRONTEND=noninteractive
@@ -175,18 +179,8 @@ class PackageManager(
               exit 127
             fi
 
-            # 1) HTTP mirror (no TLS)
-            if try_update "deb http://mirror.mephi.ru/termux/termux-main stable main"; then
-              exit 0
-            fi
-            # 2) Official HTTPS CDN
-            if try_update "deb https://packages-cf.termux.dev/apt/termux-main stable main"; then
-              exit 0
-            fi
-            # 3) packages.termux.dev
-            if try_update "deb https://packages.termux.dev/apt/termux-main stable main"; then
-              exit 0
-            fi
+            # HTTPS mirrors only — cleartext sources are rejected (see AptSources.kt).
+            $sourceAttempts
             echo "All apt-get update attempts failed" >&2
             exit 1
             """.trimIndent(),
@@ -298,22 +292,53 @@ class PackageManager(
             echo "Fetching Packages index via curl..."
             curl -fsSL "${'$'}BASE/dists/stable/main/binary-aarch64/Packages.gz" -o Packages.gz
             gzip -dc Packages.gz > Packages
+
+            # Fail closed: every deb must match the SHA256 declared by the index,
+            # otherwise the guest-curl fallback would bypass host-side verification.
+            sha256_of() {
+              if command -v sha256sum >/dev/null 2>&1; then
+                sha256sum "${'$'}1" | awk '{print ${'$'}1}'
+              elif command -v shasum >/dev/null 2>&1; then
+                shasum -a 256 "${'$'}1" | awk '{print ${'$'}1}'
+              else
+                return 127
+              fi
+            }
+
             NEED="openssl3 openssl zlib python libandroid-posix-semaphore libandroid-support libbz2 libcrypt libexpat libffi liblzma libsqlite ncurses ncurses-ui-libs readline gdbm zstd"
             for p in ${'$'}NEED; do
-              fn=${'$'}(awk -v pkg="${'$'}p" '
-                ${'$'}1=="Package:" && ${'$'}2==pkg {found=1}
-                found && ${'$'}1=="Filename:" {print ${'$'}2; exit}
-                found && ${'$'}1=="Package:" && ${'$'}2!=pkg {exit}
+              entry=${'$'}(awk -v pkg="${'$'}p" '
+                /^${'$'}/ { if (found) exit; next }
+                ${'$'}1=="Package:" { if (found) exit; if (${'$'}2==pkg) found=1; next }
+                found && ${'$'}1=="Filename:" {fn=${'$'}2}
+                found && ${'$'}1=="SHA256:" {sha=${'$'}2}
+                END { print fn " " sha }
               ' Packages)
+              fn=${'$'}{entry%% *}
+              want=${'$'}{entry#* }
               if [ -z "${'$'}fn" ]; then
                 echo "skip ${'$'}p (no Filename)"
                 continue
+              fi
+              if [ -z "${'$'}want" ] || [ "${'$'}{#want}" -ne 64 ]; then
+                echo "refusing ${'$'}p: no SHA256 in Packages index" >&2
+                exit 1
               fi
               echo "Downloading ${'$'}fn"
               curl -fsSL "${'$'}BASE/${'$'}fn" -o "$(basename "${'$'}fn")" || {
                 echo "download failed: ${'$'}fn" >&2
                 exit 1
               }
+              got=${'$'}(sha256_of "$(basename "${'$'}fn")") || {
+                echo "no sha256 tool available, refusing to install unverified deb" >&2
+                exit 1
+              }
+              want_lc=${'$'}(printf '%s' "${'$'}want" | tr 'A-F' 'a-f')
+              if [ "${'$'}got" != "${'$'}want_lc" ]; then
+                echo "SHA256 mismatch: ${'$'}fn" >&2
+                rm -f "$(basename "${'$'}fn")"
+                exit 1
+              fi
             done
             echo "Installing debs..."
             for pdeb in /tmp/nexus-debs/openssl3_*.deb /tmp/nexus-debs/openssl_*.deb; do
