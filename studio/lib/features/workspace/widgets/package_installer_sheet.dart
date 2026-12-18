@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nexus_studio/core/languages/language_registry.dart';
 import 'package:nexus_studio/features/workspace/packages/package_installer_controller.dart';
 

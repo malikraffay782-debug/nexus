@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// TextEditingController that can colour Python source. Falls back to plain
 /// text for big files and while the keyboard is composing (IME underline).

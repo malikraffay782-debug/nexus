@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' show Offset;
+import 'package:material_ui/material_ui.dart' show Offset;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_gl_frame.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_model.dart';

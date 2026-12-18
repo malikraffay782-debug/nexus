@@ -50,12 +50,14 @@ jobs:
           dart format lib test > /tmp/format.log
           python3 - <<'PYDIAG'
           import base64, subprocess, zlib
-          text = open("/tmp/strict.log").read().replace("%", "%25").replace("\n", "%0A").replace("\r", "%0D")
+          lines = open("/tmp/strict.log").read().splitlines()
+          lines = [" | ".join(line.split(" • ")[-2:]) if " • " in line else line for line in lines]
+          text = "\n".join(lines).replace("%", "%25").replace("\n", "%0A").replace("\r", "%0D")
           print(f"::warning title=Strict analyzer::{text}")
-          diff = subprocess.check_output(['git', 'diff', '--', 'lib', 'test'])
+          diff = subprocess.check_output(['git', 'diff', '--', 'lib', 'test', 'pubspec.lock'])
           data = base64.b64encode(zlib.compress(diff)).decode()
-          for i in range(0, len(data), 40000):
-              print(f'::warning title=Format patch {i//40000}::{data[i:i+40000]}')
+          for i in range(0, len(data), 3000):
+              print(f'::warning title=Format patch {i//3000}::{data[i:i+3000]}')
           PYDIAG
 
       # The problems are also published as annotations (::error::) so they can be read without opening the log.
