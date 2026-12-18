@@ -80,17 +80,23 @@ void main() {
     final collected = <String>[];
     final innerOnError = FlutterError.onError;
     FlutterError.onError = (details) {
-      final stack = details.stack?.toString().split('\n').take(4).join('\n');
-      collected.add('${details.exception}\n$stack');
+      // Single-line entries prefixed with "Error" — the CI annotation greps
+      // test.log for that keyword, and raw assertion texts do not contain it.
+      final msg = details.exception
+          .toString()
+          .split('\n')
+          .take(6)
+          .join(' ~ ');
+      final top = details.stack?.toString().split('\n').first ?? '';
+      collected.add('Error collected: $msg <<< $top');
       innerOnError?.call(details);
     };
 
     // Surface both stored frame exceptions and collected errors as expect
     // failures (Expected/Actual lines are what the CI annotation greps).
     void checkNoErrors(String phase) {
-      final pending = tester.takeException();
-      expect(collected, isEmpty,
-          reason: 'during $phase (pending takeException: $pending)');
+      tester.takeException(); // keep the binding's aggregate from forming
+      expect(collected, isEmpty, reason: 'during $phase');
     }
 
     try {
