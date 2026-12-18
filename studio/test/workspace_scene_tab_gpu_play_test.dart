@@ -57,32 +57,31 @@ void main() {
     } catch (_) {}
   });
 
-  /// Real-async window: SceneService reads real files, and widget tests run
-  /// on the fake clock, so file I/O only completes while the real event loop
-  /// turns inside [WidgetTester.runAsync]. Alternate real delays (I/O
-  /// completions) with fake pumps (which flush the queued continuations).
-  Future<void> ioWindow(WidgetTester tester, {int iterations = 12}) async {
-    await tester.runAsync(() async {
-      for (var i = 0; i < iterations; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-        await tester.pump(const Duration(milliseconds: 50));
-      }
-    });
+  /// SceneService reads real files while widget tests run on the fake clock:
+  /// real I/O only completes while the real event loop turns (inside
+  /// [WidgetTester.runAsync]), and its continuations only run when the fake
+  /// microtask queue is flushed (a fake [WidgetTester.pump]). Alternate the
+  /// two until the load / checkpoint I/O has had time to finish.
+  Future<void> ioCycles(WidgetTester tester, {int cycles = 25}) async {
+    for (var i = 0; i < cycles; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
   }
 
   testWidgets('playTime ticks keep syncing the GPU preview while playing',
       (tester) async {
-    await tester.runAsync(() async {
-      await tester.pumpWidget(MaterialApp(
-        home: WorkspaceSceneTab(
-          projectPath: projectDir.path,
-          bridge: bridge,
-          initialRenderMode: 'gpu',
-        ),
-      ));
-    });
+    await tester.pumpWidget(MaterialApp(
+      home: WorkspaceSceneTab(
+        projectPath: projectDir.path,
+        bridge: bridge,
+        initialRenderMode: 'gpu',
+      ),
+    ));
     // Load the scene, auto-start the GPU preview, and run its status poll.
-    await ioWindow(tester, iterations: 20);
+    await ioCycles(tester);
     expect(syncCount(), greaterThan(0),
         reason: 'GPU auto-start synced the loaded scene');
 
@@ -91,7 +90,7 @@ void main() {
     // content key changes on every tick.
     bridge.ingestOutput('@nexus:gravity 980\n@nexus:steer 1 0\n');
     // _togglePlay reads the (absent) play-checkpoint file — real I/O.
-    await ioWindow(tester, iterations: 8);
+    await ioCycles(tester, cycles: 10);
 
     final afterPlayStart = syncCount();
     expect(afterPlayStart, greaterThan(0), reason: 'play start reached GL');

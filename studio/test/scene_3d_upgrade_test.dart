@@ -66,38 +66,54 @@ void main() {
       (tester) async {
     final ctrl = ScenePlayController(tester);
     final doc = SceneDoc.starter('t');
+    try {
+      expect(ctrl.toggle(doc), isTrue);
+      expect(ctrl.playing, isTrue);
+      // A ticker reports elapsed 0 on its first tick (it starts counting
+      // from the first frame), and the playTime paint throttle drops ticks
+      // under 1/30 s — so playTime only advances from the second frame on.
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(ctrl.playTime.value, greaterThan(0),
+          reason: 'ticker advanced the play clock');
 
-    expect(ctrl.toggle(doc), isTrue);
-    expect(ctrl.playing, isTrue);
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(ctrl.playTime.value, greaterThan(0),
-        reason: 'ticker advanced the play clock');
+      ctrl.dispose();
+      final frozen = ctrl.playTime.value;
 
-    ctrl.dispose();
-    final frozen = ctrl.playTime.value;
-
-    // A surviving ticker would keep ticking (and set playTime on a disposed
-    // ValueNotifier) as soon as frames are pumped.
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(ctrl.playTime.value, frozen);
-    expect(ctrl.playing, isFalse);
+      // A surviving ticker would keep ticking (and set playTime on a disposed
+      // ValueNotifier) as soon as frames are pumped.
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(ctrl.playTime.value, frozen);
+      expect(ctrl.playing, isFalse);
+    } finally {
+      // Always release the ticker, even when an expect above fails — an
+      // undisposed ticker would leak into the next test in this file.
+      try {
+        ctrl.dispose();
+      } catch (_) {}
+    }
   });
 
   testWidgets('rapid play on/off/on then dispose leaves no live ticker',
       (tester) async {
     final ctrl = ScenePlayController(tester);
     final doc = SceneDoc.starter('t');
+    try {
+      expect(ctrl.toggle(doc), isTrue);
+      ctrl.stop();
+      expect(ctrl.toggle(doc), isTrue);
+      expect(ctrl.toggle(doc), isFalse); // toggles off
+      expect(ctrl.toggle(doc), isTrue); // and back on
+      await tester.pump(const Duration(milliseconds: 33));
 
-    expect(ctrl.toggle(doc), isTrue);
-    ctrl.stop();
-    expect(ctrl.toggle(doc), isTrue);
-    expect(ctrl.toggle(doc), isFalse); // toggles off
-    expect(ctrl.toggle(doc), isTrue); // and back on
-    await tester.pump(const Duration(milliseconds: 33));
-
-    ctrl.dispose();
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(ctrl.playing, isFalse);
+      ctrl.dispose();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(ctrl.playing, isFalse);
+    } finally {
+      try {
+        ctrl.dispose();
+      } catch (_) {}
+    }
   });
 }
