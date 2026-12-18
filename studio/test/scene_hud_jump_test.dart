@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_mesh_cache.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_model.dart';
@@ -7,7 +7,8 @@ import 'package:nexus_studio/features/workspace/scene/scene_sprite_cache.dart';
 import 'package:nexus_studio/features/workspace/widgets/scene_stage_canvas.dart';
 
 void main() {
-  testWidgets('SceneStageCanvas shows Score/Deaths/Gravity HUD and Jump button while playing',
+  testWidgets(
+      'SceneStageCanvas shows Score/Deaths/Gravity HUD and Jump button while playing',
       (tester) async {
     const player = SceneNode(
       id: 'p1',
@@ -18,7 +19,8 @@ void main() {
       w: 32,
       h: 32,
     );
-    final doc = SceneDoc(name: 'hud', width: 720, height: 1280, nodes: const [player]);
+    final doc =
+        SceneDoc(name: 'hud', width: 720, height: 1280, nodes: const [player]);
     final play = ScenePlayController(tester);
     final sprites = SceneSpriteCache('/tmp');
     final meshes = SceneMeshCache('/tmp');
@@ -49,7 +51,12 @@ void main() {
             poseDrag: false,
             onSelect: (_) {},
             onMove: (_, __, ___) {},
-            onResize: (_, {required double w, required double h, double? x, double? y, bool lockCenter = false}) {},
+            onResize: (_,
+                {required double w,
+                required double h,
+                double? x,
+                double? y,
+                bool lockCenter = false}) {},
             onSpinDegrees: (_, __) {},
             onBeginPoseDrag: () {},
             onEndPoseDrag: () {},

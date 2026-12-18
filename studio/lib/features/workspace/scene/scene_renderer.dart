@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'scene_mesh_cache.dart';
 import 'scene_mesh_wire.dart';
@@ -46,8 +46,10 @@ class SceneStagePainter extends CustomPainter {
     const double step = 160;
 
     void drawSeg(double x1, double z1, double x2, double z2) {
-      final p1 = SceneProject.projectForWire(cam, x1, floorY, z1, mode: projectMode);
-      final p2 = SceneProject.projectForWire(cam, x2, floorY, z2, mode: projectMode);
+      final p1 =
+          SceneProject.projectForWire(cam, x1, floorY, z1, mode: projectMode);
+      final p2 =
+          SceneProject.projectForWire(cam, x2, floorY, z2, mode: projectMode);
       if (!p1.visible || !p2.visible) return;
       canvas.drawLine(
         Offset(p1.x * sx, p1.y * sy),
@@ -87,12 +89,16 @@ class SceneStagePainter extends CustomPainter {
   final double camYawOffset;
   final double camPitchOffset;
   final double camZoomOffset;
+
   /// Soft = default low-end; ndc = Unity-style space (opt-in).
   final SceneProjectMode projectMode;
+
   /// Runtime poses from [ScenePlayController] (null in edit mode).
   final ScenePlayState? playState;
+
   /// Optional project sprite decode cache (2 GB capped).
   final SceneSpriteCache? spriteCache;
+
   /// Optional custom mesh JSON cache (no global static).
   final SceneMeshCache? meshCache;
 
@@ -123,6 +129,7 @@ class SceneStagePainter extends CustomPainter {
 
   /// Play-frame camera (null in edit mode or when no camera node).
   SceneCamFrame? _cam;
+
   /// Cached P×V for NDC mode (once per paint).
   SceneMat4? _viewProjection;
 
@@ -393,8 +400,7 @@ class SceneStagePainter extends CustomPainter {
     final meshIdCam = SceneMeshes.normalize(n.mesh);
     if (!isCamera && cam != null && !n.hasPoints && meshIdCam.isNotEmpty) {
       final box = SceneMeshWire.isBoxMesh(meshIdCam);
-      final planarReady =
-          !box && _edgesFor(meshIdCam).isNotEmpty;
+      final planarReady = !box && _edgesFor(meshIdCam).isNotEmpty;
       if (box) {
         _paintProjectedBox(
           canvas,
@@ -469,8 +475,7 @@ class SceneStagePainter extends CustomPainter {
     );
     final meshId = isCamera ? SceneMeshes.none : SceneMeshes.normalize(n.mesh);
     // Drawable = actual wire edges present (built-in always; custom after load).
-    final hasDrawableMesh =
-        meshId.isNotEmpty && _edgesFor(meshId).isNotEmpty;
+    final hasDrawableMesh = meshId.isNotEmpty && _edgesFor(meshId).isNotEmpty;
 
     // Base body: always for camera / no-mesh; also while custom mesh is loading.
     if (isCamera || !hasDrawableMesh) {
@@ -946,4 +951,3 @@ class SceneGridOverlayPainter extends CustomPainter {
   bool shouldRepaint(covariant SceneGridOverlayPainter old) =>
       old.doc != doc || old.scaleX != scaleX || old.scaleY != scaleY;
 }
-

@@ -252,8 +252,7 @@ class SceneGlFramePacker {
           final wx = pose.cx + pose.r00 * lx + pose.r01 * ly + pose.r02 * lz;
           final wy = pose.cy + pose.r10 * lx + pose.r11 * ly + pose.r12 * lz;
           final wz = pose.cz + pose.r20 * lx + pose.r21 * ly + pose.r22 * lz;
-          final (x, y, _, clipW) =
-              viewProjection.transformPoint(wx, wy, wz);
+          final (x, y, _, clipW) = viewProjection.transformPoint(wx, wy, wz);
 
           allLeft = allLeft && x + clipW < 0;
           allRight = allRight && clipW - x < 0;
@@ -288,5 +287,4 @@ class SceneGlFramePacker {
     _buf[o + 14] = pose.cz;
     _buf[o + 15] = 1;
   }
-
 }

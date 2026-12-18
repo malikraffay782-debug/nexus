@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// TextEditingController that can colour Python source. Falls back to plain
 /// text for big files and while the keyboard is composing (IME underline).
@@ -33,8 +33,9 @@ class CodeTextController extends TextEditingController {
     TextStyle? style,
     required bool withComposing,
   }) {
-    final composing =
-        withComposing && value.composing.isValid && !value.composing.isCollapsed;
+    final composing = withComposing &&
+        value.composing.isValid &&
+        !value.composing.isCollapsed;
     if (!highlightPython || composing || text.length > _maxHighlightLength) {
       return super.buildTextSpan(
         context: context,

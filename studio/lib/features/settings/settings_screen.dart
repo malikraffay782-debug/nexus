@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -45,7 +45,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _loadingProbe = false;
     });
   }
-
 
   String _summaryLanguages() {
     final parts = <String>[];
@@ -142,7 +141,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ? 'Checking…'
                   : (_nxcAvailable == true
                       ? 'Read-only · no send/mine from Settings'
-                      : (_nxcError ?? 'Not installed — optional runtime binary')),
+                      : (_nxcError ??
+                          'Not installed — optional runtime binary')),
             ),
             trailing: IconButton(
               tooltip: 'Refresh NXC',
@@ -182,7 +182,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ListTile(
             leading: const Icon(Icons.account_balance_wallet_outlined),
             title: const Text('Wallet'),
-            subtitle: const Text('Send and receive NXC · needs the wallet library'),
+            subtitle:
+                const Text('Send and receive NXC · needs the wallet library'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push('/wallet'),
           ),
@@ -199,4 +200,3 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 }
-

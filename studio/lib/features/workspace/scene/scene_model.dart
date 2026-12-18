@@ -65,7 +65,8 @@ enum SceneGameplayRole {
         SceneGameplayRole.hazard ||
         SceneGameplayRole.checkpoint ||
         SceneGameplayRole.respawn ||
-        SceneGameplayRole.win => true,
+        SceneGameplayRole.win =>
+          true,
         _ => false,
       };
 }
@@ -221,6 +222,7 @@ class SceneNode {
   });
 
   static const double defaultZ = 0;
+
   /// Zero = flat plane (legacy). >0 = AABB thickness along Z around [z].
   static const double defaultZDepth = 0;
   static const double defaultFov = 60;
@@ -232,34 +234,48 @@ class SceneNode {
   final String name;
   final double x;
   final double y;
+
   /// Depth (scene units). Default 0 keeps existing 2D behaviour.
   final double z;
+
   /// Z-thickness for 3D AABB. 0 = flat at [z]; >0 → [z − d/2, z + d/2].
   final double zDepth;
+
   /// Rotation about local X, degrees. Pitch. 0 = legacy flat rect.
   final double rx;
+
   /// Rotation about local Y, degrees. Yaw. Painted as width foreshorten.
   final double ry;
+
   /// Rotation about local Z, degrees. Roll. Painted as canvas rotation.
   final double rz;
   final double w;
   final double h;
+
   /// ARGB packed color for stage paint.
   final int color;
+
   /// Optional polygon vertices in scene space. Null = rect node.
   final List<ScenePoint>? points;
+
   /// Optional GameAssets mesh id (sword/crate/chest/metalcase). Empty = none.
   final String mesh;
+
   /// Optional sprite under assets/ (e.g. assets/hero.png). Empty = solid color.
   final String sprite;
+
   /// Gameplay classification. `automatic` keeps old name-based scenes working.
   final SceneGameplayRole gameplayRole;
+
   /// Vertical field of view in degrees (camera nodes).
   final double fov;
+
   /// Near clip plane (camera nodes).
   final double near;
+
   /// Far clip plane (camera nodes).
   final double far;
+
   /// Optional parent node id for hierarchical transforms. Empty = root.
   final String parentId;
 
@@ -661,7 +677,8 @@ class SceneDoc {
             x: 120,
             y: 800,
             w: 120,
-            h: 140, zDepth: 120,
+            h: 140,
+            zDepth: 120,
             mesh: SceneMeshes.crate,
             color: 0xFFFFCA28,
             gameplayRole: SceneGameplayRole.solid,
@@ -673,7 +690,8 @@ class SceneDoc {
             x: 420,
             y: 760,
             w: 140,
-            h: 160, zDepth: 140,
+            h: 160,
+            zDepth: 140,
             ry: 25,
             mesh: SceneMeshes.crate,
             color: 0xFF42A5F5,
@@ -735,8 +753,7 @@ class SceneDoc {
     );
   }
 
-  SceneDoc withNodeAdded(SceneNode node) =>
-      copyWith(nodes: [...nodes, node]);
+  SceneDoc withNodeAdded(SceneNode node) => copyWith(nodes: [...nodes, node]);
 
   SceneDoc withNodeRemoved(String id) =>
       copyWith(nodes: nodes.where((n) => n.id != id).toList());
@@ -745,8 +762,7 @@ class SceneDoc {
         nodes: nodes.map((n) => n.id == node.id ? node : n).toList(),
       );
 
-  String encodePretty() =>
-      const JsonEncoder.withIndent('  ').convert(toJson());
+  String encodePretty() => const JsonEncoder.withIndent('  ').convert(toJson());
 
   static SceneDoc decode(String text) {
     final map = jsonDecode(text);

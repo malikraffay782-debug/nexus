@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../services/nxc_ffi.dart';
@@ -119,7 +119,8 @@ class _WalletScreenState extends State<WalletScreen> {
       });
       return;
     }
-    final node = NxcNodeConfig(addr: _nodeAddr.text.trim(), nodeId: _nodeId.text.trim().toLowerCase());
+    final node = NxcNodeConfig(
+        addr: _nodeAddr.text.trim(), nodeId: _nodeId.text.trim().toLowerCase());
     try {
       await _store!.saveNode(node);
     } catch (e) {
@@ -217,7 +218,8 @@ class _WalletScreenState extends State<WalletScreen> {
     setState(() {
       _busy = false;
       if (sent) {
-        _notice = 'Accepted by the node. It counts once a miner includes it in a block.';
+        _notice =
+            'Accepted by the node. It counts once a miner includes it in a block.';
         _to.clear();
         _amount.clear();
       }
@@ -252,11 +254,16 @@ class _WalletScreenState extends State<WalletScreen> {
                   Text('Your address', style: theme.textTheme.titleSmall),
                   Row(
                     children: [
-                      Expanded(child: SelectableText(_address ?? '—', key: const Key('wallet_address'))),
+                      Expanded(
+                          child: SelectableText(_address ?? '—',
+                              key: const Key('wallet_address'))),
                       IconButton(
                         tooltip: 'Copy address',
                         icon: const Icon(Icons.copy),
-                        onPressed: _address == null ? null : () => Clipboard.setData(ClipboardData(text: _address!)),
+                        onPressed: _address == null
+                            ? null
+                            : () => Clipboard.setData(
+                                ClipboardData(text: _address!)),
                       ),
                     ],
                   ),
@@ -264,7 +271,8 @@ class _WalletScreenState extends State<WalletScreen> {
                   Row(
                     children: [
                       Text('Balance: ', style: theme.textTheme.titleSmall),
-                      Text(_balance != null ? '$_balance NXC' : '—', key: const Key('wallet_balance')),
+                      Text(_balance != null ? '$_balance NXC' : '—',
+                          key: const Key('wallet_balance')),
                       const Spacer(),
                       IconButton(
                         tooltip: 'Refresh balance',
@@ -285,13 +293,17 @@ class _WalletScreenState extends State<WalletScreen> {
                   TextField(
                     key: const Key('node_addr'),
                     controller: _nodeAddr,
-                    decoration: const InputDecoration(labelText: 'Node address (host:port)', border: OutlineInputBorder()),
+                    decoration: const InputDecoration(
+                        labelText: 'Node address (host:port)',
+                        border: OutlineInputBorder()),
                   ),
                   const SizedBox(height: 8),
                   TextField(
                     key: const Key('node_id'),
                     controller: _nodeId,
-                    decoration: const InputDecoration(labelText: 'Node id (64 hex characters)', border: OutlineInputBorder()),
+                    decoration: const InputDecoration(
+                        labelText: 'Node id (64 hex characters)',
+                        border: OutlineInputBorder()),
                   ),
                   const SizedBox(height: 8),
                   Align(
@@ -308,14 +320,18 @@ class _WalletScreenState extends State<WalletScreen> {
                   TextField(
                     key: const Key('send_to'),
                     controller: _to,
-                    decoration: const InputDecoration(labelText: 'Recipient address', border: OutlineInputBorder()),
+                    decoration: const InputDecoration(
+                        labelText: 'Recipient address',
+                        border: OutlineInputBorder()),
                   ),
                   const SizedBox(height: 8),
                   TextField(
                     key: const Key('send_amount'),
                     controller: _amount,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Amount (whole coins)', border: OutlineInputBorder()),
+                    decoration: const InputDecoration(
+                        labelText: 'Amount (whole coins)',
+                        border: OutlineInputBorder()),
                   ),
                   const SizedBox(height: 8),
                   Align(
@@ -330,12 +346,16 @@ class _WalletScreenState extends State<WalletScreen> {
                 if (_notice != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
-                    child: Text(_notice!, key: const Key('wallet_notice'), style: TextStyle(color: theme.colorScheme.primary)),
+                    child: Text(_notice!,
+                        key: const Key('wallet_notice'),
+                        style: TextStyle(color: theme.colorScheme.primary)),
                   ),
                 if (_error != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
-                    child: Text(_error!, key: const Key('wallet_error'), style: TextStyle(color: theme.colorScheme.error)),
+                    child: Text(_error!,
+                        key: const Key('wallet_error'),
+                        style: TextStyle(color: theme.colorScheme.error)),
                   ),
                 const SizedBox(height: 24),
                 Text(

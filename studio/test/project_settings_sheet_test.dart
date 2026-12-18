@@ -1,10 +1,12 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/projects/domain/project_settings.dart';
 import 'package:nexus_studio/features/workspace/widgets/project_settings_sheet.dart';
 
 void main() {
-  testWidgets('ProjectSettingsSheet edits languages, run target, and engine defaults', (tester) async {
+  testWidgets(
+      'ProjectSettingsSheet edits languages, run target, and engine defaults',
+      (tester) async {
     ProjectSettings? result;
 
     await tester.pumpWidget(

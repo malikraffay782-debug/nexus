@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -73,8 +73,7 @@ class _CreateProjectScreenState extends ConsumerState<CreateProjectScreen> {
                   controller: _nameCtrl,
                   textInputAction: TextInputAction.done,
                   maxLength: 40,
-                  decoration:
-                      const InputDecoration(labelText: 'Project name'),
+                  decoration: const InputDecoration(labelText: 'Project name'),
                   validator: (v) => Project.validateName(v),
                   onFieldSubmitted: (_) => _submit(),
                 ),

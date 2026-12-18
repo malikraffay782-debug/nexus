@@ -2,7 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/core/languages/language_registry.dart';
 
 void main() {
-  test('LanguageSpec quotes version constraints to prevent shell redirection', () {
+  test('LanguageSpec quotes version constraints to prevent shell redirection',
+      () {
     expect(
       LanguageRegistry.python.buildInstallPackageCommand('numpy'),
       'pip install numpy',

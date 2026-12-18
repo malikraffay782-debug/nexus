@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_code_bridge.dart';
@@ -82,11 +82,7 @@ void main() {
     FlutterError.onError = (details) {
       // Single-line entries prefixed with "Error" — the CI annotation greps
       // test.log for that keyword, and raw assertion texts do not contain it.
-      final msg = details.exception
-          .toString()
-          .split('\n')
-          .take(6)
-          .join(' ~ ');
+      final msg = details.exception.toString().split('\n').take(6).join(' ~ ');
       final top = details.stack?.toString().split('\n').first ?? '';
       collected.add('Error collected: $msg <<< $top');
       innerOnError?.call(details);

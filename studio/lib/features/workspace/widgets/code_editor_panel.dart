@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../files/workspace_files_controller.dart';
 
@@ -67,7 +67,8 @@ class CodeEditorPanel extends StatelessWidget {
                       padding: EdgeInsets.only(left: 6),
                       child: Tooltip(
                         message: 'Unsaved changes',
-                        child: Icon(Icons.circle, size: 10, color: Colors.orange),
+                        child:
+                            Icon(Icons.circle, size: 10, color: Colors.orange),
                       ),
                     ),
                 ],

@@ -137,7 +137,6 @@ void main() {
     expect(p.dy + 200, lessThanOrEqualTo(1280 - 8 + 0.5));
   });
 
-
   test('player Z moves with steerZ and does not snap back', () {
     final state = ScenePlayState.fromDoc(docWithPlayer());
     final z0 = state.playerZ;
@@ -161,7 +160,8 @@ void main() {
   test('worldZ follows player runtime Z', () {
     final doc = docWithPlayer();
     final state = ScenePlayState.fromDoc(doc);
-    final player = doc.nodes.firstWhere((n) => n.name.toLowerCase() == 'player');
+    final player =
+        doc.nodes.firstWhere((n) => n.name.toLowerCase() == 'player');
     state.update(0.2, Offset.zero, 1.0);
     expect(state.worldZ(player), state.playerZ);
     expect(state.worldZ(player), isNot(equals(player.z)));
@@ -325,7 +325,9 @@ void main() {
     expect(state.positionOf('legacy-player'), const Offset(20, 200));
   });
 
-  test('explicit trigger with an arbitrary name is walk-through and reports edges', () {
+  test(
+      'explicit trigger with an arbitrary name is walk-through and reports edges',
+      () {
     final doc = SceneDoc(
       name: 'explicit_trigger',
       width: 720,
@@ -475,7 +477,8 @@ void main() {
       if (state.enteredTriggers.contains('t1')) sawEnter = true;
       if (state.insideTriggers.contains('t1')) break;
     }
-    expect(state.insideTriggers.contains('t1'), isTrue, reason: 'should reach zone');
+    expect(state.insideTriggers.contains('t1'), isTrue,
+        reason: 'should reach zone');
     expect(sawEnter, isTrue, reason: 'should observe enter edge');
     // Hold still — still inside, no re-enter
     state.update(0.05, Offset.zero, 0, doc);

@@ -95,7 +95,8 @@ class PackageInstallerController extends ChangeNotifier {
       if (_disposed) return false;
       final buf = StringBuffer(_output);
       if (res.stdout.isNotEmpty) buf.writeln(res.stdout.trimRight());
-      if (res.stderr.isNotEmpty) buf.writeln('[stderr]\n${res.stderr.trimRight()}');
+      if (res.stderr.isNotEmpty)
+        buf.writeln('[stderr]\n${res.stderr.trimRight()}');
       _output = buf.toString();
       if (res.exitCode != 0) {
         _error = 'Command failed (exit ${res.exitCode})';

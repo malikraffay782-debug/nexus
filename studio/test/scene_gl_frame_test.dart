@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart' show Offset;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_gl_frame.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_model.dart';
@@ -26,7 +25,8 @@ SceneGlFrame _pack(
 }
 
 /// clip = (VP · model) · p for node [i] of [f], then perspective divide.
-(double, double, double) _ndc(SceneGlFrame f, int i, double x, double y, double z) {
+(double, double, double) _ndc(
+    SceneGlFrame f, int i, double x, double y, double z) {
   final d = f.data;
   final o = SceneGlFramePacker.vpFloats + i * SceneGlFramePacker.nodeStride;
   // world = model · (x, y, z, 1)
@@ -34,8 +34,7 @@ SceneGlFrame _pack(
   final wy = d[o + 1] * x + d[o + 5] * y + d[o + 9] * z + d[o + 13];
   final wz = d[o + 2] * x + d[o + 6] * y + d[o + 10] * z + d[o + 14];
   // clip = VP · world
-  double row(int r) =>
-      d[r] * wx + d[4 + r] * wy + d[8 + r] * wz + d[12 + r];
+  double row(int r) => d[r] * wx + d[4 + r] * wy + d[8 + r] * wz + d[12 + r];
   final w = row(3);
   return (row(0) / w, row(1) / w, row(2) / w);
 }
@@ -112,7 +111,8 @@ void main() {
       expect(f.data[v + SceneGlFramePacker.colorOffset], closeTo(1.0, 1e-6));
       expect(f.data[v + SceneGlFramePacker.colorOffset + 1],
           closeTo(0x80 / 255, 1e-6));
-      expect(f.data[v + SceneGlFramePacker.colorOffset + 2], closeTo(0.0, 1e-6));
+      expect(
+          f.data[v + SceneGlFramePacker.colorOffset + 2], closeTo(0.0, 1e-6));
       expect(f.data[v + SceneGlFramePacker.colorOffset + 3],
           closeTo(0x80 / 255, 1e-6));
       expect(f.data[v + SceneGlFramePacker.meshOffset], 0);
@@ -265,8 +265,16 @@ void main() {
         (0.0, 0.0, 55.0),
         (12.0, -18.0, 30.0),
       ]) {
-        final node = _node(x: 120, y: 240, z: 20, w: 80, h: 60, zDepth: 40,
-            rx: r.$1, ry: r.$2, rz: r.$3);
+        final node = _node(
+            x: 120,
+            y: 240,
+            z: 20,
+            w: 80,
+            h: 60,
+            zDepth: 40,
+            rx: r.$1,
+            ry: r.$2,
+            rz: r.$3);
         final f = _pack([node]);
         final got = _ndc(f, 0, 0, 0, 0);
         // top-left (x,y) + half size → centre; z slab centre = z.
@@ -585,7 +593,8 @@ void main() {
       }
     });
 
-    test('zero / negative extents pack via the size guard, never degenerate', () {
+    test('zero / negative extents pack via the size guard, never degenerate',
+        () {
       // w <= 0 falls back to 1 px in ScenePose.size and flat z to minDepthPx,
       // so a written model diagonal can never be zero (det == 0 downstream).
       final f = _pack([_node(w: 0, h: -32, zDepth: 0)]);

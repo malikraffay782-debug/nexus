@@ -4,16 +4,23 @@ import 'package:nexus_studio/features/workspace/packages/package_installer_contr
 import 'package:nexus_studio/services/embedded_runtime.dart';
 
 void main() {
-  test('LanguageRegistry validates package names and rejects shell injection', () {
-    expect(LanguageRegistry.python.buildInstallPackageCommand('numpy'), 'pip install numpy');
+  test('LanguageRegistry validates package names and rejects shell injection',
+      () {
+    expect(LanguageRegistry.python.buildInstallPackageCommand('numpy'),
+        'pip install numpy');
     // Version operators are single-quoted so shell cannot interpret redirection/glob.
     expect(LanguageRegistry.python.buildInstallPackageCommand('flask==3.0.0'),
         "pip install 'flask==3.0.0'");
-    expect(LanguageRegistry.python.buildInstallPackageCommand('numpy; rm -rf /'), isNull);
-    expect(LanguageRegistry.python.buildRemovePackageCommand('numpy'), 'pip uninstall -y numpy');
+    expect(
+        LanguageRegistry.python.buildInstallPackageCommand('numpy; rm -rf /'),
+        isNull);
+    expect(LanguageRegistry.python.buildRemovePackageCommand('numpy'),
+        'pip uninstall -y numpy');
   });
 
-  test('PackageInstallerController installs, lists, and removes packages safely', () async {
+  test(
+      'PackageInstallerController installs, lists, and removes packages safely',
+      () async {
     final ran = <String>[];
     final ctrl = PackageInstallerController(
       execFn: (cmd, {String? workingDir, int timeoutSec = 60}) async {

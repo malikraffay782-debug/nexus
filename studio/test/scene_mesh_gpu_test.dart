@@ -31,7 +31,8 @@ void main() {
     final edges = SceneMeshWire.edges('crate');
     final mesh = SceneMeshGpu.fromEdges(edges);
     expect(mesh, isNotNull);
-    expect(mesh!.vertices.length ~/ 3, lessThanOrEqualTo(SceneMeshGpu.maxVertices));
+    expect(mesh!.vertices.length ~/ 3,
+        lessThanOrEqualTo(SceneMeshGpu.maxVertices));
     expect(mesh.indices.length, lessThanOrEqualTo(SceneMeshGpu.maxIndices));
   });
 
@@ -81,9 +82,15 @@ void main() {
         contains('finite'),
       );
       final infVerts = [
-        double.infinity, 0.0, 0.0,
-        0.0, 1.0, 0.0,
-        0.0, 0.0, 1.0,
+        double.infinity,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
       ];
       expect(
         SceneMeshGpu.validateMesh(infVerts, [0, 1, 2]),

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/wallet/nxc_wallet_backend.dart';
 import 'package:nexus_studio/features/wallet/wallet_screen.dart';
@@ -21,10 +21,12 @@ class FakeBackend implements NxcBackend {
   Future<String> address(String walletPath) async => myAddress;
 
   @override
-  Future<int> balance(String walletPath, NxcNodeConfig node) async => balanceValue;
+  Future<int> balance(String walletPath, NxcNodeConfig node) async =>
+      balanceValue;
 
   @override
-  Future<void> send(String walletPath, NxcNodeConfig node, String to, int amount) async {
+  Future<void> send(
+      String walletPath, NxcNodeConfig node, String to, int amount) async {
     if (sendError != null) throw sendError!;
     sendCalls.add((to: to, amount: amount, node: node.addr));
   }
@@ -65,7 +67,15 @@ void main() {
     test('addresses are 64 lowercase hex characters', () {
       expect(isValidNxcAddress('a' * 64), isTrue);
       expect(isValidNxcAddress('0123456789abcdef' * 4), isTrue);
-      for (final bad in ['', 'a' * 63, 'a' * 65, 'A' * 64, 'g' * 64, ' ${'a' * 63}', 'someone']) {
+      for (final bad in [
+        '',
+        'a' * 63,
+        'a' * 65,
+        'A' * 64,
+        'g' * 64,
+        ' ${'a' * 63}',
+        'someone'
+      ]) {
         expect(isValidNxcAddress(bad), isFalse, reason: bad);
       }
     });
@@ -74,14 +84,26 @@ void main() {
       expect(parseNxcAmount('1'), 1);
       expect(parseNxcAmount(' 25 '), 25);
       expect(parseNxcAmount('1000000000000'), nxcMaxAmount);
-      for (final bad in ['', '0', '-5', '1.5', '1,5', 'abc', '1e3', '1000000000001', '99999999999999', '١٢']) {
+      for (final bad in [
+        '',
+        '0',
+        '-5',
+        '1.5',
+        '1,5',
+        'abc',
+        '1e3',
+        '1000000000001',
+        '99999999999999',
+        '١٢'
+      ]) {
         expect(parseNxcAmount(bad), isNull, reason: bad);
       }
     });
 
     test('node settings are validated', () {
       expect(NxcNodeConfig.validate('203.0.113.5:7001', 'c' * 64), isNull);
-      expect(NxcNodeConfig.validate('my-server.example.com:7001', 'C' * 64), isNull);
+      expect(NxcNodeConfig.validate('my-server.example.com:7001', 'C' * 64),
+          isNull);
       expect(NxcNodeConfig.validate('[2001:db8::1]:7001', 'c' * 64), isNull);
       expect(NxcNodeConfig.validate('203.0.113.5', 'c' * 64), isNotNull);
       expect(NxcNodeConfig.validate('203.0.113.5:0', 'c' * 64), isNotNull);
@@ -101,7 +123,8 @@ void main() {
   });
 
   group('wallet screen', () {
-    testWidgets('without the library the wallet is switched off and says why', (t) async {
+    testWidgets('without the library the wallet is switched off and says why',
+        (t) async {
       await _pump(t, FakeBackend(available: false), MemoryStore(_node));
       expect(find.byKey(const Key('wallet_unavailable')), findsOneWidget);
       expect(find.textContaining('not installed'), findsOneWidget);
@@ -109,24 +132,32 @@ void main() {
       expect(find.byKey(const Key('wallet_address')), findsNothing);
     });
 
-    testWidgets('shows the address and the balance of the saved node', (t) async {
+    testWidgets('shows the address and the balance of the saved node',
+        (t) async {
       await _pump(t, FakeBackend(), MemoryStore(_node));
       expect(find.text('a' * 64), findsOneWidget);
       expect(find.text('150 NXC'), findsOneWidget);
     });
 
-    testWidgets('sending is impossible until a node is saved, and saving it loads the balance', (t) async {
+    testWidgets(
+        'sending is impossible until a node is saved, and saving it loads the balance',
+        (t) async {
       final b = FakeBackend();
       final s = MemoryStore();
       await _pump(t, b, s);
-      expect(t.widget<FilledButton>(find.byKey(const Key('send_button'))).onPressed, isNull);
+      expect(
+          t
+              .widget<FilledButton>(find.byKey(const Key('send_button')))
+              .onPressed,
+          isNull);
       expect(find.text('—'), findsWidgets);
 
       await t.enterText(find.byKey(const Key('node_addr')), 'nonsense');
       await t.enterText(find.byKey(const Key('node_id')), 'c' * 64);
       await t.tap(find.byKey(const Key('save_node')));
       await t.pumpAndSettle();
-      expect(t.widget<Text>(find.byKey(const Key('wallet_error'))).data, contains('host:port'));
+      expect(t.widget<Text>(find.byKey(const Key('wallet_error'))).data,
+          contains('host:port'));
       expect(s.node, isNull);
 
       await t.enterText(find.byKey(const Key('node_addr')), '127.0.0.1:7001');
@@ -134,10 +165,16 @@ void main() {
       await t.pumpAndSettle();
       expect(s.node?.addr, '127.0.0.1:7001');
       expect(find.text('150 NXC'), findsOneWidget);
-      expect(t.widget<FilledButton>(find.byKey(const Key('send_button'))).onPressed, isNotNull);
+      expect(
+          t
+              .widget<FilledButton>(find.byKey(const Key('send_button')))
+              .onPressed,
+          isNotNull);
     });
 
-    testWidgets('a transfer needs explicit confirmation and shows exactly what will happen', (t) async {
+    testWidgets(
+        'a transfer needs explicit confirmation and shows exactly what will happen',
+        (t) async {
       final b = FakeBackend();
       await _pump(t, b, MemoryStore(_node));
       await _fillSend(t, _bob, '25');
@@ -146,7 +183,8 @@ void main() {
       expect(find.text(_bob), findsWidgets);
       expect(find.byKey(const Key('confirm_amount')), findsOneWidget);
       expect(find.text('Amount: 25 NXC'), findsOneWidget);
-      expect(b.sendCalls, isEmpty, reason: 'nothing may be sent before the user confirms');
+      expect(b.sendCalls, isEmpty,
+          reason: 'nothing may be sent before the user confirms');
 
       await t.tap(find.byKey(const Key('confirm_send')));
       await t.pumpAndSettle();
@@ -170,7 +208,8 @@ void main() {
       expect(find.byKey(const Key('confirm_send')), findsNothing);
     });
 
-    testWidgets('bad input is stopped before any dialog or network call', (t) async {
+    testWidgets('bad input is stopped before any dialog or network call',
+        (t) async {
       final b = FakeBackend();
       await _pump(t, b, MemoryStore(_node));
       final cases = <List<String>>[
@@ -191,7 +230,9 @@ void main() {
     });
 
     testWidgets('the node\'s refusal is shown to the user', (t) async {
-      final b = FakeBackend(sendError: const NxcException(nxcErrRejected, 'insufficient balance'));
+      final b = FakeBackend(
+          sendError:
+              const NxcException(nxcErrRejected, 'insufficient balance'));
       await _pump(t, b, MemoryStore(_node));
       await _fillSend(t, _bob, '999');
       await t.tap(find.byKey(const Key('send_button')));
@@ -203,7 +244,8 @@ void main() {
     });
 
     testWidgets('a node with the wrong key is reported as REFUSED', (t) async {
-      final b = FakeBackend(sendError: const NxcException(nxcErrKeyMismatch, 'x'));
+      final b =
+          FakeBackend(sendError: const NxcException(nxcErrKeyMismatch, 'x'));
       await _pump(t, b, MemoryStore(_node));
       await _fillSend(t, _bob, '5');
       await t.tap(find.byKey(const Key('send_button')));

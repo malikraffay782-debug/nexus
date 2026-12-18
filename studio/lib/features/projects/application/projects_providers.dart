@@ -51,8 +51,7 @@ final projectsProvider =
   ProjectsController.new,
 );
 
-final projectByIdProvider =
-    FutureProvider.family<Project?, String>((ref, id) {
+final projectByIdProvider = FutureProvider.family<Project?, String>((ref, id) {
   return ref.watch(projectRepositoryProvider).getById(id);
 });
 

@@ -109,8 +109,7 @@ class ScenePose {
   static double size(double v) => (v.isFinite && v > 0) ? v : 1.0;
 
   /// Finite coordinate guard: NaN / ±Infinity (or overflowed sums) → [fallback].
-  static double finite(double v, double fallback) =>
-      v.isFinite ? v : fallback;
+  static double finite(double v, double fallback) => v.isFinite ? v : fallback;
 
   /// World pose of [node] under [byId] (hierarchy) and [play] (runtime pose).
   static SceneWorldPose resolve(
@@ -127,8 +126,12 @@ class ScenePose {
       final off = play?.runtimeOffset(node);
       final r = rotation(node.rx, node.ry, node.rz);
       return SceneWorldPose(
-        cx: finite(node.x, 0.0) + finite(off?.dx ?? 0.0, 0.0) + size(node.w) * 0.5,
-        cy: finite(node.y, 0.0) + finite(off?.dy ?? 0.0, 0.0) + size(node.h) * 0.5,
+        cx: finite(node.x, 0.0) +
+            finite(off?.dx ?? 0.0, 0.0) +
+            size(node.w) * 0.5,
+        cy: finite(node.y, 0.0) +
+            finite(off?.dy ?? 0.0, 0.0) +
+            size(node.h) * 0.5,
         cz: finite(play?.worldZ(node) ?? node.z, 0.0),
         r00: r.r00,
         r01: r.r01,
@@ -168,8 +171,10 @@ class ScenePose {
       final off = play?.runtimeOffset(current);
       final nodeW = size(current.w);
       final nodeH = size(current.h);
-      final tx = finite(current.x, 0.0) + finite(off?.dx ?? 0.0, 0.0) + nodeW * 0.5;
-      final ty = finite(current.y, 0.0) + finite(off?.dy ?? 0.0, 0.0) + nodeH * 0.5;
+      final tx =
+          finite(current.x, 0.0) + finite(off?.dx ?? 0.0, 0.0) + nodeW * 0.5;
+      final ty =
+          finite(current.y, 0.0) + finite(off?.dy ?? 0.0, 0.0) + nodeH * 0.5;
       final tz = finite(play?.worldZ(current) ?? current.z, 0.0);
 
       if (!hasRoot) {

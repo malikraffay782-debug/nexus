@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../scene/scene_model.dart';
 
@@ -33,8 +33,10 @@ class SceneNodeProperties extends StatelessWidget {
   final SceneNode node;
   final TextEditingController nameCtrl;
   final List<String> assetImages;
+
   /// Custom ids from `assets/meshes/{id}.json` (project-local).
   final List<String> customMeshIds;
+
   /// Active vertex when [node] is in points mode (null = whole-node transform).
   final int? editPointIndex;
   final ValueChanged<String> onRename;
@@ -49,12 +51,14 @@ class SceneNodeProperties extends StatelessWidget {
   final void Function({double dx, double dy}) onNudgePoint;
   final void Function(SceneNode Function(SceneNode)) onUpdate;
   final ValueChanged<String> onPreferSprite;
+
   /// Prefetch custom mesh JSON when user picks a non-built-in id.
   final ValueChanged<String>? onPreferMesh;
 
   @override
   Widget build(BuildContext context) {
-    Widget stepper(String label, int value, VoidCallback onMinus, VoidCallback onPlus) {
+    Widget stepper(
+        String label, int value, VoidCallback onMinus, VoidCallback onPlus) {
       return Expanded(
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -183,7 +187,8 @@ class SceneNodeProperties extends StatelessWidget {
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                       onPressed: onEnablePoints,
-                      child: const Text('Edit points', style: TextStyle(fontSize: 12)),
+                      child: const Text('Edit points',
+                          style: TextStyle(fontSize: 12)),
                     )
                   else ...[
                     Text(
@@ -195,7 +200,8 @@ class SceneNodeProperties extends StatelessWidget {
                       icon: const Icon(Icons.add, size: 18),
                       visualDensity: VisualDensity.compact,
                       padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                      constraints:
+                          const BoxConstraints(minWidth: 30, minHeight: 30),
                       onPressed: onAddPoint,
                     ),
                     IconButton(
@@ -203,10 +209,9 @@ class SceneNodeProperties extends StatelessWidget {
                       icon: const Icon(Icons.remove, size: 18),
                       visualDensity: VisualDensity.compact,
                       padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                      onPressed: node.points!.length > 3
-                          ? onRemovePoint
-                          : null,
+                      constraints:
+                          const BoxConstraints(minWidth: 30, minHeight: 30),
+                      onPressed: node.points!.length > 3 ? onRemovePoint : null,
                     ),
                     const Spacer(),
                     TextButton(
@@ -217,7 +222,8 @@ class SceneNodeProperties extends StatelessWidget {
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                       onPressed: onClearPoints,
-                      child: const Text('Back to rect', style: TextStyle(fontSize: 12)),
+                      child: const Text('Back to rect',
+                          style: TextStyle(fontSize: 12)),
                     ),
                   ],
                 ],
@@ -252,15 +258,19 @@ class SceneNodeProperties extends StatelessWidget {
           ] else
             Row(
               children: [
-                stepper('X', node.x.round(), () => onNudge(dx: -8), () => onNudge(dx: 8)),
-                stepper('Y', node.y.round(), () => onNudge(dy: -8), () => onNudge(dy: 8)),
+                stepper('X', node.x.round(), () => onNudge(dx: -8),
+                    () => onNudge(dx: 8)),
+                stepper('Y', node.y.round(), () => onNudge(dy: -8),
+                    () => onNudge(dy: 8)),
               ],
             ),
           // Size: W H (bbox; scales verts when in points mode)
           Row(
             children: [
-              stepper('W', node.w.round(), () => onNudge(dw: -8), () => onNudge(dw: 8)),
-              stepper('H', node.h.round(), () => onNudge(dh: -8), () => onNudge(dh: 8)),
+              stepper('W', node.w.round(), () => onNudge(dw: -8),
+                  () => onNudge(dw: 8)),
+              stepper('H', node.h.round(), () => onNudge(dh: -8),
+                  () => onNudge(dh: 8)),
             ],
           ),
           // 3D foundation: Z / zDepth on nodes; FOV / near / far on cameras
@@ -329,9 +339,7 @@ class SceneNodeProperties extends StatelessWidget {
               children: [
                 stepper(
                   'Near',
-                  node.near < 1
-                      ? (node.near * 10).round()
-                      : node.near.round(),
+                  node.near < 1 ? (node.near * 10).round() : node.near.round(),
                   () => onUpdate((n) {
                     final v = n.near <= 1
                         ? (n.near - 0.1).clamp(0.01, n.far - 0.01)
@@ -378,7 +386,8 @@ class SceneNodeProperties extends StatelessWidget {
                       color: Color(c),
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: selected ? scheme.onSurface : scheme.outlineVariant,
+                        color:
+                            selected ? scheme.onSurface : scheme.outlineVariant,
                         width: selected ? 2.2 : 1,
                       ),
                     ),
@@ -442,7 +451,8 @@ class SceneNodeProperties extends StatelessWidget {
                   isDense: true,
                   labelText: 'Sprite (assets/…png)',
                   border: OutlineInputBorder(),
-                  contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  contentPadding:
+                      EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 ),
                 onFieldSubmitted: (v) {
                   final s = SceneSprites.normalize(v);
@@ -461,7 +471,8 @@ class SceneNodeProperties extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(right: 4),
                       child: ChoiceChip(
-                        label: const Text('None', style: TextStyle(fontSize: 10)),
+                        label:
+                            const Text('None', style: TextStyle(fontSize: 10)),
                         selected: node.sprite.isEmpty,
                         visualDensity: VisualDensity.compact,
                         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -482,7 +493,8 @@ class SceneNodeProperties extends StatelessWidget {
                           ),
                           selected: node.sprite == path,
                           visualDensity: VisualDensity.compact,
-                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
                           onSelected: (_) {
                             onUpdate((n) => n.copyWith(sprite: path));
                             onPreferSprite(path);
@@ -497,6 +509,5 @@ class SceneNodeProperties extends StatelessWidget {
         ],
       ),
     );
-
   }
 }

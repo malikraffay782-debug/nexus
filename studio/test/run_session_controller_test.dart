@@ -29,7 +29,8 @@ class FakeRunGateway implements RunGateway {
   }
 
   @override
-  Future<SessionRunResult> run(String projectId, {required int timeoutSec}) async {
+  Future<SessionRunResult> run(String projectId,
+      {required int timeoutSec}) async {
     runCalls++;
     if (holdRun != null) {
       await holdRun!.future;
@@ -52,7 +53,8 @@ class FakeRunGateway implements RunGateway {
 }
 
 /// Poll until [condition] is true or timeout.
-Future<void> waitUntil(bool Function() condition, {int timeoutMs = 1500}) async {
+Future<void> waitUntil(bool Function() condition,
+    {int timeoutMs = 1500}) async {
   final sw = Stopwatch()..start();
   while (!condition() && sw.elapsedMilliseconds < timeoutMs) {
     await Future<void>.delayed(const Duration(milliseconds: 5));
@@ -125,7 +127,8 @@ void main() {
   });
 
   test('non-zero exit becomes failed', () async {
-    gateway.runResult = const SessionRunResult(exitCode: 1, stdout: '', stderr: 'boom');
+    gateway.runResult =
+        const SessionRunResult(exitCode: 1, stdout: '', stderr: 'boom');
     await controller.run('proj1');
     expect(controller.state.phase, RunPhase.failed);
     expect(controller.state.errorMessage, contains('Exit code 1'));
@@ -190,7 +193,8 @@ void main() {
   });
 
   test('clear only works when not busy', () async {
-    gateway.runResult = const SessionRunResult(exitCode: 0, stdout: 'ok', stderr: '');
+    gateway.runResult =
+        const SessionRunResult(exitCode: 0, stdout: 'ok', stderr: '');
     await controller.run('proj1');
     expect(controller.state.phase, RunPhase.finished);
     controller.clear();
@@ -199,7 +203,8 @@ void main() {
 
   test('double run is ignored while busy', () async {
     gateway.holdRun = Completer<void>();
-    gateway.runResult = const SessionRunResult(exitCode: 0, stdout: 'ok', stderr: '');
+    gateway.runResult =
+        const SessionRunResult(exitCode: 0, stdout: 'ok', stderr: '');
 
     final f1 = controller.run('proj1');
     await waitUntil(() => gateway.runCalls >= 1);
@@ -215,10 +220,12 @@ void main() {
   // Real user-facing path: leaving the project screen while a run is in progress.
   test('detach while running requests stop', () async {
     gateway.holdRun = Completer<void>();
-    gateway.runResult = const SessionRunResult(exitCode: 0, stdout: '', stderr: '');
+    gateway.runResult =
+        const SessionRunResult(exitCode: 0, stdout: '', stderr: '');
 
     final f = controller.run('proj1');
-    await waitUntil(() => gateway.runCalls >= 1 && controller.state.phase.isBusy);
+    await waitUntil(
+        () => gateway.runCalls >= 1 && controller.state.phase.isBusy);
     expect(gateway.runCalls, 1);
     expect(controller.state.phase.isBusy, isTrue);
 
@@ -233,7 +240,8 @@ void main() {
   // observed a busy phase.
   test('dispose while running does not hang', () async {
     gateway.holdRun = Completer<void>();
-    gateway.runResult = const SessionRunResult(exitCode: 0, stdout: '', stderr: '');
+    gateway.runResult =
+        const SessionRunResult(exitCode: 0, stdout: '', stderr: '');
 
     final f = controller.run('proj1');
     await waitUntil(() => gateway.runCalls >= 1);
@@ -262,7 +270,8 @@ void main() {
         const SessionRunResult(exitCode: 0, stdout: 'ok', stderr: '');
 
     final first = controller.run('proj1');
-    await waitUntil(() => gateway.runCalls >= 1 && controller.state.phase.isBusy);
+    await waitUntil(
+        () => gateway.runCalls >= 1 && controller.state.phase.isBusy);
     await controller.stop();
     await first;
     expect(controller.state.phase, RunPhase.cancelled);
@@ -282,7 +291,8 @@ void main() {
         const SessionRunResult(exitCode: 0, stdout: 'ok', stderr: '');
 
     final first = controller.run('proj1');
-    await waitUntil(() => gateway.runCalls >= 1 && controller.state.phase.isBusy);
+    await waitUntil(
+        () => gateway.runCalls >= 1 && controller.state.phase.isBusy);
     await controller.stop();
     await first;
     expect(controller.state.phase, RunPhase.cancelled);

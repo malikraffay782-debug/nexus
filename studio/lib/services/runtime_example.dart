@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'embedded_runtime.dart';
 
 /// Debug / test screen for the Embedded Runtime.
@@ -114,7 +114,8 @@ class _RuntimeTestScreenState extends State<RuntimeTestScreen> {
                 children: [
                   LinearProgressIndicator(value: _progress / 100),
                   const SizedBox(height: 6),
-                  Text('$_progress%  $_progressMsg', style: const TextStyle(fontSize: 13)),
+                  Text('$_progress%  $_progressMsg',
+                      style: const TextStyle(fontSize: 13)),
                 ],
               ),
             ),

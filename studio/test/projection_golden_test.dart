@@ -26,9 +26,8 @@ void main() {
     for (final raw in cases) {
       final c = Map<String, dynamic>.from(raw as Map);
       final name = c['name'] as String;
-      final mode = c['mode'] == 'ndc'
-          ? SceneProjectMode.ndc
-          : SceneProjectMode.soft;
+      final mode =
+          c['mode'] == 'ndc' ? SceneProjectMode.ndc : SceneProjectMode.soft;
       final p = SceneProject.project(
         cam,
         (c['x'] as num).toDouble(),
@@ -66,8 +65,10 @@ void main() {
       stageW: 720,
       stageH: 1280,
     );
-    final soft = SceneProject.project(cam, 360, 640, 0, mode: SceneProjectMode.soft);
-    final ndc = SceneProject.project(cam, 360, 640, 0, mode: SceneProjectMode.ndc);
+    final soft =
+        SceneProject.project(cam, 360, 640, 0, mode: SceneProjectMode.soft);
+    final ndc =
+        SceneProject.project(cam, 360, 640, 0, mode: SceneProjectMode.ndc);
     expect(soft.visible, isTrue);
     expect(ndc.visible, isTrue);
     expect(soft.x, closeTo(360, 1e-9));

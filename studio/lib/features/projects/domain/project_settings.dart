@@ -38,10 +38,10 @@ class ProjectSettings {
       list.remove(languageId);
     }
 
-    final safeList = list.isEmpty ? const ['python'] : List<String>.unmodifiable(list);
-    final nextActive = safeList.contains(activeLanguage)
-        ? activeLanguage
-        : safeList.first;
+    final safeList =
+        list.isEmpty ? const ['python'] : List<String>.unmodifiable(list);
+    final nextActive =
+        safeList.contains(activeLanguage) ? activeLanguage : safeList.first;
 
     return ProjectSettings(
       enabledLanguages: safeList,

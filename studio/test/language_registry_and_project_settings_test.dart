@@ -37,7 +37,8 @@ void main() {
     expect(fallback.activeLanguage, 'python');
   });
 
-  test('Project.fromJson stays backward compatible when settings are omitted', () {
+  test('Project.fromJson stays backward compatible when settings are omitted',
+      () {
     final legacy = Project.fromJson(
       {
         'id': 'demo_1',

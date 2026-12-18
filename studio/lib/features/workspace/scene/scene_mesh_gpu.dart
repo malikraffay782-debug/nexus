@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-
 import 'scene_mesh_wire.dart';
 
 /// Build a low-poly solid from wire edges for the GLES path (2 GB safe).
@@ -15,7 +14,8 @@ class SceneMeshGpu {
   static const int verticesPerEdge = 8;
   static const int indicesPerEdge = 24;
   static const int maxVertices = maxEdges * verticesPerEdge; // 512 xyz triples
-  static const int maxIndices = maxEdges * indicesPerEdge; // 1536 triangle indices
+  static const int maxIndices =
+      maxEdges * indicesPerEdge; // 1536 triangle indices
   static const double defaultHalfWidth = 0.035;
   static const double defaultHalfZ = 0.04;
 
@@ -52,7 +52,8 @@ class SceneMeshGpu {
     double halfZ = defaultHalfZ,
   }) {
     if (edges.isEmpty || edges.length > maxEdges) return null;
-    final hw = halfWidth.isFinite && halfWidth > 1e-6 ? halfWidth : defaultHalfWidth;
+    final hw =
+        halfWidth.isFinite && halfWidth > 1e-6 ? halfWidth : defaultHalfWidth;
     final hz = halfZ.isFinite && halfZ > 1e-6 ? halfZ : defaultHalfZ;
 
     final verts = <double>[];
@@ -89,10 +90,12 @@ class SceneMeshGpu {
       // Front z+
       indices.addAll([base, base + 1, base + 2, base + 1, base + 3, base + 2]);
       // Back z-
-      indices.addAll([base + 4, base + 6, base + 5, base + 5, base + 6, base + 7]);
+      indices
+          .addAll([base + 4, base + 6, base + 5, base + 5, base + 6, base + 7]);
       // Sides (optional, helps silhouette)
       indices.addAll([base, base + 2, base + 4, base + 2, base + 6, base + 4]);
-      indices.addAll([base + 1, base + 5, base + 3, base + 3, base + 5, base + 7]);
+      indices
+          .addAll([base + 1, base + 5, base + 3, base + 3, base + 5, base + 7]);
     }
 
     if (verts.isEmpty || indices.isEmpty) return null;

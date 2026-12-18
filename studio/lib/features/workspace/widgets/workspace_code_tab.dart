@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../files/workspace_files_controller.dart';
 import 'code_editor_panel.dart';

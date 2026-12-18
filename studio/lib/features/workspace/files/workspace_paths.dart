@@ -44,6 +44,7 @@ class WorkspacePaths {
   ];
 
   static const int maxNameLength = 100;
+
   /// Must stay in sync with [WorkspaceFileService] walk depth.
   static const int maxDepth = 8;
   static final RegExp _badChars = RegExp(r'[\\/:*?"<>|\x00-\x1f]');

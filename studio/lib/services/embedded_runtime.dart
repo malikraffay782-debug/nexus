@@ -4,30 +4,34 @@ import 'package:flutter/services.dart';
 /// Flutter-side API for the Nexus Embedded Linux Runtime.
 class EmbeddedRuntime {
   static const MethodChannel _channel = MethodChannel('com.nexus/runtime');
-  static const EventChannel _progressChannel = EventChannel('com.nexus/runtime/progress');
+  static const EventChannel _progressChannel =
+      EventChannel('com.nexus/runtime/progress');
 
   static Stream<RuntimeProgress>? _progressStream;
 
-  static const EventChannel _outputChannel = EventChannel('com.nexus/runtime/output');
+  static const EventChannel _outputChannel =
+      EventChannel('com.nexus/runtime/output');
   static Stream<RuntimeOutputChunk>? _outputStream;
 
   /// Live stdout/stderr chunks streamed from active proot runs.
   static Stream<RuntimeOutputChunk> get outputStream {
-    return _outputStream ??= _outputChannel.receiveBroadcastStream().map((event) {
+    return _outputStream ??=
+        _outputChannel.receiveBroadcastStream().map((event) {
       if (event is Map) {
         return RuntimeOutputChunk.fromMap(Map<String, dynamic>.from(event));
       }
-      return RuntimeOutputChunk(stream: 'stdout', chunk: event?.toString() ?? '');
+      return RuntimeOutputChunk(
+          stream: 'stdout', chunk: event?.toString() ?? '');
     });
   }
 
   /// Single broadcast stream — avoids native listener leaks from repeated access.
   /// On full engine restart, process restart recreates this; hot-reload may need app restart.
   static Stream<RuntimeProgress> get progressStream {
-    return _progressStream ??= _progressChannel.receiveBroadcastStream().map((event) {
-      final map = event is Map
-          ? Map<String, dynamic>.from(event)
-          : <String, dynamic>{};
+    return _progressStream ??=
+        _progressChannel.receiveBroadcastStream().map((event) {
+      final map =
+          event is Map ? Map<String, dynamic>.from(event) : <String, dynamic>{};
       return RuntimeProgress(
         percent: map['percent'] as int? ?? 0,
         message: map['message'] as String? ?? '',
@@ -41,14 +45,16 @@ class EmbeddedRuntime {
           .invokeMethod<Map>('initialize')
           .timeout(const Duration(seconds: 180));
       if (result == null) {
-        return RuntimeInitResult(success: false, error: 'Null response from native');
+        return RuntimeInitResult(
+            success: false, error: 'Null response from native');
       }
       return RuntimeInitResult(
         success: result['success'] == true,
         error: result['error'] as String?,
       );
     } on PlatformException catch (e) {
-      return RuntimeInitResult(success: false, error: '${e.code}: ${e.message}');
+      return RuntimeInitResult(
+          success: false, error: '${e.code}: ${e.message}');
     } on TimeoutException {
       return RuntimeInitResult(success: false, error: 'Initialize timed out');
     } catch (e) {
@@ -71,7 +77,8 @@ class EmbeddedRuntime {
 
   /// Filesystem-only status. Does not start proot — use on every screen open.
   /// [error] is set when the channel/native call fails (not the same as !ready).
-  static Future<({bool ready, bool hasPython, bool hasCpp, String? error})> probeStatus() async {
+  static Future<({bool ready, bool hasPython, bool hasCpp, String? error})>
+      probeStatus() async {
     try {
       final raw = await _channel
           .invokeMethod<dynamic>('probeStatus')
@@ -84,9 +91,19 @@ class EmbeddedRuntime {
           error: null,
         );
       }
-      return (ready: false, hasPython: false, hasCpp: false, error: 'Unexpected probe response');
+      return (
+        ready: false,
+        hasPython: false,
+        hasCpp: false,
+        error: 'Unexpected probe response'
+      );
     } catch (e) {
-      return (ready: false, hasPython: false, hasCpp: false, error: e.toString());
+      return (
+        ready: false,
+        hasPython: false,
+        hasCpp: false,
+        error: e.toString()
+      );
     }
   }
 
@@ -100,13 +117,11 @@ class EmbeddedRuntime {
   }) async {
     final sec = timeoutSec.clamp(1, maxTimeoutSec);
     try {
-      final result = await _channel
-          .invokeMethod<Map>('runCommand', {
-            'command': command,
-            'workingDir': workingDir,
-            'timeoutSec': sec,
-          })
-          .timeout(Duration(seconds: sec + 15));
+      final result = await _channel.invokeMethod<Map>('runCommand', {
+        'command': command,
+        'workingDir': workingDir,
+        'timeoutSec': sec,
+      }).timeout(Duration(seconds: sec + 15));
 
       if (result == null) {
         return CommandResult(
@@ -164,7 +179,6 @@ class EmbeddedRuntime {
     }
   }
 
-  
   /// Run project src/main.py inside proot (host project dir bound at /home/project).
   /// Only [projectId] is sent — native code resolves and validates the path.
   static Future<CommandResult> runProject(
@@ -231,7 +245,8 @@ class EmbeddedRuntime {
   /// Other platforms: null (caller should use path_provider).
   static Future<String?> getProjectsRoot() async {
     try {
-      final path = await _channel.invokeMethod<String>('getProjectsRoot')
+      final path = await _channel
+          .invokeMethod<String>('getProjectsRoot')
           .timeout(const Duration(seconds: 5));
       if (path == null || path.isEmpty) return null;
       return path;
@@ -243,7 +258,8 @@ class EmbeddedRuntime {
   /// Best-effort stop of the active proot run (native TERM/KILL).
   static Future<bool> stopRun() async {
     try {
-      final result = await _channel.invokeMethod<Map>('stopRun')
+      final result = await _channel
+          .invokeMethod<Map>('stopRun')
           .timeout(const Duration(seconds: 8));
       return result?['stopped'] == true;
     } catch (_) {
@@ -264,9 +280,8 @@ class EmbeddedRuntime {
 
   static Future<bool> hasBinary(String name) async {
     try {
-      return await _channel
-              .invokeMethod<bool>('hasBinary', {'name': name})
-              .timeout(const Duration(seconds: 15)) ??
+      return await _channel.invokeMethod<bool>('hasBinary',
+              {'name': name}).timeout(const Duration(seconds: 15)) ??
           false;
     } catch (_) {
       return false;
@@ -275,11 +290,11 @@ class EmbeddedRuntime {
 
   static Future<PackageResult> installPackages(List<String> packages) async {
     try {
-      final result = await _channel
-          .invokeMethod<Map>('installPackage', {'packages': packages})
-          .timeout(const Duration(minutes: 12));
+      final result = await _channel.invokeMethod<Map>('installPackage',
+          {'packages': packages}).timeout(const Duration(minutes: 12));
       if (result == null) {
-        return PackageResult(success: false, output: '', error: 'Null response');
+        return PackageResult(
+            success: false, output: '', error: 'Null response');
       }
       return PackageResult(
         success: result['success'] == true,
@@ -287,9 +302,11 @@ class EmbeddedRuntime {
         error: result['error'] as String? ?? '',
       );
     } on PlatformException catch (e) {
-      return PackageResult(success: false, output: '', error: '${e.code}: ${e.message}');
+      return PackageResult(
+          success: false, output: '', error: '${e.code}: ${e.message}');
     } on TimeoutException {
-      return PackageResult(success: false, output: '', error: 'Install timed out');
+      return PackageResult(
+          success: false, output: '', error: 'Install timed out');
     } catch (e) {
       return PackageResult(success: false, output: '', error: e.toString());
     }
@@ -302,7 +319,8 @@ class EmbeddedRuntime {
           .invokeMethod<Map>('installCpp')
           .timeout(const Duration(minutes: 15));
       if (result == null) {
-        return PackageResult(success: false, output: '', error: 'Null response');
+        return PackageResult(
+            success: false, output: '', error: 'Null response');
       }
       return PackageResult(
         success: result['success'] == true,
@@ -310,9 +328,11 @@ class EmbeddedRuntime {
         error: result['error'] as String? ?? '',
       );
     } on PlatformException catch (e) {
-      return PackageResult(success: false, output: '', error: '${e.code}: ${e.message}');
+      return PackageResult(
+          success: false, output: '', error: '${e.code}: ${e.message}');
     } on TimeoutException {
-      return PackageResult(success: false, output: '', error: 'C++17 install timed out');
+      return PackageResult(
+          success: false, output: '', error: 'C++17 install timed out');
     } catch (e) {
       return PackageResult(success: false, output: '', error: e.toString());
     }
@@ -335,7 +355,8 @@ class EmbeddedRuntime {
           .invokeMethod<Map>('updatePackages')
           .timeout(const Duration(minutes: 3));
       if (result == null) {
-        return PackageResult(success: false, output: '', error: 'Null response');
+        return PackageResult(
+            success: false, output: '', error: 'Null response');
       }
       return PackageResult(
         success: result['success'] == true,
@@ -343,9 +364,11 @@ class EmbeddedRuntime {
         error: result['error'] as String? ?? '',
       );
     } on PlatformException catch (e) {
-      return PackageResult(success: false, output: '', error: '${e.code}: ${e.message}');
+      return PackageResult(
+          success: false, output: '', error: '${e.code}: ${e.message}');
     } on TimeoutException {
-      return PackageResult(success: false, output: '', error: 'Update timed out');
+      return PackageResult(
+          success: false, output: '', error: 'Update timed out');
     } catch (e) {
       return PackageResult(success: false, output: '', error: e.toString());
     }
@@ -419,9 +442,9 @@ class PackageResult {
   final bool success;
   final String output;
   final String error;
-  PackageResult({required this.success, required this.output, required this.error});
+  PackageResult(
+      {required this.success, required this.output, required this.error});
 }
-
 
 /// Live output chunk emitted by `com.nexus/runtime/output`.
 class RuntimeOutputChunk {

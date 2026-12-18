@@ -23,7 +23,8 @@ class ProjectRepository {
         final dir = nativeRoot != null && nativeRoot.isNotEmpty
             ? Directory(nativeRoot)
             : Directory(
-                p.join((await getApplicationDocumentsDirectory()).path, 'projects'),
+                p.join((await getApplicationDocumentsDirectory()).path,
+                    'projects'),
               );
         if (!await dir.exists()) {
           await dir.create(recursive: true);
@@ -149,7 +150,6 @@ class ProjectRepository {
     if (await _isSymlink(dir)) return null;
     return _readFrom(dir);
   }
-
 
   /// Remove leftover `.$id.staging` dirs older than 1 hour (create failure orphans).
   Future<void> _sweepStaleStaging(Directory root) async {

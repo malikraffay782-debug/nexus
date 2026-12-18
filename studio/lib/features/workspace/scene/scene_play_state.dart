@@ -101,11 +101,10 @@ class ScenePlayState {
     // Half-extent along Z for Player collision slab. Derive from authored
     // zDepth when set; fall back to 12 so flat (zDepth==0) players still
     // have a usable thickness against solid slabs.
-    final playerHalfZ = player != null &&
-            player.zDepth.isFinite &&
-            player.zDepth > 1e-3
-        ? player.zDepth * 0.5
-        : 12.0;
+    final playerHalfZ =
+        player != null && player.zDepth.isFinite && player.zDepth > 1e-3
+            ? player.zDepth * 0.5
+            : 12.0;
 
     return ScenePlayState._(
       stageW: doc.width.toDouble(),
@@ -236,7 +235,8 @@ class ScenePlayState {
     );
   }
 
-  void moveNode(String idOrName, double x, double y, {double? z, SceneDoc? doc}) {
+  void moveNode(String idOrName, double x, double y,
+      {double? z, SceneDoc? doc}) {
     // A scripted move with NaN/Infinity must not poison the runtime maps:
     // every renderer interpolates from these, and NaN here would blank both
     // previews for the rest of the session.
@@ -262,8 +262,7 @@ class ScenePlayState {
     _velocities[targetId] = Offset.zero;
 
     if (z != null && z.isFinite) {
-      final nextZ =
-          targetId == playerId ? z.clamp(zMin, zMax).toDouble() : z;
+      final nextZ = targetId == playerId ? z.clamp(zMin, zMax).toDouble() : z;
       _zPositions[targetId] = nextZ;
       _prevZPositions[targetId] = nextZ;
       if (targetId == playerId) {
@@ -385,7 +384,8 @@ class ScenePlayState {
     }
     if (node == null) return null;
     final off = runtimeOffset(node);
-    return Offset(node.x + off.dx + node.w * 0.5, node.y + off.dy + node.h * 0.5);
+    return Offset(
+        node.x + off.dx + node.w * 0.5, node.y + off.dy + node.h * 0.5);
   }
 
   /// Set interpolation alpha for smooth rendering [0, 1].
@@ -396,7 +396,8 @@ class ScenePlayState {
   /// Integrate one frame.
   /// [steer] XY unit-ish (−1…1), stage axes (y down).
   /// [steerZ] −1…1 (Q/E or future pad); 0 = no depth input.
-  void update(double dt, Offset steer, [double steerZ = 0, SceneDoc? doc, bool jump = false]) {
+  void update(double dt, Offset steer,
+      [double steerZ = 0, SceneDoc? doc, bool jump = false]) {
     var step = dt;
     if (!step.isFinite || step <= 0) return;
     if (step > maxDt) step = maxDt;
@@ -425,7 +426,8 @@ class ScenePlayState {
     if (mag > dead) {
       final shaped = ((mag - dead) / (1.0 - dead)).clamp(0.0, 1.0);
       final inv = 1.0 / mag;
-      vel = Offset(sx * inv * shaped * moveSpeed, sy * inv * shaped * moveSpeed);
+      vel =
+          Offset(sx * inv * shaped * moveSpeed, sy * inv * shaped * moveSpeed);
     } else {
       // Release: damp velocity; do not snap position back to authored pose.
       final vMag = vel.distance;

@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/workspace/widgets/scene_stage_canvas.dart';
 
 void main() {
-  testWidgets('SceneAxisGizmo renders and invokes onReset on tap', (tester) async {
+  testWidgets('SceneAxisGizmo renders and invokes onReset on tap',
+      (tester) async {
     var resets = 0;
     await tester.pumpWidget(
       MaterialApp(

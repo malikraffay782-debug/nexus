@@ -18,7 +18,8 @@ void main() {
     expect(bridge.drain(), isEmpty);
   });
 
-  test('a command split across two chunks runs once, when its newline lands', () {
+  test('a command split across two chunks runs once, when its newline lands',
+      () {
     final bridge = SceneBridgeController();
     addTearDown(bridge.dispose);
 
@@ -45,14 +46,16 @@ void main() {
     expect(bridge.drain(), hasLength(1));
   });
 
-  test('resetOutputCursor drops a stale partial line from the previous run', () {
+  test('resetOutputCursor drops a stale partial line from the previous run',
+      () {
     final bridge = SceneBridgeController();
     addTearDown(bridge.dispose);
 
     bridge.ingestOutput('@nexus:add_sc'); // run 1 ends mid-line
     bridge.resetOutputCursor();
 
-    bridge.ingestOutput('ore 5\n'); // would complete run 1's line without the reset
+    bridge.ingestOutput(
+        'ore 5\n'); // would complete run 1's line without the reset
     expect(bridge.drain(), isEmpty);
   });
 }

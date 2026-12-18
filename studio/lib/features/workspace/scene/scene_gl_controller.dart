@@ -19,6 +19,7 @@ class SceneGlController extends ChangeNotifier {
   int? get textureId => _textureId;
 
   bool _disposed = false;
+
   /// Last lifecycle hint sent to the native loop; keeps `inactive` + `paused`
   /// from issuing two channel calls for one background transition.
   bool _paused = false;
@@ -54,8 +55,7 @@ class SceneGlController extends ChangeNotifier {
     int longSide = textureLongSide,
   }) {
     final stage = SceneGlFramePacker.fitStageCam(doc);
-    final requested =
-        longSide.clamp(minTextureSide, maxTextureSide).toDouble();
+    final requested = longSide.clamp(minTextureSide, maxTextureSide).toDouble();
     final scale = requested / math.max(stage.stageW, stage.stageH);
     var w = math.max(minTextureSide, (stage.stageW * scale).round());
     var h = math.max(minTextureSide, (stage.stageH * scale).round());
@@ -145,7 +145,8 @@ class SceneGlController extends ChangeNotifier {
     }
 
     if (sprites != null) {
-      await _syncNodeTextures(doc, sprites, packedSpriteKeys: frame.nodeSpriteKeys);
+      await _syncNodeTextures(doc, sprites,
+          packedSpriteKeys: frame.nodeSpriteKeys);
     }
   }
 
@@ -180,11 +181,14 @@ class SceneGlController extends ChangeNotifier {
     }
   }
 
-  Future<void> _syncNodeTextures(SceneDoc doc, SceneSpriteCache sprites, {List<String>? packedSpriteKeys}) async {
+  Future<void> _syncNodeTextures(SceneDoc doc, SceneSpriteCache sprites,
+      {List<String>? packedSpriteKeys}) async {
     final active = <String>{};
     final perNode = <String>[];
     final keys = packedSpriteKeys ??
-        doc.nodes.map((n) => SceneSprites.normalize(n.sprite)).toList(growable: false);
+        doc.nodes
+            .map((n) => SceneSprites.normalize(n.sprite))
+            .toList(growable: false);
     for (final key in keys) {
       if (key.isEmpty) {
         perNode.add('');

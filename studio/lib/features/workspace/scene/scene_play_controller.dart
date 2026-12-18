@@ -31,7 +31,6 @@ class ScenePlayController extends ChangeNotifier {
     notifyListeners();
   }
 
-
   void adjustCameraZoom(double dZoom) {
     final nextZoom = (_camZoomOffset + dZoom).clamp(-400.0, 350.0).toDouble();
     if (nextZoom == _camZoomOffset) return;
@@ -40,7 +39,8 @@ class ScenePlayController extends ChangeNotifier {
   }
 
   void resetCameraOrbit() {
-    if (_camYawOffset == 0 && _camPitchOffset == 0 && _camZoomOffset == 0) return;
+    if (_camYawOffset == 0 && _camPitchOffset == 0 && _camZoomOffset == 0)
+      return;
     _camYawOffset = 0;
     _camPitchOffset = 0;
     _camZoomOffset = 0;
@@ -180,6 +180,7 @@ class ScenePlayController extends ChangeNotifier {
   final Set<LogicalKeyboardKey> _keys = {};
   Ticker? _ticker;
   Duration _lastElapsed = Duration.zero;
+
   /// Fixed-timestep accumulator for deterministic physics.
   double _accumulator = 0;
   bool _disposed = false;
@@ -318,9 +319,8 @@ class ScenePlayController extends ChangeNotifier {
     }
     _ticker = _vsync.createTicker((elapsed) {
       if (_disposed || !_playing) return;
-      final rawDt =
-          ((elapsed - _lastElapsed).inMicroseconds / 1000000.0)
-              .clamp(0.0, 0.05);
+      final rawDt = ((elapsed - _lastElapsed).inMicroseconds / 1000000.0)
+          .clamp(0.0, 0.05);
       _lastElapsed = elapsed;
 
       // Fixed timestep physics (60 Hz) for deterministic simulation.

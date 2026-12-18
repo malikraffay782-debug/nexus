@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../run/run_session.dart';
@@ -170,7 +170,9 @@ class WorkspaceOutputTab extends StatelessWidget {
 
   Color _phaseColor(ColorScheme scheme) => switch (state.phase) {
         RunPhase.idle => scheme.outline,
-        RunPhase.checking || RunPhase.starting || RunPhase.running =>
+        RunPhase.checking ||
+        RunPhase.starting ||
+        RunPhase.running =>
           const Color(0xFF74C0FC),
         RunPhase.stopping => const Color(0xFFFFD43B),
         RunPhase.finished => const Color(0xFF69DB7C),
@@ -282,9 +284,8 @@ class WorkspaceOutputTab extends StatelessWidget {
                   tooltip: 'Clear output',
                   icon: const Icon(Icons.delete_outline, size: 18),
                   visualDensity: VisualDensity.compact,
-                  onPressed: isBusy || state.phase == RunPhase.idle
-                      ? null
-                      : onClear,
+                  onPressed:
+                      isBusy || state.phase == RunPhase.idle ? null : onClear,
                 ),
               ],
             ),

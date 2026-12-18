@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nexus_studio/core/languages/language_registry.dart';
 import 'package:nexus_studio/features/workspace/packages/package_installer_controller.dart';
 
@@ -97,7 +97,8 @@ class _PackageInstallerSheetState extends State<PackageInstallerSheet> {
                   ChoiceChip(
                     label: Text('${s.displayName} (${s.packageManagerName})'),
                     selected: _ctrl.languageId == s.id,
-                    onSelected: _ctrl.busy ? null : (_) => _ctrl.selectLanguage(s.id),
+                    onSelected:
+                        _ctrl.busy ? null : (_) => _ctrl.selectLanguage(s.id),
                   ),
               ],
             ),

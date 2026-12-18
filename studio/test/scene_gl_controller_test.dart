@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart' show Offset;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_gl_controller.dart';
@@ -257,7 +256,8 @@ void main() {
     );
   });
 
-  test('sprite texture bindings follow packed draw order after culling', () async {
+  test('sprite texture bindings follow packed draw order after culling',
+      () async {
     final outsideImage = await _solidImage(4, 4);
     final visibleImage = await _solidImage(4, 4);
     const outside = SceneNode(
@@ -304,9 +304,11 @@ void main() {
     final frameArgs = calls.lastWhere((c) => c.method == 'syncFrame').arguments
         as Map<Object?, Object?>;
     expect(frameArgs['count'], 1);
-    final textureArgs = calls.lastWhere(
-      (c) => c.method == 'setNodeTextures',
-    ).arguments as Map<Object?, Object?>;
+    final textureArgs = calls
+        .lastWhere(
+          (c) => c.method == 'setNodeTextures',
+        )
+        .arguments as Map<Object?, Object?>;
     expect(textureArgs['textureIds'], ['assets/visible.png']);
 
     controller.dispose();
@@ -344,10 +346,9 @@ void main() {
     ]);
     final data = args['data']! as Float32List;
     expect(args['meshes'], ['chest', 'crate']);
-    double meshIndexOf(int node) =>
-        data[SceneGlFramePacker.vpFloats +
-            node * SceneGlFramePacker.nodeStride +
-            SceneGlFramePacker.meshOffset];
+    double meshIndexOf(int node) => data[SceneGlFramePacker.vpFloats +
+        node * SceneGlFramePacker.nodeStride +
+        SceneGlFramePacker.meshOffset];
     expect([meshIndexOf(0), meshIndexOf(1), meshIndexOf(2)], [0, 1, 0]);
   });
 
@@ -471,7 +472,8 @@ void main() {
     controller.dispose();
   });
 
-  test('invalid custom mesh is rejected before native acknowledgement', () async {
+  test('invalid custom mesh is rejected before native acknowledgement',
+      () async {
     final controller = SceneGlController();
     await controller.initialize();
     final verts = List<double>.generate(
@@ -526,7 +528,8 @@ void main() {
 
     // A caller asking for a 4096 px long side still gets a target the phone can
     // afford: <=1024 per side and <=409,600 px, same budget as the native clamp.
-    final huge = SceneGlController.textureSizeFor(doc(1280, 720), longSide: 4096);
+    final huge =
+        SceneGlController.textureSizeFor(doc(1280, 720), longSide: 4096);
     expect(huge.width, lessThanOrEqualTo(SceneGlController.maxTextureSide));
     expect(huge.height, lessThanOrEqualTo(SceneGlController.maxTextureSide));
     expect(

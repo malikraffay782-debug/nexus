@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../scene/scene_model.dart';
 
@@ -80,12 +80,15 @@ class ScenePhoneInspector extends StatelessWidget {
   final VoidCallback onDelete;
   final ValueChanged<String> onSetType;
   final ValueChanged<int> onSetColor;
+
   /// Mesh id from [SceneMeshes] (empty string = none). Sprites only.
   final ValueChanged<String> onSetMesh;
+
   /// Extra ids from `assets/meshes/{id}.json` (project-local).
   final List<String> customMeshIds;
   final void Function({required double dw, required double dh}) onNudgeSize;
   final void Function(String axis, double delta) onRotateDelta;
+
   /// Generic node mutation (Z / zDepth / FOV on phone 3D strip).
   final void Function(SceneNode Function(SceneNode)) onUpdate;
 
@@ -151,13 +154,16 @@ class ScenePhoneInspector extends StatelessWidget {
                             padding: const EdgeInsets.symmetric(horizontal: 10),
                           ),
                           onPressed: onClearPoints,
-                          child: const Text('Rect', style: TextStyle(fontSize: 13)),
+                          child: const Text('Rect',
+                              style: TextStyle(fontSize: 13)),
                         ),
                     ],
                     IconButton(
                       tooltip: 'Delete',
-                      icon: Icon(Icons.delete_outline, size: 22, color: scheme.error),
-                      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                      icon: Icon(Icons.delete_outline,
+                          size: 22, color: scheme.error),
+                      constraints:
+                          const BoxConstraints(minWidth: 44, minHeight: 44),
                       onPressed: onDelete,
                     ),
                   ],
@@ -171,7 +177,8 @@ class ScenePhoneInspector extends StatelessWidget {
                         Padding(
                           padding: const EdgeInsets.only(right: 6),
                           child: ChoiceChip(
-                            label: Text(t, style: const TextStyle(fontSize: 12)),
+                            label:
+                                Text(t, style: const TextStyle(fontSize: 12)),
                             selected: n.type == t,
                             onSelected: (_) => onSetType(t),
                           ),
@@ -215,13 +222,15 @@ class ScenePhoneInspector extends StatelessWidget {
                       IconButton(
                         tooltip: 'Smaller',
                         icon: const Icon(Icons.remove, size: 22),
-                        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                        constraints:
+                            const BoxConstraints(minWidth: 44, minHeight: 44),
                         onPressed: () => onNudgeSize(dw: -8, dh: -8),
                       ),
                       IconButton(
                         tooltip: 'Larger',
                         icon: const Icon(Icons.add, size: 22),
-                        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                        constraints:
+                            const BoxConstraints(minWidth: 44, minHeight: 44),
                         onPressed: () => onNudgeSize(dw: 8, dh: 8),
                       ),
                     ],
@@ -259,7 +268,8 @@ class ScenePhoneInspector extends StatelessWidget {
                               visualDensity: VisualDensity.compact,
                               materialTapTargetSize:
                                   MaterialTapTargetSize.shrinkWrap,
-                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 4),
                             ),
                           ),
                         ),
@@ -338,7 +348,8 @@ class ScenePhoneInspector extends StatelessWidget {
                           onDelta: (d) {
                             final sign = d >= 0 ? 1.0 : -1.0;
                             onUpdate((node) {
-                              final step = node.near < 1 ? 0.1 * sign : 1.0 * sign;
+                              final step =
+                                  node.near < 1 ? 0.1 * sign : 1.0 * sign;
                               final v = (node.near + step)
                                   .clamp(0.01, node.far - 0.01);
                               return node.copyWith(near: v);

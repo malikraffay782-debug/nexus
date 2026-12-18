@@ -3,7 +3,6 @@
 /// Unit space: roughly [-1, 1] in X/Y. Renderer scales by node draw size.
 /// Box meshes use a fixed depth cue (back face offset) — not a full GPU mesh.
 
-
 import 'package:flutter/widgets.dart';
 
 import 'scene_model.dart';

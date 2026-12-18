@@ -12,8 +12,10 @@ import 'dart:io' show Platform;
 const int nxcOk = 0;
 const int nxcErrInvalid = -1; // bad argument; nothing was sent
 const int nxcErrUnreachable = -2; // cannot reach the node
-const int nxcErrKeyMismatch = -3; // the node answered with a different key than the pinned node id
-const int nxcErrRejected = -4; // the node refused (message holds the reason, e.g. insufficient balance)
+const int nxcErrKeyMismatch =
+    -3; // the node answered with a different key than the pinned node id
+const int nxcErrRejected =
+    -4; // the node refused (message holds the reason, e.g. insufficient balance)
 const int nxcErrProtocol = -5;
 const int nxcErrInternal = -6;
 const int nxcErrBuffer = -7;
@@ -57,8 +59,12 @@ typedef _BalanceC = ffi.Int32 Function(
     ffi.Pointer<ffi.Uint64>,
     ffi.Pointer<ffi.Uint8>,
     ffi.UintPtr);
-typedef _BalanceDart = int Function(ffi.Pointer<ffi.Void>,
-    ffi.Pointer<ffi.Uint8>, ffi.Pointer<ffi.Uint64>, ffi.Pointer<ffi.Uint8>, int);
+typedef _BalanceDart = int Function(
+    ffi.Pointer<ffi.Void>,
+    ffi.Pointer<ffi.Uint8>,
+    ffi.Pointer<ffi.Uint64>,
+    ffi.Pointer<ffi.Uint8>,
+    int);
 typedef _SendC = ffi.Int32 Function(
     ffi.Pointer<ffi.Void>,
     ffi.Pointer<ffi.Void>,
@@ -113,14 +119,14 @@ class NxcLibrary {
   NxcLibrary._(ffi.DynamicLibrary lib)
       : _version = lib.lookupFunction<_VersionC, _VersionDart>('nxc_version'),
         _walletOpen = lib.lookupFunction<_OpenC, _OpenDart>('nxc_wallet_open'),
-        _walletFree =
-            lib.lookupFunction<_FreeHandleC, _FreeHandleDart>('nxc_wallet_free'),
+        _walletFree = lib
+            .lookupFunction<_FreeHandleC, _FreeHandleDart>('nxc_wallet_free'),
         _walletAddress =
             lib.lookupFunction<_AddressC, _AddressDart>('nxc_wallet_address'),
         _clientNew =
             lib.lookupFunction<_ClientNewC, _ClientNewDart>('nxc_client_new'),
-        _clientFree =
-            lib.lookupFunction<_FreeHandleC, _FreeHandleDart>('nxc_client_free'),
+        _clientFree = lib
+            .lookupFunction<_FreeHandleC, _FreeHandleDart>('nxc_client_free'),
         _balance = lib.lookupFunction<_BalanceC, _BalanceDart>('nxc_balance'),
         _send = lib.lookupFunction<_SendC, _SendDart>('nxc_send');
 

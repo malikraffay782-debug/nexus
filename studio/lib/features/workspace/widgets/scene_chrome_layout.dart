@@ -31,9 +31,8 @@ SceneChromeLayout resolveSceneChromeLayout(
     left: node.x * scaleX,
     top: node.y * scaleY,
     rollDegrees: node.rz,
-    squash: node.isCamera
-        ? (1.0, 1.0)
-        : SceneNode.foreshorten(node.rx, node.ry),
+    squash:
+        node.isCamera ? (1.0, 1.0) : SceneNode.foreshorten(node.rx, node.ry),
   );
   if (pose == null) return authored;
   if (node.parentId.isEmpty || node.hasPoints) return authored;

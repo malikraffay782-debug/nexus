@@ -43,7 +43,9 @@ class SceneSpriteCache extends ChangeNotifier {
     if (_disposed) return;
     final key = SceneSprites.normalize(raw);
     if (key.isEmpty) return;
-    if (_images.containsKey(key) || _failed.contains(key) || _loading.contains(key)) {
+    if (_images.containsKey(key) ||
+        _failed.contains(key) ||
+        _loading.contains(key)) {
       return;
     }
     _loading.add(key);

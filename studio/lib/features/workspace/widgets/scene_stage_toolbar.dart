@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../scene/scene_budget.dart';
 import '../scene/scene_model.dart';
@@ -34,10 +34,12 @@ class SceneStageToolbar extends StatelessWidget {
   final SceneProjectMode projectMode;
   final ColorScheme scheme;
   final VoidCallback onTogglePlay;
+
   /// Called with the tapped mode. Soft/NDC only change the CPU projection;
   /// GPU asks the parent to start (or keep) the native preview.
   final ValueChanged<SceneStageMode> onSelectMode;
   final VoidCallback onToggleGrid;
+
   /// Native GLES path is active (default off — 2 GB safe).
   final bool gpuEnabled;
 
@@ -160,7 +162,8 @@ class SceneStageToolbar extends StatelessWidget {
                   Icon(
                     _iconOf(current),
                     size: 18,
-                    color: current == SceneStageMode.soft ? null : scheme.primary,
+                    color:
+                        current == SceneStageMode.soft ? null : scheme.primary,
                   ),
                   const SizedBox(width: 4),
                   Text(
@@ -168,8 +171,9 @@ class SceneStageToolbar extends StatelessWidget {
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color:
-                              current == SceneStageMode.soft ? null : scheme.primary,
+                          color: current == SceneStageMode.soft
+                              ? null
+                              : scheme.primary,
                         ),
                   ),
                 ],
@@ -185,8 +189,9 @@ class SceneStageToolbar extends StatelessWidget {
               size: 18,
             ),
             visualDensity: VisualDensity.compact,
-            onPressed:
-                (playing || current == SceneStageMode.gpu) ? null : onToggleGrid,
+            onPressed: (playing || current == SceneStageMode.gpu)
+                ? null
+                : onToggleGrid,
           ),
         ],
       ),

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -69,8 +69,7 @@ class _ProjectTile extends ConsumerWidget {
         leading: CircleAvatar(
           child: Icon(isGame ? Icons.sports_esports : Icons.phone_android),
         ),
-        title: Text(project.name,
-            maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: Text(project.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text('${project.type.label} · ${_fmt(project.createdAt)}'),
         onTap: () => context.push('/workspace/${project.id}'),
         trailing: PopupMenuButton<String>(

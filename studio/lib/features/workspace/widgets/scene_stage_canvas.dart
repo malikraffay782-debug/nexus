@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../scene/scene_model.dart';
 import '../scene/scene_play_controller.dart';
@@ -84,6 +84,7 @@ class SceneStageCanvas extends StatelessWidget {
   /// Non-null (native GLES `Texture`) → GPU preview, same stage box and the
   /// same chrome/gestures/play HUD on top.
   final Widget? background;
+
   /// When set, the empty-stage hint offers a one-tap "Add starter scene".
   final VoidCallback? onAddStarter;
 
@@ -117,19 +118,19 @@ class SceneStageCanvas extends StatelessWidget {
                       listenable: Listenable.merge([play, play.playTime]),
                       builder: (context, _) {
                         return CustomPaint(
-                        painter: SceneStagePainter(
-                          doc: doc,
-                          selectedId: playing ? null : selectedNodeId,
-                          editPointIndex: playing ? null : editPointIndex,
-                          showGrid: doc.showGrid,
-                          playTime: playing ? play.playTime.value : 0.0,
-                          camYawOffset: playing ? play.camYawOffset : 0.0,
-                          camPitchOffset: playing ? play.camPitchOffset : 0.0,
-                          camZoomOffset: playing ? play.camZoomOffset : 0.0,
-                          projectMode: play.projectMode,
-                          playState: playing ? play.playState : null,
-                          spriteCache: sprites,
-                          meshCache: meshes,
+                          painter: SceneStagePainter(
+                            doc: doc,
+                            selectedId: playing ? null : selectedNodeId,
+                            editPointIndex: playing ? null : editPointIndex,
+                            showGrid: doc.showGrid,
+                            playTime: playing ? play.playTime.value : 0.0,
+                            camYawOffset: playing ? play.camYawOffset : 0.0,
+                            camPitchOffset: playing ? play.camPitchOffset : 0.0,
+                            camZoomOffset: playing ? play.camZoomOffset : 0.0,
+                            projectMode: play.projectMode,
+                            playState: playing ? play.playState : null,
+                            spriteCache: sprites,
+                            meshCache: meshes,
                           ),
                         );
                       },
@@ -217,26 +218,26 @@ class SceneStageCanvas extends StatelessWidget {
                 bottom: 10,
                 child: RepaintBoundary(
                   child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    PlayTouchStick(
-                      scheme: scheme,
-                      onSteer: (o) {
-                        if (!playing) return;
-                        play.setSteer(o);
-                      },
-                    ),
-                    const SizedBox(width: 10),
-                    PlayTouchZPad(
-                      scheme: scheme,
-                      onSteerZ: (z) {
-                        if (!playing) return;
-                        play.setSteerZ(z);
-                      },
-                    ),
-                  ],
-                ),
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      PlayTouchStick(
+                        scheme: scheme,
+                        onSteer: (o) {
+                          if (!playing) return;
+                          play.setSteer(o);
+                        },
+                      ),
+                      const SizedBox(width: 10),
+                      PlayTouchZPad(
+                        scheme: scheme,
+                        onSteerZ: (z) {
+                          if (!playing) return;
+                          play.setSteerZ(z);
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ),
             // Play HUD: Score, Deaths, and Gravity toggle (top-left).
@@ -405,7 +406,7 @@ class SceneStageCanvas extends StatelessWidget {
                   },
                 ),
               ),
-                      // Corner 3D XYZ axis gizmo (Unity-style; tap once to reset camera).
+            // Corner 3D XYZ axis gizmo (Unity-style; tap once to reset camera).
             if (playing)
               Positioned(
                 top: 10,
@@ -478,7 +479,6 @@ class SceneStageCanvas extends StatelessWidget {
     );
   }
 }
-
 
 /// Compact Unity-style 3D XYZ orientation tripod.
 /// Rotates with camera orbit offsets; tap once to reset to default view.
@@ -568,7 +568,6 @@ class _AxisGizmoPainter extends CustomPainter {
   bool shouldRepaint(covariant _AxisGizmoPainter oldDelegate) =>
       oldDelegate.yawDeg != yawDeg || oldDelegate.pitchDeg != pitchDeg;
 }
-
 
 /// Handles 1-finger orbit drag and 2-finger pinch-to-zoom in Play mode.
 class _SceneCameraGestureLayer extends StatefulWidget {

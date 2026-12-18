@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../files/workspace_files_controller.dart';
 
@@ -33,7 +33,8 @@ Future<bool> confirmRunWithUnsavedChanges(
           child: const Text('Cancel'),
         ),
         TextButton(
-          onPressed: () => Navigator.of(ctx).pop(RunGuardChoice.runWithoutSaving),
+          onPressed: () =>
+              Navigator.of(ctx).pop(RunGuardChoice.runWithoutSaving),
           child: const Text('Run without saving'),
         ),
         FilledButton(
@@ -55,7 +56,8 @@ Future<bool> confirmRunWithUnsavedChanges(
   if (controller.dirty) {
     // Another save was in flight, or the user kept typing: do not run stale.
     messenger.showSnackBar(
-      const SnackBar(content: Text('Could not save the latest changes. Try again.')),
+      const SnackBar(
+          content: Text('Could not save the latest changes. Try again.')),
     );
     return false;
   }

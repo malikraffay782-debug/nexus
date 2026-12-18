@@ -18,7 +18,10 @@ class RunSessionController extends ChangeNotifier {
   bool _stopRequested = false;
   bool _disposed = false;
 
-  Future<void> run(String projectId, {int timeoutSec = 60, String language = 'python', String? entryPoint}) async {
+  Future<void> run(String projectId,
+      {int timeoutSec = 60,
+      String language = 'python',
+      String? entryPoint}) async {
     if (_launching || _state.phase.isBusy) return;
     final gen = ++_generation;
     _launching = true;
@@ -26,7 +29,9 @@ class RunSessionController extends ChangeNotifier {
 
     try {
       _emit(const RunSessionState(phase: RunPhase.checking));
-      final readiness = await (_gateway is MultiLanguageRunGateway ? (_gateway as MultiLanguageRunGateway).readinessFor(language) : _gateway.readiness());
+      final readiness = await (_gateway is MultiLanguageRunGateway
+          ? (_gateway as MultiLanguageRunGateway).readinessFor(language)
+          : _gateway.readiness());
       if (!_isCurrent(gen)) return;
 
       switch (readiness) {
@@ -57,7 +62,13 @@ class RunSessionController extends ChangeNotifier {
       if (!_isCurrent(gen)) return;
       _emit(RunSessionState(phase: RunPhase.running, startedAt: started));
 
-      final result = await (_gateway is MultiLanguageRunGateway ? (_gateway as MultiLanguageRunGateway).runWithLanguage(projectId, language: language, entryPoint: entryPoint ?? (language == 'cpp' ? 'src/main.cpp' : 'src/main.py'), timeoutSec: timeoutSec) : _gateway.run(projectId, timeoutSec: timeoutSec));
+      final result = await (_gateway is MultiLanguageRunGateway
+          ? (_gateway as MultiLanguageRunGateway).runWithLanguage(projectId,
+              language: language,
+              entryPoint: entryPoint ??
+                  (language == 'cpp' ? 'src/main.cpp' : 'src/main.py'),
+              timeoutSec: timeoutSec)
+          : _gateway.run(projectId, timeoutSec: timeoutSec));
       if (!_isCurrent(gen)) return;
       _finish(gen, result, started);
     } catch (e) {
@@ -176,7 +187,8 @@ class RunSessionController extends ChangeNotifier {
       message = r.error;
     } else if (r.exitCode == 127) {
       phase = RunPhase.failed;
-      message = 'Command not found (exit 127). Check the Runtime tab to install required tools.';
+      message =
+          'Command not found (exit 127). Check the Runtime tab to install required tools.';
     } else if (r.exitCode != 0) {
       phase = RunPhase.failed;
       message = 'Exit code ${r.exitCode}';

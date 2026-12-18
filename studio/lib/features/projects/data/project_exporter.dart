@@ -48,7 +48,8 @@ class ProjectExporter {
         _ => e.message ?? 'Export failed',
       });
     } on MissingPluginException {
-      throw const ProjectExportException('Export is not available on this platform');
+      throw const ProjectExportException(
+          'Export is not available on this platform');
     }
   }
 }
