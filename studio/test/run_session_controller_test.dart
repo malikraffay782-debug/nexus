@@ -306,6 +306,8 @@ void main() {
     expect(controller.state.phase, RunPhase.cancelled);
 
     gateway.holdRun = null;
+    gateway.runResult =
+        const SessionRunResult(exitCode: 0, stdout: 'ok', stderr: '');
     await controller.run('proj2');
     expect(gateway.runCalls, 2);
     expect(controller.state.phase, RunPhase.finished);
