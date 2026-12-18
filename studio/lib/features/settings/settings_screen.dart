@@ -46,7 +46,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     });
   }
 
-
   String _summaryLanguages() {
     final parts = <String>[];
     if (_hasPython) parts.add('Python');
@@ -142,7 +141,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ? 'Checking…'
                   : (_nxcAvailable == true
                       ? 'Read-only · no send/mine from Settings'
-                      : (_nxcError ?? 'Not installed — optional runtime binary')),
+                      : (_nxcError ??
+                          'Not installed — optional runtime binary')),
             ),
             trailing: IconButton(
               tooltip: 'Refresh NXC',
@@ -182,7 +182,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ListTile(
             leading: const Icon(Icons.account_balance_wallet_outlined),
             title: const Text('Wallet'),
-            subtitle: const Text('Send and receive NXC · needs the wallet library'),
+            subtitle:
+                const Text('Send and receive NXC · needs the wallet library'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push('/wallet'),
           ),
@@ -199,4 +200,3 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 }
-

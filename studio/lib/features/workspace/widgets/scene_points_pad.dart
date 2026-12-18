@@ -35,9 +35,7 @@ class ScenePointsPad extends StatelessWidget {
     }
     final p = pts[editIndex];
     final screenH = MediaQuery.sizeOf(context).height;
-    final padH = screenH < 420
-        ? 180.0
-        : (screenH < 560 ? 240.0 : 320.0);
+    final padH = screenH < 420 ? 180.0 : (screenH < 560 ? 240.0 : 320.0);
     return Material(
       color: scheme.surfaceContainerHighest.withValues(alpha: 0.98),
       elevation: 0,
@@ -98,15 +96,16 @@ class ScenePointsPad extends StatelessWidget {
                           const SizedBox(height: 6),
                           IconButton(
                             tooltip: 'Add vertex on edge',
-                            icon: const Icon(Icons.add_circle_outline, size: 24),
+                            icon:
+                                const Icon(Icons.add_circle_outline, size: 24),
                             constraints: const BoxConstraints(
                                 minWidth: 48, minHeight: 44),
                             onPressed: onAddPoint,
                           ),
                           IconButton(
                             tooltip: 'Remove vertex',
-                            icon:
-                                const Icon(Icons.remove_circle_outline, size: 24),
+                            icon: const Icon(Icons.remove_circle_outline,
+                                size: 24),
                             constraints: const BoxConstraints(
                                 minWidth: 48, minHeight: 44),
                             onPressed: pts.length > 3 ? onRemovePoint : null,
@@ -185,8 +184,8 @@ class ScenePointsPad extends StatelessWidget {
                                   Icon(
                                     Icons.open_with,
                                     size: 40,
-                                    color: scheme.primary
-                                        .withValues(alpha: 0.45),
+                                    color:
+                                        scheme.primary.withValues(alpha: 0.45),
                                   ),
                                   const SizedBox(height: 12),
                                   Text(

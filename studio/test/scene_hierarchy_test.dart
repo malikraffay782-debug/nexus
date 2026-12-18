@@ -41,7 +41,8 @@ void main() {
       h: 20,
       parentId: 'p1',
     );
-    final doc = SceneDoc(name: 't', width: 800, height: 600, nodes: const [parent, child]);
+    final doc = SceneDoc(
+        name: 't', width: 800, height: 600, nodes: const [parent, child]);
     final frame = SceneGlFramePacker().pack(
       cam: SceneGlFramePacker.cameraFor(doc),
       doc: doc,
@@ -53,7 +54,8 @@ void main() {
     expect(frame.data[cOff + 13], closeTo(200.0, 0.05));
   });
 
-  test('SceneGlFramePacker composes parent and child rotations as matrices', () {
+  test('SceneGlFramePacker composes parent and child rotations as matrices',
+      () {
     const parent = SceneNode(
       id: 'p',
       type: 'prop',
@@ -82,7 +84,8 @@ void main() {
       rz: 45,
       parentId: 'p',
     );
-    final doc = SceneDoc(name: 't', width: 800, height: 600, nodes: const [parent, child]);
+    final doc = SceneDoc(
+        name: 't', width: 800, height: 600, nodes: const [parent, child]);
     final frame = SceneGlFramePacker().pack(
       cam: SceneGlFramePacker.cameraFor(doc),
       doc: doc,
@@ -100,8 +103,10 @@ void main() {
       child.y + child.h * 0.5,
       child.z,
     );
-    expect(frame.data[o + 12], closeTo(parent.x + parent.w * 0.5 + localCenter.$1, 1e-3));
-    expect(frame.data[o + 13], closeTo(parent.y + parent.h * 0.5 + localCenter.$2, 1e-3));
+    expect(frame.data[o + 12],
+        closeTo(parent.x + parent.w * 0.5 + localCenter.$1, 1e-3));
+    expect(frame.data[o + 13],
+        closeTo(parent.y + parent.h * 0.5 + localCenter.$2, 1e-3));
     expect(frame.data[o + 14], closeTo(parent.z + localCenter.$3, 1e-3));
 
     // The packed model is Rworld · diag(w, -h, -d), not a sum of Euler angles.
@@ -111,15 +116,21 @@ void main() {
     expect(frame.data[o + 4], closeTo(-expectedRotation.m[4] * child.h, 1e-3));
     expect(frame.data[o + 5], closeTo(-expectedRotation.m[5] * child.h, 1e-3));
     expect(frame.data[o + 6], closeTo(-expectedRotation.m[6] * child.h, 1e-3));
-    expect(frame.data[o + 8], closeTo(-expectedRotation.m[8] * child.zDepth, 1e-3));
-    expect(frame.data[o + 9], closeTo(-expectedRotation.m[9] * child.zDepth, 1e-3));
-    expect(frame.data[o + 10], closeTo(-expectedRotation.m[10] * child.zDepth, 1e-3));
+    expect(frame.data[o + 8],
+        closeTo(-expectedRotation.m[8] * child.zDepth, 1e-3));
+    expect(frame.data[o + 9],
+        closeTo(-expectedRotation.m[9] * child.zDepth, 1e-3));
+    expect(frame.data[o + 10],
+        closeTo(-expectedRotation.m[10] * child.zDepth, 1e-3));
   });
 
   test('SceneGlFramePacker breaks cyclic parentId safely', () {
-    const a = SceneNode(id: 'a', type: 'prop', name: 'A', x: 10, y: 10, parentId: 'b');
-    const b = SceneNode(id: 'b', type: 'prop', name: 'B', x: 20, y: 20, parentId: 'a');
-    final doc = SceneDoc(name: 't', width: 800, height: 600, nodes: const [a, b]);
+    const a = SceneNode(
+        id: 'a', type: 'prop', name: 'A', x: 10, y: 10, parentId: 'b');
+    const b = SceneNode(
+        id: 'b', type: 'prop', name: 'B', x: 20, y: 20, parentId: 'a');
+    final doc =
+        SceneDoc(name: 't', width: 800, height: 600, nodes: const [a, b]);
     final frame = SceneGlFramePacker().pack(
       cam: SceneGlFramePacker.cameraFor(doc),
       doc: doc,

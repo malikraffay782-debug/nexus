@@ -63,6 +63,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   late SceneSpriteCache _sprites;
   late SceneMeshCache _meshes;
   List<String> _assetImages = const [];
+
   /// Custom mesh ids from `assets/meshes/{id}.json` (not built-ins).
   List<String> _assetMeshes = const [];
 
@@ -71,10 +72,12 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   SceneGlController? _gl;
   int? _gpuTextureId;
   int _gpuGen = 0;
+
   /// Cap channel traffic during play (~30 fps). Edit syncs stay immediate.
   int _lastGpuSyncMs = 0;
   static const int _gpuSyncMinIntervalMs = 33;
   bool _gpuSyncInFlight = false;
+
   /// Skip MethodChannel when play/edit did not change what the GPU draws.
   int _lastGpuContentKey = 0;
 
@@ -138,7 +141,8 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       _sprites.addListener(_onSprites);
       _meshes.removeListener(_onMeshes);
       _meshes.dispose();
-      _bindMeshCache(SceneMeshCache(widget.projectPath)..addListener(_onMeshes));
+      _bindMeshCache(
+          SceneMeshCache(widget.projectPath)..addListener(_onMeshes));
       // Project switched without disposing this State — rebind service + reload.
       _play.stop();
       _teardownGpu();
@@ -549,7 +553,11 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       _refreshAssetImages();
       _refreshAssetMeshes();
       _play.playTime.value = 0;
-      if (doc != null && widget.initialRenderMode != 'soft' && widget.initialRenderMode != 'ndc' && !_gpuEnabled && !_gpuAutoStarted) {
+      if (doc != null &&
+          widget.initialRenderMode != 'soft' &&
+          widget.initialRenderMode != 'ndc' &&
+          !_gpuEnabled &&
+          !_gpuAutoStarted) {
         _gpuAutoStarted = true;
         unawaited(_enableGpu());
       }
@@ -657,7 +665,8 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       await _select(fileName);
     } on WorkspaceException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
@@ -750,8 +759,12 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
                               Expanded(
                                 child: Column(
                                   children: [
-                                    Expanded(child: RepaintBoundary(child: _stage(scheme))),
-                                    if (pointsPad) RepaintBoundary(child: _pointsControlPad(scheme)),
+                                    Expanded(
+                                        child: RepaintBoundary(
+                                            child: _stage(scheme))),
+                                    if (pointsPad)
+                                      RepaintBoundary(
+                                          child: _pointsControlPad(scheme)),
                                   ],
                                 ),
                               ),
@@ -764,7 +777,8 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
                           children: [
                             _phoneNodesBar(scheme),
                             const Divider(height: 1),
-                            Expanded(child: RepaintBoundary(child: _stage(scheme))),
+                            Expanded(
+                                child: RepaintBoundary(child: _stage(scheme))),
                             if (pointsPad)
                               RepaintBoundary(child: _pointsControlPad(scheme))
                             else if (selected)

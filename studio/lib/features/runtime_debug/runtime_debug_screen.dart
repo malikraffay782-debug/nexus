@@ -53,7 +53,8 @@ class _RuntimeDebugScreenState extends ConsumerState<RuntimeDebugScreen> {
     if (!mounted) return;
     setState(() {
       final next = _log.isEmpty ? text : '$_log\n$text';
-      _log = next.length > _maxLog ? next.substring(next.length - _maxLog) : next;
+      _log =
+          next.length > _maxLog ? next.substring(next.length - _maxLog) : next;
     });
   }
 
@@ -172,7 +173,8 @@ class _RuntimeDebugScreenState extends ConsumerState<RuntimeDebugScreen> {
         // Show more of the log — pkg update/install failures are noisy.
         _append(_tail(r.output.trim(), 12000));
         if (!r.ok) {
-          _append('Install failed (exit ${r.exitCode}). Check network and try again.');
+          _append(
+              'Install failed (exit ${r.exitCode}). Check network and try again.');
           return;
         }
         _append('Install finished.');
@@ -215,10 +217,11 @@ class _RuntimeDebugScreenState extends ConsumerState<RuntimeDebugScreen> {
         ? _statusRow(Icons.help_outline, grey, 'Runtime', 'checking')
         : _ready!
             ? _statusRow(Icons.check_circle, Colors.green, 'Runtime', 'ready')
-            : _statusRow(Icons.cancel, Colors.orange, 'Runtime', 'not initialized');
+            : _statusRow(
+                Icons.cancel, Colors.orange, 'Runtime', 'not initialized');
     final pythonRow = switch (_py) {
-      _Py.ready => _statusRow(
-          Icons.check_circle, Colors.green, 'Python', _pythonVersion ?? 'ready'),
+      _Py.ready => _statusRow(Icons.check_circle, Colors.green, 'Python',
+          _pythonVersion ?? 'ready'),
       _Py.missing =>
         _statusRow(Icons.cancel, Colors.orange, 'Python', 'missing'),
       _Py.unknown => _statusRow(
@@ -285,7 +288,8 @@ class _RuntimeDebugScreenState extends ConsumerState<RuntimeDebugScreen> {
             Row(
               children: [
                 Expanded(
-                  child: Text('Log', style: Theme.of(context).textTheme.titleSmall),
+                  child: Text('Log',
+                      style: Theme.of(context).textTheme.titleSmall),
                 ),
                 IconButton(
                   tooltip: 'Copy log',
@@ -297,7 +301,8 @@ class _RuntimeDebugScreenState extends ConsumerState<RuntimeDebugScreen> {
                 IconButton(
                   tooltip: 'Clear log',
                   icon: const Icon(Icons.delete_outline, size: 20),
-                  onPressed: _log.isEmpty ? null : () => setState(() => _log = ''),
+                  onPressed:
+                      _log.isEmpty ? null : () => setState(() => _log = ''),
                 ),
               ],
             ),

@@ -172,7 +172,9 @@ class TerminalController extends ChangeNotifier {
 
   static String _resolveCd(String current, String target) {
     if (target.isEmpty || target == '~') return '/home';
-    final base = target.startsWith('/') ? <String>[] : current.split('/').where((s) => s.isNotEmpty).toList();
+    final base = target.startsWith('/')
+        ? <String>[]
+        : current.split('/').where((s) => s.isNotEmpty).toList();
     for (final part in target.split('/')) {
       if (part.isEmpty || part == '.') continue;
       if (part == '..') {

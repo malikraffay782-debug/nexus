@@ -63,7 +63,11 @@ class SceneBridgeParser {
         final dx = double.tryParse(parts[1]);
         final dy = double.tryParse(parts[2]);
         final dz = parts.length >= 4 ? (double.tryParse(parts[3]) ?? 0.0) : 0.0;
-        if (dx == null || dy == null || !dx.isFinite || !dy.isFinite || !dz.isFinite) {
+        if (dx == null ||
+            dy == null ||
+            !dx.isFinite ||
+            !dy.isFinite ||
+            !dz.isFinite) {
           return null;
         }
         return SceneBridgeCommand(
@@ -78,7 +82,11 @@ class SceneBridgeParser {
         final x = double.tryParse(parts[2]);
         final y = double.tryParse(parts[3]);
         final z = parts.length >= 5 ? double.tryParse(parts[4]) : null;
-        if (x == null || y == null || !x.isFinite || !y.isFinite || (z != null && !z.isFinite)) {
+        if (x == null ||
+            y == null ||
+            !x.isFinite ||
+            !y.isFinite ||
+            (z != null && !z.isFinite)) {
           return null;
         }
         return SceneBridgeCommand(

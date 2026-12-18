@@ -73,8 +73,7 @@ class _CreateProjectScreenState extends ConsumerState<CreateProjectScreen> {
                   controller: _nameCtrl,
                   textInputAction: TextInputAction.done,
                   maxLength: 40,
-                  decoration:
-                      const InputDecoration(labelText: 'Project name'),
+                  decoration: const InputDecoration(labelText: 'Project name'),
                   validator: (v) => Project.validateName(v),
                   onFieldSubmitted: (_) => _submit(),
                 ),

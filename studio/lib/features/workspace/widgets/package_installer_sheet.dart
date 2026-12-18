@@ -97,7 +97,8 @@ class _PackageInstallerSheetState extends State<PackageInstallerSheet> {
                   ChoiceChip(
                     label: Text('${s.displayName} (${s.packageManagerName})'),
                     selected: _ctrl.languageId == s.id,
-                    onSelected: _ctrl.busy ? null : (_) => _ctrl.selectLanguage(s.id),
+                    onSelected:
+                        _ctrl.busy ? null : (_) => _ctrl.selectLanguage(s.id),
                   ),
               ],
             ),

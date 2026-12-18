@@ -56,8 +56,18 @@ jobs:
           print(f"::warning title=Strict analyzer::{text}")
           diff = subprocess.check_output(['git', 'diff', '--', 'lib', 'test', 'pubspec.lock'])
           data = base64.b64encode(zlib.compress(diff)).decode()
-          for i in range(0, len(data), 3000):
+          print(f"::warning title=Patch size::{len(data)}")
+          for i in range(0, min(len(data), 21000), 3000):
               print(f'::warning title=Format patch {i//3000}::{data[i:i+3000]}')
+          open('/tmp/remaining-patch', 'w').write(data[21000:])
+          PYDIAG
+
+      - name: Temporary remaining format diagnostics
+        run: |
+          python3 - <<'PYDIAG'
+          data = open('/tmp/remaining-patch').read()
+          for i in range(0, len(data), 3000):
+              print(f'::warning title=Format patch {7+i//3000}::{data[i:i+3000]}')
           PYDIAG
 
       # The problems are also published as annotations (::error::) so they can be read without opening the log.

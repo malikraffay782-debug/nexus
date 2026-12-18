@@ -44,7 +44,9 @@ class _MultiFakeGateway implements RunGateway, MultiLanguageRunGateway {
 }
 
 void main() {
-  test('RunSessionController forwards activeLanguage and entryPoint to MultiLanguageRunGateway', () async {
+  test(
+      'RunSessionController forwards activeLanguage and entryPoint to MultiLanguageRunGateway',
+      () async {
     final gw = _MultiFakeGateway();
     final ctrl = RunSessionController(gw);
 

@@ -153,7 +153,8 @@ class _WorkspaceTerminalTabState extends State<WorkspaceTerminalTab> {
                             if (e.stderr.isNotEmpty)
                               SelectableText(
                                 e.stderr.trimRight(),
-                                style: mono?.copyWith(color: const Color(0xFFFF7B72)),
+                                style: mono?.copyWith(
+                                    color: const Color(0xFFFF7B72)),
                               ),
                             if (e.exitCode != 0)
                               Text(
@@ -181,7 +182,8 @@ class _WorkspaceTerminalTabState extends State<WorkspaceTerminalTab> {
                     final prev = _ctrl.historyUp();
                     if (prev != null) {
                       _input.text = prev;
-                      _input.selection = TextSelection.collapsed(offset: prev.length);
+                      _input.selection =
+                          TextSelection.collapsed(offset: prev.length);
                     }
                   },
                 ),
@@ -192,7 +194,8 @@ class _WorkspaceTerminalTabState extends State<WorkspaceTerminalTab> {
                     final next = _ctrl.historyDown();
                     if (next != null) {
                       _input.text = next;
-                      _input.selection = TextSelection.collapsed(offset: next.length);
+                      _input.selection =
+                          TextSelection.collapsed(offset: next.length);
                     }
                   },
                 ),

@@ -6,8 +6,11 @@ import 'package:nexus_studio/features/projects/data/project_repository.dart';
 import 'package:nexus_studio/features/projects/domain/project.dart';
 
 void main() {
-  test('ProjectRepository.updateProjectSettings persists multi-language config atomically', () async {
-    final tmpDir = await Directory.systemTemp.createTemp('nexus_proj_settings_');
+  test(
+      'ProjectRepository.updateProjectSettings persists multi-language config atomically',
+      () async {
+    final tmpDir =
+        await Directory.systemTemp.createTemp('nexus_proj_settings_');
     try {
       final project = Project(
         id: 'proj_1',

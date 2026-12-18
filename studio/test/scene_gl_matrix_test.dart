@@ -95,8 +95,8 @@ void main() {
 
   /// World (mesh-local) position of a unit-cube corner under the packed model:
   /// mesh is unit-size and centred, `u/v/p` are −0.5…+0.5.
-  (double, double, double) modelPoint(SceneGlFrame f, int i, double u, double v,
-      double p) {
+  (double, double, double) modelPoint(
+      SceneGlFrame f, int i, double u, double v, double p) {
     final o = SceneGlFramePacker.vpFloats + i * SceneGlFramePacker.nodeStride;
     final d = f.data;
     return (
@@ -136,7 +136,8 @@ void main() {
     for (var i = 0; i < f.nodeCount; i++) {
       final node = doc.nodes[i + 1];
       final mvp = mvpOf(f, i);
-      final d = (node.zDepth > 1e-3) ? node.zDepth : SceneGlFramePacker.minDepthPx;
+      final d =
+          (node.zDepth > 1e-3) ? node.zDepth : SceneGlFramePacker.minDepthPx;
 
       // Centre: the node's authored rectangle centre at its slab centre.
       final cx = node.x + node.w * 0.5;
@@ -144,7 +145,8 @@ void main() {
       final centreModel = modelPoint(f, i, 0, 0, 0);
       expect(centreModel.$1, closeTo(cx, 1e-3), reason: '${node.id} centre x');
       expect(centreModel.$2, closeTo(cy, 1e-3), reason: '${node.id} centre y');
-      expect(centreModel.$3, closeTo(node.z, 1e-3), reason: '${node.id} centre z');
+      expect(centreModel.$3, closeTo(node.z, 1e-3),
+          reason: '${node.id} centre z');
 
       // Centre against CPU NDC (rotation keeps the centre fixed).
       final cpuCentre = SceneProject.toNdc(cam, cx, cy, node.z);

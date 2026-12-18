@@ -51,7 +51,6 @@ class SceneCamFrame {
     );
   }
 
-
   final double cx;
   final double cy;
   final double cz;
@@ -60,6 +59,7 @@ class SceneCamFrame {
   final double fovDeg;
   final double stageW;
   final double stageH;
+
   /// Camera orientation degrees (same fields as [SceneNode]).
   final double rx;
   final double ry;
@@ -205,10 +205,22 @@ class SceneMat4 {
     double rz = 0,
   }) {
     final base = SceneMat4(<double>[
-      1, 0, 0, 0,
-      0, -1, 0, 0,
-      0, 0, 1, 0,
-      -eyeX, eyeY, -eyeZ, 1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      -1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      -eyeX,
+      eyeY,
+      -eyeZ,
+      1,
     ]);
     if (rx == 0 && ry == 0 && rz == 0) return base;
     // inv = Rz(-rz) · Rx(-rx) · Ry(-ry)
@@ -221,10 +233,22 @@ class SceneMat4 {
     final c = math.cos(a);
     final s = math.sin(a);
     return SceneMat4(<double>[
-      1, 0, 0, 0,
-      0, c, s, 0,
-      0, -s, c, 0,
-      0, 0, 0, 1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      c,
+      s,
+      0,
+      0,
+      -s,
+      c,
+      0,
+      0,
+      0,
+      0,
+      1,
     ]);
   }
 
@@ -233,10 +257,22 @@ class SceneMat4 {
     final c = math.cos(a);
     final s = math.sin(a);
     return SceneMat4(<double>[
-      c, 0, -s, 0,
-      0, 1, 0, 0,
-      s, 0, c, 0,
-      0, 0, 0, 1,
+      c,
+      0,
+      -s,
+      0,
+      0,
+      1,
+      0,
+      0,
+      s,
+      0,
+      c,
+      0,
+      0,
+      0,
+      0,
+      1,
     ]);
   }
 
@@ -245,10 +281,22 @@ class SceneMat4 {
     final c = math.cos(a);
     final s = math.sin(a);
     return SceneMat4(<double>[
-      c, s, 0, 0,
-      -s, c, 0, 0,
-      0, 0, 1, 0,
-      0, 0, 0, 1,
+      c,
+      s,
+      0,
+      0,
+      -s,
+      c,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
     ]);
   }
 
@@ -323,6 +371,7 @@ class SceneProjected {
 
   final double x;
   final double y;
+
   /// Uniform projected size multiplier (exact for NDC, depth-based for soft).
   final double scale;
   final bool visible;

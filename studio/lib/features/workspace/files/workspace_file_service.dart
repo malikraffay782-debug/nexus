@@ -140,8 +140,7 @@ class WorkspaceFileService {
           if (e is Link) continue;
           final name = e.path.substring(e.path.lastIndexOf('/') + 1);
           if (!WorkspacePaths.isValidSegment(name)) continue;
-          final rel =
-              relDir.isEmpty ? 'assets/$name' : '$relDir/$name';
+          final rel = relDir.isEmpty ? 'assets/$name' : '$relDir/$name';
           if (e is Directory) {
             await walk(e.path, rel, depth + 1);
           } else if (e is File) {

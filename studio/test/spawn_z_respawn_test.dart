@@ -1,10 +1,10 @@
-import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_model.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_play_state.dart';
 
 void main() {
-  test('respawn without a checkpoint returns the player to its spawn depth', () {
+  test('respawn without a checkpoint returns the player to its spawn depth',
+      () {
     const player = SceneNode(
       id: 'p1',
       type: SceneNodeTypes.sprite,
@@ -15,7 +15,8 @@ void main() {
       h: 32,
       z: 40,
     );
-    final doc = SceneDoc(name: 'z', width: 720, height: 1280, nodes: const [player]);
+    final doc =
+        SceneDoc(name: 'z', width: 720, height: 1280, nodes: const [player]);
     final ps = ScenePlayState.fromDoc(doc);
 
     // First update captures the spawn position AND spawn depth.

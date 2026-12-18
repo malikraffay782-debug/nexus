@@ -58,12 +58,15 @@ class SceneStage extends StatelessWidget {
   final ColorScheme scheme;
 
   final VoidCallback onTogglePlay;
+
   /// Soft / NDC / GPU pick from the stage toolbar.
   final ValueChanged<SceneStageMode> onSelectMode;
   final VoidCallback onToggleGrid;
   final bool gpuEnabled;
+
   /// When non-null and [gpuEnabled], the stage shows this native Texture.
   final int? gpuTextureId;
+
   /// Fills an empty stage with the starter scene (one-tap fix from the hint).
   final VoidCallback? onAddStarter;
   final ValueChanged<String> onSelect;

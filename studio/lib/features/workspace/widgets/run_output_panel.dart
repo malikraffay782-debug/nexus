@@ -81,7 +81,8 @@ class RunOutputPanel extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(12, compact ? 4 : 6, 4, compact ? 2 : 4),
+              padding:
+                  EdgeInsets.fromLTRB(12, compact ? 4 : 6, 4, compact ? 2 : 4),
               child: Row(
                 children: [
                   Expanded(
@@ -107,7 +108,8 @@ class RunOutputPanel extends StatelessWidget {
                       style: compact
                           ? TextButton.styleFrom(
                               visualDensity: VisualDensity.compact,
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
                             )
                           : null,
                       child: const Text('Stop'),
@@ -142,7 +144,8 @@ class RunOutputPanel extends StatelessWidget {
             const Divider(height: 1),
             Expanded(
               child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(12, compact ? 4 : 8, 12, compact ? 8 : 12),
+                padding: EdgeInsets.fromLTRB(
+                    12, compact ? 4 : 8, 12, compact ? 8 : 12),
                 child: SelectableText(
                   displayBody.isEmpty ? '…' : displayBody,
                   style: mono,

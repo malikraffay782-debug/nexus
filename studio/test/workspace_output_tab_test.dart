@@ -10,7 +10,10 @@ void main() {
       '\x1B[32mOK\x1B[0m \x1B[31;1mFAIL\x1B[0m',
       base,
     );
-    expect(spans.any((s) => s.text == 'OK' && s.style?.color == const Color(0xFF69DB7C)), isTrue);
+    expect(
+        spans.any(
+            (s) => s.text == 'OK' && s.style?.color == const Color(0xFF69DB7C)),
+        isTrue);
     expect(
       spans.any((s) =>
           s.text == 'FAIL' &&
@@ -20,7 +23,8 @@ void main() {
     );
   });
 
-  testWidgets('WorkspaceOutputTab displays stdout, stderr, and status', (tester) async {
+  testWidgets('WorkspaceOutputTab displays stdout, stderr, and status',
+      (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -42,7 +46,8 @@ void main() {
     expect(find.text('boom'), findsOneWidget);
     expect(find.text('exit 1'), findsOneWidget);
   });
-  test('parseColoredSpans auto-colors plain scene, bridge, and error lines', () {
+  test('parseColoredSpans auto-colors plain scene, bridge, and error lines',
+      () {
     const base = TextStyle(color: Colors.white);
     final spans = WorkspaceOutputTab.parseColoredSpans(
       'Nexus scene: main\n@nexus:jump\nculled: Ground\n+----+\nError: bad',
@@ -56,8 +61,7 @@ void main() {
     );
     expect(
       spans.any((s) =>
-          s.text == '@nexus:jump' &&
-          s.style?.color == const Color(0xFFE599F7)),
+          s.text == '@nexus:jump' && s.style?.color == const Color(0xFFE599F7)),
       isTrue,
     );
     expect(
@@ -68,14 +72,12 @@ void main() {
     );
     expect(
       spans.any((s) =>
-          s.text == '+----+' &&
-          s.style?.color == const Color(0xFF69DB7C)),
+          s.text == '+----+' && s.style?.color == const Color(0xFF69DB7C)),
       isTrue,
     );
     expect(
       spans.any((s) =>
-          s.text == 'Error: bad' &&
-          s.style?.color == const Color(0xFFFF6B6B)),
+          s.text == 'Error: bad' && s.style?.color == const Color(0xFFFF6B6B)),
       isTrue,
     );
   });

@@ -145,6 +145,7 @@ class _ZPadPainter extends CustomPainter {
       tp.layout();
       tp.paint(canvas, Offset((size.width - tp.width) * 0.5, y));
     }
+
     mark('−Z', 10);
     mark('+Z', size.height - 22);
   }

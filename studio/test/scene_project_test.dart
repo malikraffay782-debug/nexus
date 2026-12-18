@@ -101,7 +101,6 @@ void main() {
     });
   });
 
-
   group('SceneProject.ndc project consistency', () {
     test('off-center point stays visible and scale uses 1/depth', () {
       final c = cam(cz: -240, near: 1, far: 2000);
@@ -135,7 +134,8 @@ void main() {
       );
       final ok = SceneProject.inNdcFrustum(c, 360, 640, 0);
       expect(ok, isTrue);
-      final p = SceneProject.project(c, 360, 640, 0, mode: SceneProjectMode.ndc);
+      final p =
+          SceneProject.project(c, 360, 640, 0, mode: SceneProjectMode.ndc);
       expect(p.visible, isTrue);
     });
 
@@ -198,10 +198,11 @@ void main() {
     });
   });
 
-
   // --- B4 / B5: rotated camera depth + large AABB covering frustum ---
   group('SceneProject.ndc rotation + aabb (B4/B5)', () {
-    test('B4: yaw 90 — point in front of rotated camera is not rejected by world depth', () {
+    test(
+        'B4: yaw 90 — point in front of rotated camera is not rejected by world depth',
+        () {
       // Camera ry=+90: view uses Ry(-90). World +X maps to +depth with current
       // rotationY convention; world depthOf=0 would fail near=1 but view depth ≈50.
       final c = cam(cx: 0, cy: 0, cz: 0, near: 1, far: 500, ry: 90);
@@ -219,7 +220,8 @@ void main() {
       expect(SceneProject.inNdcFrustum(c, -50, 0, 0), isFalse);
     });
 
-    test('B5: large box covering view with all corners outside stays visible', () {
+    test('B5: large box covering view with all corners outside stays visible',
+        () {
       // Camera at center looking +Z. Huge wall in front whose 4 corners lie
       // outside the FOV, but the wall covers the entire near plane.
       final c = cam(cx: 360, cy: 640, cz: 0, near: 1, far: 500);
@@ -237,7 +239,8 @@ void main() {
         mode: SceneProjectMode.ndc,
       );
       expect(vis, isTrue,
-          reason: 'AABB covering the frustum must not be culled by corner-only test');
+          reason:
+              'AABB covering the frustum must not be culled by corner-only test');
     });
 
     test('B5: box completely beside the frustum is culled', () {
@@ -256,7 +259,6 @@ void main() {
     });
   });
 
-
   group('SceneProject.perspectiveScale FOV (B7)', () {
     test('wider FOV yields smaller scale at same depth', () {
       final narrow = cam(fov: 40);
@@ -270,12 +272,11 @@ void main() {
     test('scale matches the vertical NDC pixel-per-unit factor', () {
       final c = cam(fov: 60);
       const depth = 200.0;
-      final expected = stageH /
-          (2 * math.tan(c.fovDeg * math.pi / 360.0) * depth);
+      final expected =
+          stageH / (2 * math.tan(c.fovDeg * math.pi / 360.0) * depth);
       expect(SceneProject.perspectiveScale(c, depth), closeTo(expected, 1e-9));
     });
   });
-
 
   group('SceneProject.projectForWire', () {
     test('NDC keeps off-lateral points that pass depth', () {

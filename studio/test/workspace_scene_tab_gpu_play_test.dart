@@ -82,11 +82,7 @@ void main() {
     FlutterError.onError = (details) {
       // Single-line entries prefixed with "Error" — the CI annotation greps
       // test.log for that keyword, and raw assertion texts do not contain it.
-      final msg = details.exception
-          .toString()
-          .split('\n')
-          .take(6)
-          .join(' ~ ');
+      final msg = details.exception.toString().split('\n').take(6).join(' ~ ');
       final top = details.stack?.toString().split('\n').first ?? '';
       collected.add('Error collected: $msg <<< $top');
       innerOnError?.call(details);

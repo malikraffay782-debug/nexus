@@ -281,9 +281,7 @@ class SceneEditController extends ChangeNotifier {
     if (current.hasPoints) {
       var pts = List<ScenePoint>.from(current.points!);
       if (dx != 0 || dy != 0) {
-        pts = pts
-            .map((p) => ScenePoint(p.x + dx, p.y + dy))
-            .toList();
+        pts = pts.map((p) => ScenePoint(p.x + dx, p.y + dy)).toList();
       }
       if (dw != 0 || dh != 0) {
         final b = SceneNode.boundsOf(pts);
@@ -319,9 +317,7 @@ class SceneEditController extends ChangeNotifier {
         shiftY = doc.height - (b2.$2 + b2.$4);
       }
       if (shiftX != 0 || shiftY != 0) {
-        pts = pts
-            .map((p) => ScenePoint(p.x + shiftX, p.y + shiftY))
-            .toList();
+        pts = pts.map((p) => ScenePoint(p.x + shiftX, p.y + shiftY)).toList();
       }
       final b3 = SceneNode.boundsOf(pts);
       _doc = doc.withNodeUpdated(
@@ -377,15 +373,15 @@ class SceneEditController extends ChangeNotifier {
     final nodes = doc.nodes.map((n) {
       if (n.id != id) return n;
       final maxX = (doc.width - n.w).clamp(0, doc.width.toDouble()).toDouble();
-      final maxY = (doc.height - n.h).clamp(0, doc.height.toDouble()).toDouble();
+      final maxY =
+          (doc.height - n.h).clamp(0, doc.height.toDouble()).toDouble();
       final nx = x.clamp(0, maxX).toDouble();
       final ny = y.clamp(0, maxY).toDouble();
       final dx = nx - n.x;
       final dy = ny - n.y;
       if (n.hasPoints) {
-        final shifted = n.points!
-            .map((p) => ScenePoint(p.x + dx, p.y + dy))
-            .toList();
+        final shifted =
+            n.points!.map((p) => ScenePoint(p.x + dx, p.y + dy)).toList();
         final b = SceneNode.boundsOf(shifted);
         return n.copyWith(
           x: b.$1,

@@ -5,7 +5,9 @@ import 'package:nexus_studio/features/workspace/terminal/terminal_controller.dar
 import 'package:nexus_studio/services/embedded_runtime.dart';
 
 void main() {
-  test('TerminalController executes commands, handles cd/clear, and tracks history', () async {
+  test(
+      'TerminalController executes commands, handles cd/clear, and tracks history',
+      () async {
     String? lastDir;
     final ctrl = TerminalController(
       execFn: (cmd, {String? workingDir, int timeoutSec = 60}) async {
@@ -69,8 +71,7 @@ void main() {
     expect(ctrl.running, isTrue, reason: 'command reached the exec stage');
 
     ctrl.dispose();
-    expect(stopCalls, 1,
-        reason: 'dispose must stop the in-flight proot child');
+    expect(stopCalls, 1, reason: 'dispose must stop the in-flight proot child');
 
     // run() finishes cleanly after the stop and must not notify listeners
     // on the disposed ChangeNotifier.

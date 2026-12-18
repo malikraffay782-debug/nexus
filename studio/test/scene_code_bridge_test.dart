@@ -34,7 +34,8 @@ hello world
     expect(cmds[6].kind, SceneBridgeKind.respawn);
   });
 
-  testWidgets('SceneBridgeController drives ScenePlayController and exports snapshot',
+  testWidgets(
+      'SceneBridgeController drives ScenePlayController and exports snapshot',
       (tester) async {
     const player = SceneNode(
       id: 'p1',
@@ -45,7 +46,8 @@ hello world
       w: 32,
       h: 32,
     );
-    final doc = SceneDoc(name: 'bridge', width: 720, height: 1280, nodes: const [player]);
+    final doc = SceneDoc(
+        name: 'bridge', width: 720, height: 1280, nodes: const [player]);
     final play = ScenePlayController(tester);
     final bridge = SceneBridgeController();
 
@@ -55,7 +57,8 @@ hello world
     });
 
     play.toggle(doc);
-    bridge.ingestOutput('@nexus:gravity 680\n@nexus:move Player 200 300 10\n@nexus:score 5\n');
+    bridge.ingestOutput(
+        '@nexus:gravity 680\n@nexus:move Player 200 300 10\n@nexus:score 5\n');
     for (final c in bridge.drain()) {
       play.applyBridgeCommand(c);
     }

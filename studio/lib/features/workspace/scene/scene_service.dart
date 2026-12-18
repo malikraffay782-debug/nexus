@@ -93,7 +93,6 @@ class SceneService {
     }
   }
 
-
   /// Runtime play checkpoint (not part of authored scene JSON).
   static const String playCheckpointRel = 'scenes/_play_checkpoint.json';
 

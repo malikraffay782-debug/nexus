@@ -5,7 +5,9 @@ import 'package:nexus_studio/features/workspace/scene/scene_model.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_play_state.dart';
 
 void main() {
-  test('B25: Player Z steer updates worldZ and SceneMeshGpu builds valid triangles', () {
+  test(
+      'B25: Player Z steer updates worldZ and SceneMeshGpu builds valid triangles',
+      () {
     const player = SceneNode(
       id: 'p1',
       type: SceneNodeTypes.sprite,

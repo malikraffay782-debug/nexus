@@ -19,8 +19,10 @@ class SceneMeshAsset {
   });
 
   final List<MeshEdge> edges;
+
   /// Flat xyz triples in unit space, or null.
   final List<double>? vertices;
+
   /// Triangle indices into [vertices], or null.
   final List<int>? indices;
 

@@ -15,7 +15,8 @@ void main() {
       h: 32,
       gameplayRole: SceneGameplayRole.player,
     );
-    final doc = SceneDoc(name: 'grav', width: 720, height: 1280, nodes: const [player]);
+    final doc =
+        SceneDoc(name: 'grav', width: 720, height: 1280, nodes: const [player]);
     final ps = ScenePlayState.fromDoc(doc)..gravity = 680.0;
 
     // Fall to floor (1280 - 32 - 8 = 1240)
@@ -34,7 +35,8 @@ void main() {
     expect(ps.positionOf('p1').dy, lessThan(floorY));
   });
 
-  test('ScenePlayState counts collectible coins once and respawns on hazards', () {
+  test('ScenePlayState counts collectible coins once and respawns on hazards',
+      () {
     const player = SceneNode(
       id: 'p1',
       type: SceneNodeTypes.sprite,
@@ -136,7 +138,8 @@ void main() {
     controller.stop();
   });
 
-  testWidgets('explicit checkpoint and win roles run without naming conventions',
+  testWidgets(
+      'explicit checkpoint and win roles run without naming conventions',
       (tester) async {
     const player = SceneNode(
       id: 'actor',
@@ -202,7 +205,8 @@ void main() {
     );
     expect(
       controller.lastTriggerEvents.any(
-        (event) => event.nodeId == 'goal' && event.kind == SceneTriggerKind.enter,
+        (event) =>
+            event.nodeId == 'goal' && event.kind == SceneTriggerKind.enter,
       ),
       isTrue,
     );

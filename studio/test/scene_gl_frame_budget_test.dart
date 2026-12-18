@@ -12,7 +12,8 @@ SceneDoc _doc({
   int width = 720,
   int height = 1280,
   required List<SceneNode> nodes,
-}) => SceneDoc(name: name, width: width, height: height, nodes: nodes);
+}) =>
+    SceneDoc(name: name, width: width, height: height, nodes: nodes);
 
 SceneNode _node({
   String id = 'a',
@@ -24,7 +25,8 @@ SceneNode _node({
   double zDepth = 40,
   String mesh = '',
   int color = 0xFF204060,
-}) => SceneNode(
+}) =>
+    SceneNode(
       id: id,
       type: SceneNodeTypes.sprite,
       name: 'N$id',
@@ -152,7 +154,8 @@ void main() {
       final parsed = SceneMeshCache.parseMeshAsset(
         const JsonEncoder().convert(json),
       );
-      expect(parsed, isNull, reason: 'fractional indices must not be truncated');
+      expect(parsed, isNull,
+          reason: 'fractional indices must not be truncated');
     });
 
     test('parseMeshAsset rejects coord values beyond maxCoord', () {

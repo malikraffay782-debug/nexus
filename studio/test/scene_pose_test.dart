@@ -1,4 +1,3 @@
-import 'package:material_ui/material_ui.dart' show Offset;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_gl_frame.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_model.dart';
@@ -246,9 +245,15 @@ void main() {
       expect(leaf.cy.isFinite, isTrue);
       expect(leaf.cz.isFinite, isTrue);
       for (final v in [
-        leaf.r00, leaf.r01, leaf.r02,
-        leaf.r10, leaf.r11, leaf.r12,
-        leaf.r20, leaf.r21, leaf.r22,
+        leaf.r00,
+        leaf.r01,
+        leaf.r02,
+        leaf.r10,
+        leaf.r11,
+        leaf.r12,
+        leaf.r20,
+        leaf.r21,
+        leaf.r22,
       ]) {
         expect(v.isFinite, isTrue);
       }
@@ -286,7 +291,8 @@ void main() {
       expect(pose.cx.isFinite, isTrue);
       expect(pose.cy.isFinite, isTrue);
       // 'mid' became the (world-space) root, so the leaf rides on mid's pose.
-      expect(pose.cx, closeTo(mid.x + mid.w * 0.5 + leaf.x + leaf.w * 0.5, 1e-9));
+      expect(
+          pose.cx, closeTo(mid.x + mid.w * 0.5 + leaf.x + leaf.w * 0.5, 1e-9));
     });
 
     test('NaN node coordinates and rotations degrade to a finite pose', () {
@@ -311,9 +317,15 @@ void main() {
       expect(pose.cy.isFinite, isTrue);
       expect(pose.cz.isFinite, isTrue);
       for (final v in [
-        pose.r00, pose.r01, pose.r02,
-        pose.r10, pose.r11, pose.r12,
-        pose.r20, pose.r21, pose.r22,
+        pose.r00,
+        pose.r01,
+        pose.r02,
+        pose.r10,
+        pose.r11,
+        pose.r12,
+        pose.r20,
+        pose.r21,
+        pose.r22,
       ]) {
         expect(v.isFinite, isTrue);
       }
@@ -529,7 +541,8 @@ void main() {
       );
       expect(pose.composed, isTrue);
 
-      final painter = SceneStagePainter(doc: doc, playTime: 1.0, playState: play);
+      final painter =
+          SceneStagePainter(doc: doc, playTime: 1.0, playState: play);
       final cpu = painter.poseForNode(leaf)!;
       expect(cpu.cx, pose.cx);
       expect(cpu.cy, pose.cy);

@@ -45,6 +45,7 @@ class SceneNodeChrome extends StatelessWidget {
   final double stageH;
   final ColorScheme scheme;
   final SceneNode? Function() resolveNode;
+
   /// Composed world pose used by the painter for a parented child. Null keeps
   /// the original authored/root layout path (including for dangling parents).
   final SceneWorldPose? Function(SceneNode node)? poseForNode;
@@ -77,9 +78,8 @@ class SceneNodeChrome extends StatelessWidget {
     // painter's local-bound path. Rect/mesh nodes use the same composed pose
     // as SceneStagePainter and SceneGlFramePacker. The parentId guard also
     // makes the root path independent of a callback implementation.
-    final pose = n.parentId.isEmpty || n.hasPoints
-        ? null
-        : poseForNode?.call(n);
+    final pose =
+        n.parentId.isEmpty || n.hasPoints ? null : poseForNode?.call(n);
     final roll = pose?.screenRzDeg ?? n.rz;
     final fill = Color(n.color).withValues(alpha: selected ? 0.95 : 0.82);
     // Touch-friendly: ~40dp hit, visible ~20dp.
@@ -371,7 +371,6 @@ class SceneNodeChrome extends StatelessWidget {
 
   bool _hasPose(SceneNode n) =>
       n.rx.abs() > 0.01 || n.ry.abs() > 0.01 || n.rz.abs() > 0.01;
-
 
   /// Point the orbit handle at [globalPointer]. Absolute angle, so it does not
   /// depend on whether drag delta is local or screen space.

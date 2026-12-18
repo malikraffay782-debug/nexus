@@ -114,7 +114,8 @@ class _RuntimeTestScreenState extends State<RuntimeTestScreen> {
                 children: [
                   LinearProgressIndicator(value: _progress / 100),
                   const SizedBox(height: 6),
-                  Text('$_progress%  $_progressMsg', style: const TextStyle(fontSize: 13)),
+                  Text('$_progress%  $_progressMsg',
+                      style: const TextStyle(fontSize: 13)),
                 ],
               ),
             ),

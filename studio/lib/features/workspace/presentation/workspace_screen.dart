@@ -356,7 +356,8 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
                         ),
                       )
                     else if (t.label == 'Terminal')
-                      WorkspaceTerminalTab(key: ValueKey('term-${project.path}'))
+                      WorkspaceTerminalTab(
+                          key: ValueKey('term-${project.path}'))
                     else if (t.label == 'Scene')
                       WorkspaceSceneTab(
                         key: ValueKey('scene-${project.path}'),

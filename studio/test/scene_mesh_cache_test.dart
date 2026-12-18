@@ -109,8 +109,7 @@ void main() {
 
     test('rejects too many vertices', () {
       final verts = List.filled((SceneMeshCache.maxVertices + 1) * 3, 0.1);
-      final json =
-          '{"vertices":[${verts.join(",")}],"indices":[0,1,2]}';
+      final json = '{"vertices":[${verts.join(",")}],"indices":[0,1,2]}';
       expect(SceneMeshCache.parseMeshAsset(json), isNull);
     });
   });

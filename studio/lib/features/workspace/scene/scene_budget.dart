@@ -42,7 +42,8 @@ class SceneBudget {
 
   static bool overSoftWarn(SceneDoc doc) => drawableCount(doc) >= softNodeWarn;
 
-  static bool atOrOverHardCap(SceneDoc doc) => drawableCount(doc) >= hardNodeCap;
+  static bool atOrOverHardCap(SceneDoc doc) =>
+      drawableCount(doc) >= hardNodeCap;
 
   /// Short status line for the stage toolbar / strip. Null when healthy.
   static String? warningMessage(SceneDoc doc) {

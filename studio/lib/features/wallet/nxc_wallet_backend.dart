@@ -32,7 +32,9 @@ class NxcNodeConfig {
   static String? validate(String addr, String nodeId) {
     final a = addr.trim();
     final m = RegExp(r'^[A-Za-z0-9.\-\[\]:]+:([0-9]{1,5})$').firstMatch(a);
-    if (m == null || int.parse(m.group(1)!) < 1 || int.parse(m.group(1)!) > 65535) {
+    if (m == null ||
+        int.parse(m.group(1)!) < 1 ||
+        int.parse(m.group(1)!) > 65535) {
       return 'Node address must look like host:port (for example 203.0.113.5:7001).';
     }
     if (!isValidNxcAddress(nodeId.trim().toLowerCase())) {
@@ -101,12 +103,14 @@ abstract class NxcBackend {
   /// The wallet's address; the wallet file is created if it does not exist.
   Future<String> address(String walletPath);
   Future<int> balance(String walletPath, NxcNodeConfig node);
-  Future<void> send(String walletPath, NxcNodeConfig node, String to, int amount);
+  Future<void> send(
+      String walletPath, NxcNodeConfig node, String to, int amount);
 }
 
 NxcLibrary _loadOrThrow() =>
     NxcLibrary.tryLoad() ??
-    (throw const NxcException(nxcErrUnreachable, 'wallet library is not installed'));
+    (throw const NxcException(
+        nxcErrUnreachable, 'wallet library is not installed'));
 
 /// Uses libnexus_coin through dart:ffi. Every call runs in its own short-lived isolate, so a slow or
 /// unreachable node can never freeze the UI, and nothing native is shared between isolates.
@@ -119,7 +123,9 @@ class FfiNxcBackend implements NxcBackend {
   bool get available => _probe != null;
 
   @override
-  String? get unavailableReason => _probe == null ? (NxcLibrary.lastLoadError ?? 'libnexus_coin.so not found') : null;
+  String? get unavailableReason => _probe == null
+      ? (NxcLibrary.lastLoadError ?? 'libnexus_coin.so not found')
+      : null;
 
   @override
   Future<String> address(String walletPath) => Isolate.run(() {
@@ -149,7 +155,8 @@ class FfiNxcBackend implements NxcBackend {
   }
 
   @override
-  Future<void> send(String walletPath, NxcNodeConfig node, String to, int amount) {
+  Future<void> send(
+      String walletPath, NxcNodeConfig node, String to, int amount) {
     final addr = node.addr;
     final id = node.nodeId;
     return Isolate.run(() {

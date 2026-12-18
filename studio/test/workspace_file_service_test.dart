@@ -22,10 +22,13 @@ void main() {
   });
 
   group('deleteFolder guards', () {
-    test('refuses top-level folders, including when the name has spaces', () async {
-      await expectLater(svc.deleteFolder('scenes'), throwsA(isA<WorkspaceException>()));
+    test('refuses top-level folders, including when the name has spaces',
+        () async {
+      await expectLater(
+          svc.deleteFolder('scenes'), throwsA(isA<WorkspaceException>()));
       // Previously " scenes" passed the guard because the raw string was split.
-      await expectLater(svc.deleteFolder(' scenes'), throwsA(isA<WorkspaceException>()));
+      await expectLater(
+          svc.deleteFolder(' scenes'), throwsA(isA<WorkspaceException>()));
       expect(Directory(p.join(tmp.path, 'scenes')).existsSync(), isTrue);
     });
 
