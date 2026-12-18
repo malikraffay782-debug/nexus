@@ -90,6 +90,7 @@ void main() {
       final f = _pack([_node(), _node(id: 'b', mesh: 'chest')]);
       final vp = _stageCam().viewProjectionMatrix().m;
       expect(f.nodeCount, 2);
+      expect(f.nodeIds, ['a', 'b']);
       expect(
         f.data.length,
         SceneGlFramePacker.vpFloats + 2 * SceneGlFramePacker.nodeStride,
@@ -117,6 +118,47 @@ void main() {
       expect(f.data[v + SceneGlFramePacker.meshOffset], 0);
       expect(f.data[v + s + SceneGlFramePacker.meshOffset], 1);
       expect(f.data[v + 2 * s + SceneGlFramePacker.meshOffset], 1);
+    });
+
+    test('collected gameplay nodes leave the packed draw list', () {
+      const player = SceneNode(
+        id: 'actor',
+        type: SceneNodeTypes.sprite,
+        name: 'Adventurer',
+        x: 100,
+        y: 100,
+        w: 32,
+        h: 32,
+        gameplayRole: SceneGameplayRole.player,
+      );
+      const coin = SceneNode(
+        id: 'coin',
+        type: SceneNodeTypes.sprite,
+        name: 'Gold pickup',
+        x: 100,
+        y: 100,
+        w: 32,
+        h: 32,
+        gameplayRole: SceneGameplayRole.collectible,
+      );
+      final wall = _node(id: 'wall', x: 400, y: 300, w: 40, h: 40);
+      final doc = SceneDoc(
+        name: 'collected',
+        width: 800,
+        height: 600,
+        nodes: [player, coin, wall],
+      );
+      final play = ScenePlayState.fromDoc(doc)
+        ..update(1 / 60, Offset.zero, 0, doc);
+      final frame = SceneGlFramePacker().pack(
+        cam: SceneGlFramePacker.fitStageCam(doc),
+        doc: doc,
+        play: play,
+      );
+
+      expect(play.collectedIds, contains('coin'));
+      expect(frame.nodeIds, ['actor', 'wall']);
+      expect(frame.nodeCount, 2);
     });
 
     test('camera nodes are skipped and the list is capped', () {
@@ -241,6 +283,7 @@ void main() {
       final outside = _node(id: 'out', x: 9000, y: 9000, z: 0, w: 40, h: 40);
       final f = _pack([inside, outside]);
       expect(f.nodeCount, 1);
+      expect(f.nodeIds, ['in']);
     });
 
     test('frustum culling keeps rotated bounds that cross into the view', () {

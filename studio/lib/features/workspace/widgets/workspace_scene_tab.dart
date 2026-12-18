@@ -312,6 +312,12 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     // camera, so the mode and the pick are part of what gets uploaded.
     h = 0x1fffffff & (h * 31 + _sprites.epoch);
     h = 0x1fffffff & (h * 31 + (_playing ? 1 : 0));
+    if (_playing) {
+      final collected = play.collectedIds.toList()..sort();
+      for (final id in collected) {
+        h = 0x1fffffff & (h * 31 + id.hashCode);
+      }
+    }
     final camPref = _playing ? _preferredPlayCameraId(doc) : null;
     h = 0x1fffffff & (h * 31 + (camPref?.hashCode ?? 0));
     for (final n in doc.nodes) {

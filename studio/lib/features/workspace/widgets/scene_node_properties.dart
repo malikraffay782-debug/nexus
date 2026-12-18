@@ -126,6 +126,43 @@ class SceneNodeProperties extends StatelessWidget {
               ),
             ],
           ),
+          if (!node.isCamera)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 3),
+              child: DropdownButtonFormField<SceneGameplayRole>(
+                key: ValueKey(
+                  'gameplay-role-${node.id}-${node.gameplayRole.name}',
+                ),
+                initialValue: node.gameplayRole,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  isDense: true,
+                  labelText: 'Gameplay role',
+                  border: OutlineInputBorder(),
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 5,
+                  ),
+                ),
+                items: [
+                  for (final role in SceneGameplayRole.values)
+                    DropdownMenuItem<SceneGameplayRole>(
+                      value: role,
+                      child: Text(
+                        role == SceneGameplayRole.automatic
+                            ? node.gameplayRoleDisplayLabel
+                            : role.label,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: (role) {
+                  if (role != null) {
+                    onUpdate((n) => n.copyWith(gameplayRole: role));
+                  }
+                },
+              ),
+            ),
           // Edit points (sprites only)
           if (node.type != SceneNodeTypes.camera)
             Padding(

@@ -80,7 +80,8 @@ class ScenePlayController extends ChangeNotifier {
 
   static const int maxTriggerEvents = 32;
 
-  /// Set when Player enters a TriggerWin* volume; cleared on stop.
+  /// Set when Player enters a Win role (including legacy `TriggerWin*`);
+  /// cleared on stop.
   bool _playWon = false;
   bool get playWon => _playWon;
 
@@ -358,43 +359,47 @@ class ScenePlayController extends ChangeNotifier {
   }
 
   bool _collectTriggerEvents(ScenePlayState ps, SceneDoc doc, double t) {
-    if (ps.enteredTriggers.isEmpty && ps.exitedTriggers.isEmpty) {
-      return false;
-    }
-    String nameOf(String id) {
-      for (final n in doc.nodes) {
-        if (n.id == id) return n.name;
+    final edges = ps.drainTriggerEdges();
+    if (edges.isEmpty) return false;
+
+    SceneNode? nodeOf(String id) {
+      for (final node in doc.nodes) {
+        if (node.id == id) return node;
       }
-      return id;
+      return null;
     }
 
-    for (final id in ps.enteredTriggers) {
-      final n = nameOf(id);
+    for (final edge in edges) {
+      final node = nodeOf(edge.nodeId);
+      final name = node?.name ?? edge.nodeId;
       _triggerEvents.add(SceneTriggerEvent(
-        kind: SceneTriggerKind.enter,
-        nodeId: id,
-        name: n,
+        kind: edge.kind,
+        nodeId: edge.nodeId,
+        name: name,
         time: t,
       ));
-      // Built-in trigger actions (name prefix, Unity-style).
-      final lower = n.trim().toLowerCase();
-      if (lower.startsWith('triggerwin')) {
-        _playWon = true;
-      } else if (lower.startsWith('triggercheckpoint')) {
-        ps.saveCheckpoint();
-        _persistCheckpoint(ps);
-      } else if (lower.startsWith('triggerrespawn')) {
-        ps.restoreCheckpoint();
+
+      if (edge.kind != SceneTriggerKind.enter) continue;
+      // Explicit roles drive actions; automatic roles keep legacy names working.
+      switch (node?.resolvedGameplayRole) {
+        case SceneGameplayRole.win:
+          _playWon = true;
+          break;
+        case SceneGameplayRole.checkpoint:
+          ps.saveCheckpoint(
+            position: edge.playerPosition,
+            z: edge.playerZ,
+          );
+          _persistCheckpoint(ps);
+          break;
+        case SceneGameplayRole.respawn:
+          ps.restoreCheckpoint();
+          break;
+        default:
+          break;
       }
     }
-    for (final id in ps.exitedTriggers) {
-      _triggerEvents.add(SceneTriggerEvent(
-        kind: SceneTriggerKind.exit,
-        nodeId: id,
-        name: nameOf(id),
-        time: t,
-      ));
-    }
+
     while (_triggerEvents.length > maxTriggerEvents) {
       _triggerEvents.removeAt(0);
     }

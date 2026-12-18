@@ -232,6 +232,37 @@ class ScenePhoneInspector extends StatelessWidget {
                   child: ListView(
                     scrollDirection: Axis.horizontal,
                     children: [
+                      if (!n.isCamera)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: PopupMenuButton<SceneGameplayRole>(
+                            tooltip: 'Gameplay role',
+                            onSelected: (role) => onUpdate(
+                              (node) => node.copyWith(gameplayRole: role),
+                            ),
+                            itemBuilder: (_) => [
+                              for (final role in SceneGameplayRole.values)
+                                PopupMenuItem<SceneGameplayRole>(
+                                  value: role,
+                                  child: Text(role.label),
+                                ),
+                            ],
+                            child: Chip(
+                              avatar: const Icon(
+                                Icons.gamepad_outlined,
+                                size: 16,
+                              ),
+                              label: Text(
+                                n.gameplayRoleDisplayLabel,
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                              visualDensity: VisualDensity.compact,
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                            ),
+                          ),
+                        ),
                       // Mesh chips (sprites only) — built-ins + assets/meshes/*.json.
                       if (n.type != SceneNodeTypes.camera) ...[
                         for (final id in SceneMeshes.all)

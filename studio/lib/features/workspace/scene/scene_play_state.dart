@@ -40,6 +40,13 @@ class SceneTriggerEvent {
       'SceneTriggerEvent(${kind.name} $name#$nodeId @${time.toStringAsFixed(2)})';
 }
 
+typedef SceneTriggerEdge = ({
+  SceneTriggerKind kind,
+  String nodeId,
+  Offset playerPosition,
+  double playerZ,
+});
+
 /// Runtime play pose — never writes scene JSON / [SceneDoc].
 ///
 /// Holds runtime XYZ for non-camera nodes plus Player velocities. [update]
@@ -70,29 +77,36 @@ class ScenePlayState {
     final positions = <String, Offset>{};
     final velocities = <String, Offset>{};
     final zPositions = <String, double>{};
-    String? playerId;
-    var playerW = 64.0;
-    var playerH = 64.0;
-    var playerZ = 0.0;
-    // Half-extent along Z for Player collision slab. Derive from authored
-    // zDepth when set; fall back to 12 so flat (zDepth==0) players still
-    // have a usable thickness against solid slabs.
-    var playerHalfZ = 12.0;
+    SceneNode? explicitPlayer;
+    SceneNode? legacyPlayer;
     for (final n in doc.nodes) {
       if (n.isCamera) continue;
       positions[n.id] = Offset(n.x, n.y);
       velocities[n.id] = Offset.zero;
       zPositions[n.id] = n.z;
-      if (playerId == null && n.name.toLowerCase() == 'player') {
-        playerId = n.id;
-        playerW = n.w > 0 ? n.w : 64.0;
-        playerH = n.h > 0 ? n.h : 64.0;
-        playerZ = n.z;
-        if (n.zDepth.isFinite && n.zDepth > 1e-3) {
-          playerHalfZ = n.zDepth * 0.5;
-        }
+      if (n.gameplayRole == SceneGameplayRole.player) {
+        explicitPlayer ??= n;
+      } else if (n.gameplayRole == SceneGameplayRole.automatic && n.isPlayer) {
+        legacyPlayer ??= n;
       }
     }
+
+    // Explicit role assignments win over the compatibility name lookup. The
+    // first node of either category wins deterministically in document order.
+    final player = explicitPlayer ?? legacyPlayer;
+    final playerId = player?.id;
+    final playerW = player != null && player.w > 0 ? player.w : 64.0;
+    final playerH = player != null && player.h > 0 ? player.h : 64.0;
+    final playerZ = player?.z ?? 0.0;
+    // Half-extent along Z for Player collision slab. Derive from authored
+    // zDepth when set; fall back to 12 so flat (zDepth==0) players still
+    // have a usable thickness against solid slabs.
+    final playerHalfZ = player != null &&
+            player.zDepth.isFinite &&
+            player.zDepth > 1e-3
+        ? player.zDepth * 0.5
+        : 12.0;
+
     return ScenePlayState._(
       stageW: doc.width.toDouble(),
       stageH: doc.height.toDouble(),
@@ -141,6 +155,9 @@ class ScenePlayState {
   final Set<String> _insideTriggers = {};
   final Set<String> _enteredTriggers = {};
   final Set<String> _exitedTriggers = {};
+  // Preserve every transition until ScenePlayController drains it. It drains
+  // after each fixed step so built-in actions run in simulation order.
+  final List<SceneTriggerEdge> _pendingTriggerEdges = [];
 
   double gravity = 0.0;
   double jumpSpeed = 380.0;
@@ -184,11 +201,11 @@ class ScenePlayState {
   double? _checkpointZ;
   bool get hasCheckpoint => _checkpointPos != null;
 
-  void saveCheckpoint() {
+  void saveCheckpoint({Offset? position, double? z}) {
     final id = playerId;
     if (id == null) return;
-    _checkpointPos = _positions[id];
-    _checkpointZ = _playerZ;
+    _checkpointPos = position ?? _positions[id];
+    _checkpointZ = z ?? _playerZ;
   }
 
   /// Apply disk checkpoint as current pose + in-memory checkpoint.
@@ -283,6 +300,7 @@ class ScenePlayState {
       'isGrounded': _isGrounded,
       'hasCheckpoint': hasCheckpoint,
       'insideTriggers': _insideTriggers.toList(),
+      'collectedIds': _collectedIds.toList(),
       'player': id == null
           ? null
           : {'id': id, 'x': pos.dx, 'y': pos.dy, 'z': _playerZ},
@@ -308,8 +326,16 @@ class ScenePlayState {
   /// Entered this frame (cleared next update start).
   Set<String> get enteredTriggers => Set.unmodifiable(_enteredTriggers);
 
-  /// Left this frame (cleared next update start).
+  /// Left this physics step (cleared on the next update).
   Set<String> get exitedTriggers => Set.unmodifiable(_exitedTriggers);
+
+  /// Enter/exit edges since the previous drain, in simulation order.
+  List<SceneTriggerEdge> drainTriggerEdges() {
+    if (_pendingTriggerEdges.isEmpty) return const [];
+    final edges = List<SceneTriggerEdge>.unmodifiable(_pendingTriggerEdges);
+    _pendingTriggerEdges.clear();
+    return edges;
+  }
 
   /// Runtime offset for drawing (interpolated for smooth motion).
   Offset runtimeOffset(SceneNode n) {
@@ -532,45 +558,68 @@ class ScenePlayState {
     _exitedTriggers.clear();
     final now = <String>{};
     for (final o in doc.nodes) {
-      if (!o.isTrigger || o.id == playerId) continue;
+      if (!o.isTrigger || o.id == playerId || _collectedIds.contains(o.id)) {
+        continue;
+      }
       if (!_aabbOverlap(px, py, pw, ph, pz, o)) continue;
       now.add(o.id);
     }
     for (final id in now) {
-      if (!_insideTriggers.contains(id)) _enteredTriggers.add(id);
+      if (!_insideTriggers.contains(id)) {
+        _enteredTriggers.add(id);
+        _pendingTriggerEdges.add((
+          kind: SceneTriggerKind.enter,
+          nodeId: id,
+          playerPosition: Offset(px, py),
+          playerZ: pz,
+        ));
+      }
     }
     for (final id in _insideTriggers) {
-      if (!now.contains(id)) _exitedTriggers.add(id);
+      if (!now.contains(id)) {
+        _exitedTriggers.add(id);
+        _pendingTriggerEdges.add((
+          kind: SceneTriggerKind.exit,
+          nodeId: id,
+          playerPosition: Offset(px, py),
+          playerZ: pz,
+        ));
+      }
+    }
+
+    for (final o in doc.nodes) {
+      if (!now.contains(o.id)) continue;
+      switch (o.resolvedGameplayRole) {
+        case SceneGameplayRole.collectible:
+          if (_collectedIds.add(o.id)) {
+            _score++;
+            // Consumed pickups stop contributing to current overlap state.
+            now.remove(o.id);
+          }
+          break;
+        case SceneGameplayRole.hazard:
+          if (_enteredTriggers.contains(o.id)) {
+            _deaths++;
+            if (hasCheckpoint) {
+              restoreCheckpoint();
+            } else if (_spawnPos != null) {
+              _positions[playerId] = _spawnPos!;
+              _prevPositions[playerId] = _spawnPos!;
+              _velocities[playerId] = Offset.zero;
+              _playerZ = _spawnZ ?? _playerZ;
+              _zPositions[playerId] = _playerZ;
+              _prevZPositions[playerId] = _playerZ;
+              _playerZVel = 0;
+            }
+          }
+          break;
+        default:
+          break;
+      }
     }
     _insideTriggers
       ..clear()
       ..addAll(now);
-
-    for (final o in doc.nodes) {
-      if (!now.contains(o.id)) continue;
-      final lower = o.name.toLowerCase();
-      if ((lower.startsWith('triggercoin') ||
-              lower.startsWith('coin') ||
-              lower.startsWith('collect')) &&
-          _collectedIds.add(o.id)) {
-        _score++;
-      } else if ((lower.startsWith('triggerhazard') ||
-              lower.startsWith('hazard')) &&
-          _enteredTriggers.contains(o.id)) {
-        _deaths++;
-        if (hasCheckpoint) {
-          restoreCheckpoint();
-        } else if (_spawnPos != null) {
-          _positions[playerId] = _spawnPos!;
-          _prevPositions[playerId] = _spawnPos!;
-          _velocities[playerId] = Offset.zero;
-          _playerZ = _spawnZ ?? _playerZ;
-          _zPositions[playerId] = _playerZ;
-          _prevZPositions[playerId] = _playerZ;
-          _playerZVel = 0;
-        }
-      }
-    }
   }
 
   /// Shared XY + Z slab test (solids and triggers).

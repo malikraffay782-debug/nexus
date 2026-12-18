@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart' show Offset;
 import 'package:flutter/services.dart';
@@ -7,6 +8,32 @@ import 'package:nexus_studio/features/workspace/scene/scene_gl_controller.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_gl_frame.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_model.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_play_state.dart';
+import 'package:nexus_studio/features/workspace/scene/scene_sprite_cache.dart';
+
+class _FakeSpriteCache extends SceneSpriteCache {
+  _FakeSpriteCache(this.images) : super('/fake/project');
+
+  final Map<String, ui.Image> images;
+
+  @override
+  ui.Image? get(String? raw) => images[SceneSprites.normalize(raw)];
+
+  @override
+  void prefer(String? raw) {}
+}
+
+Future<ui.Image> _solidImage(int width, int height) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = ui.Canvas(recorder);
+  canvas.drawRect(
+    ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+    ui.Paint()..color = const ui.Color(0xFF33AAFF),
+  );
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(width, height);
+  picture.dispose();
+  return image;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -161,6 +188,64 @@ void main() {
       data.length,
       SceneGlFramePacker.vpFloats + 2 * SceneGlFramePacker.nodeStride,
     );
+  });
+
+  test('sprite texture bindings follow packed draw order after culling', () async {
+    final outsideImage = await _solidImage(4, 4);
+    final visibleImage = await _solidImage(4, 4);
+    const outside = SceneNode(
+      id: 'outside',
+      type: SceneNodeTypes.sprite,
+      name: 'Offscreen prop',
+      x: 9000,
+      y: 9000,
+      sprite: 'assets/outside.png',
+    );
+    const camera = SceneNode(
+      id: 'camera',
+      type: SceneNodeTypes.camera,
+      name: 'Camera',
+      x: 360,
+      y: 640,
+      z: -500,
+    );
+    const visible = SceneNode(
+      id: 'visible',
+      type: SceneNodeTypes.sprite,
+      name: 'Visible prop',
+      x: 320,
+      y: 600,
+      sprite: 'assets/visible.png',
+    );
+    final doc = SceneDoc(name: 'texture_order', nodes: const [
+      outside,
+      camera,
+      visible,
+    ]);
+    final sprites = _FakeSpriteCache({
+      'assets/outside.png': outsideImage,
+      'assets/visible.png': visibleImage,
+    });
+    final controller = SceneGlController();
+    await controller.initialize();
+    await controller.syncScene(
+      doc,
+      ScenePlayState.fromDoc(doc),
+      sprites: sprites,
+    );
+
+    final frameArgs = calls.lastWhere((c) => c.method == 'syncFrame').arguments
+        as Map<Object?, Object?>;
+    expect(frameArgs['count'], 1);
+    final textureArgs = calls.lastWhere(
+      (c) => c.method == 'setNodeTextures',
+    ).arguments as Map<Object?, Object?>;
+    expect(textureArgs['textureIds'], ['assets/visible.png']);
+
+    controller.dispose();
+    sprites.dispose();
+    outsideImage.dispose();
+    visibleImage.dispose();
   });
 
   test('empty mesh falls back to crate', () async {

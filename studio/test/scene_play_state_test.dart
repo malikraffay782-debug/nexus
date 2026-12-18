@@ -261,6 +261,135 @@ void main() {
     expect(state.insideTriggers, contains('t1'));
   });
 
+  test('explicit gameplay roles move a custom-named Player and solid wall', () {
+    final doc = SceneDoc(
+      name: 'explicit_roles',
+      width: 720,
+      height: 1280,
+      nodes: const [
+        SceneNode(
+          id: 'legacy-player',
+          type: SceneNodeTypes.sprite,
+          name: 'Player',
+          x: 20,
+          y: 200,
+          w: 32,
+          h: 32,
+        ),
+        SceneNode(
+          id: 'actor',
+          type: SceneNodeTypes.sprite,
+          name: 'Runner',
+          x: 100,
+          y: 200,
+          w: 32,
+          h: 32,
+          gameplayRole: SceneGameplayRole.player,
+        ),
+        SceneNode(
+          id: 'blocker',
+          type: SceneNodeTypes.sprite,
+          name: 'Stone wall',
+          x: 160,
+          y: 200,
+          w: 32,
+          h: 32,
+          gameplayRole: SceneGameplayRole.solid,
+        ),
+      ],
+    );
+    final state = ScenePlayState.fromDoc(doc);
+    expect(state.playerId, 'actor');
+
+    for (var i = 0; i < 20; i++) {
+      state.update(0.05, const Offset(1, 0), 0, doc);
+    }
+    expect(state.positionOf('actor').dx + 32, lessThanOrEqualTo(160 + 4));
+    // The explicitly assigned actor takes precedence over a legacy Player.
+    expect(state.positionOf('legacy-player'), const Offset(20, 200));
+  });
+
+  test('explicit trigger with an arbitrary name is walk-through and reports edges', () {
+    final doc = SceneDoc(
+      name: 'explicit_trigger',
+      width: 720,
+      height: 1280,
+      nodes: const [
+        SceneNode(
+          id: 'actor',
+          type: SceneNodeTypes.sprite,
+          name: 'Explorer',
+          x: 20,
+          y: 200,
+          w: 32,
+          h: 32,
+          gameplayRole: SceneGameplayRole.player,
+        ),
+        SceneNode(
+          id: 'zone',
+          type: SceneNodeTypes.sprite,
+          name: 'Exit volume',
+          x: 80,
+          y: 200,
+          w: 32,
+          h: 32,
+          gameplayRole: SceneGameplayRole.trigger,
+        ),
+      ],
+    );
+    final state = ScenePlayState.fromDoc(doc);
+    var entered = false;
+    for (var i = 0; i < 20; i++) {
+      state.update(0.05, const Offset(1, 0), 0, doc);
+      entered |= state.enteredTriggers.contains('zone');
+    }
+    expect(entered, isTrue);
+    expect(state.positionOf('actor').dx, greaterThan(100));
+    expect(state.isCollected('zone'), isFalse);
+  });
+
+  test('trigger edge queue preserves enter then exit across fixed steps', () {
+    final doc = SceneDoc(
+      name: 'edge_queue',
+      width: 720,
+      height: 1280,
+      nodes: const [
+        SceneNode(
+          id: 'actor',
+          type: SceneNodeTypes.sprite,
+          name: 'Runner',
+          x: 10,
+          y: 200,
+          w: 32,
+          h: 32,
+          gameplayRole: SceneGameplayRole.player,
+        ),
+        SceneNode(
+          id: 'zone',
+          type: SceneNodeTypes.sprite,
+          name: 'Sensor',
+          x: 50,
+          y: 200,
+          w: 32,
+          h: 32,
+          gameplayRole: SceneGameplayRole.trigger,
+        ),
+      ],
+    );
+    final state = ScenePlayState.fromDoc(doc);
+    state.update(0.1, const Offset(1, 0), 0, doc);
+    state.update(0.1, const Offset(-1, 0), 0, doc);
+
+    final edges = state.drainTriggerEdges();
+    expect(edges, hasLength(2));
+    expect(edges.first.kind, SceneTriggerKind.enter);
+    expect(edges.first.nodeId, 'zone');
+    expect(edges.first.playerPosition, const Offset(21, 200));
+    expect(edges.last.kind, SceneTriggerKind.exit);
+    expect(edges.last.nodeId, 'zone');
+    expect(state.drainTriggerEdges(), isEmpty);
+  });
+
   test('walks through Trigger-named nodes', () {
     final doc = SceneDoc(
       name: 'trig',
