@@ -93,18 +93,28 @@ void main() {
     };
 
     // Surface both stored frame exceptions and collected errors as expect
-    // failures (Expected/Actual lines are what the CI annotation greps).
+    // failures (Expected/Actual/Error lines are what the CI annotation greps).
     void checkNoErrors(String phase) {
       tester.takeException(); // keep the binding's aggregate from forming
-      expect(collected, isEmpty, reason: 'during $phase');
+      expect(collected, isEmpty, reason: 'Error during $phase');
     }
+
+    // The tab's chrome targets phones: inside the app it lives in the
+    // WorkspaceScreen Scaffold at ~360×800 logical. The default 800×600
+    // test surface with no Material ancestor produces layout/Ink errors
+    // that do not exist in the product.
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
 
     try {
       await tester.pumpWidget(MaterialApp(
-        home: WorkspaceSceneTab(
-          projectPath: projectDir.path,
-          bridge: bridge,
-          initialRenderMode: 'gpu',
+        home: Scaffold(
+          body: WorkspaceSceneTab(
+            projectPath: projectDir.path,
+            bridge: bridge,
+            initialRenderMode: 'gpu',
+          ),
         ),
       ));
       checkNoErrors('pumpWidget');
