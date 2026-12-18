@@ -9,6 +9,7 @@ import '../files/workspace_file_service.dart';
 import '../scene/scene_code_bridge.dart';
 import '../scene/scene_edit_controller.dart';
 import '../scene/scene_gl_controller.dart';
+import '../scene/scene_gl_sync_scheduler.dart';
 import '../scene/scene_mesh_cache.dart';
 import '../scene/scene_mesh_gpu.dart';
 import '../scene/scene_model.dart';
@@ -76,7 +77,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   /// Cap channel traffic during play (~30 fps). Edit syncs stay immediate.
   int _lastGpuSyncMs = 0;
   static const int _gpuSyncMinIntervalMs = 33;
-  bool _gpuSyncInFlight = false;
+  final SceneGlSyncScheduler _gpuSyncScheduler = SceneGlSyncScheduler();
 
   /// Skip MethodChannel when play/edit did not change what the GPU draws.
   int _lastGpuContentKey = 0;
@@ -409,9 +410,9 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   }
 
   Future<void> _enableGpu() async {
-    final gen = ++_gpuGen;
     final doc = _doc;
     if (doc == null || _gpuStarting) return;
+    final gen = ++_gpuGen;
     _gpuStarting = true;
     final gl = SceneGlController();
     try {
@@ -455,11 +456,13 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     _syncGpu();
   }
 
-  Future<void> _syncGpu({bool throttle = false}) async {
+  Future<void> _syncGpu({bool throttle = false}) =>
+      _gpuSyncScheduler.schedule(() => _syncGpuOnce(throttle: throttle));
+
+  Future<void> _syncGpuOnce({required bool throttle}) async {
     final gl = _gl;
     final doc = _doc;
     if (gl == null || doc == null || !_gpuEnabled) return;
-    if (_gpuSyncInFlight) return;
     if (throttle) {
       final now = DateTime.now().millisecondsSinceEpoch;
       if (now - _lastGpuSyncMs < _gpuSyncMinIntervalMs) return;
@@ -468,7 +471,6 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     final playState = _play.playState ?? ScenePlayState.fromDoc(doc);
     final key = _gpuContentKey(doc, playState);
     if (key == _lastGpuContentKey) return;
-    _gpuSyncInFlight = true;
     try {
       await _uploadCustomMeshesForDoc(doc);
       await gl.syncScene(
@@ -483,12 +485,12 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
         pitchOffset: _play.camPitchOffset,
         zoomOffset: _play.camZoomOffset,
       );
-      _lastGpuContentKey = key;
+      if (identical(_gl, gl) && mounted) _lastGpuContentKey = key;
     } catch (e) {
-      // A failing native call would otherwise throw ~30x/s from the play loop.
-      _gpuFailed(SceneGlController.describeError(e));
-    } finally {
-      _gpuSyncInFlight = false;
+      // A late failure from an old renderer must not tear down its replacement.
+      if (identical(_gl, gl) && mounted) {
+        _gpuFailed(SceneGlController.describeError(e));
+      }
     }
   }
 
