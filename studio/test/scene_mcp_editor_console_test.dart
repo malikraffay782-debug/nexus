@@ -59,9 +59,9 @@ void main() {
     ))));
     await tester.tap(find.text('MCP console')); await tester.pumpAndSettle();
     await tester.tap(find.text('tools/list')); await tester.tap(find.text('Send')); await tester.pump();
-    expect(find.textContaining('inputSchema'), findsOneWidget);
+    expect(tester.widget<SelectableText>(find.byKey(const Key('mcp_transcript'))).data, contains('inputSchema'));
     await tester.tap(find.text('get_scene_summary')); await tester.tap(find.text('Send')); await tester.pump();
-    expect(find.textContaining('nodeCount'), findsOneWidget);
+    expect(tester.widget<SelectableText>(find.byKey(const Key('mcp_transcript'))).data, contains('nodeCount'));
     await tester.enterText(find.byKey(const Key('mcp_request')), jsonEncode(move('a')));
     tester.testTextInput.hide();
     await tester.tap(find.text('Send')); await tester.pump();
