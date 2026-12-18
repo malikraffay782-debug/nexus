@@ -104,6 +104,10 @@ class RunSessionController extends ChangeNotifier {
     if (!_isCurrent(gen)) return;
     if (_state.phase == RunPhase.stopping && !nativeStopped) {
       _generation++;
+      // Invalidate the in-flight run() too: its finally only clears
+      // _launching when gen still matches, so without this a stop that beat
+      // the run's completion permanently blocks every later Run.
+      _launching = false;
       _emit(RunSessionState(
         phase: RunPhase.cancelled,
         startedAt: _state.startedAt,

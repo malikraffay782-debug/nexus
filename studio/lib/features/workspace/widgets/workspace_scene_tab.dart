@@ -102,6 +102,9 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     _sprites = SceneSpriteCache(widget.projectPath);
     _sprites.addListener(_onSprites);
     _bindMeshCache(SceneMeshCache(widget.projectPath)..addListener(_onMeshes));
+    // Play ticks drive the GPU preview: the CPU painter listens to playTime
+    // directly, so the GLES sync needs the same hook. dispose() removes it.
+    _play.playTime.addListener(_onPlayTick);
     _service = SceneService(widget.projectPath);
     widget.bridge?.addListener(_onBridge);
     _reload();

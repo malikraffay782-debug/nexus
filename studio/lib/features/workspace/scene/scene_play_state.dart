@@ -237,6 +237,10 @@ class ScenePlayState {
   }
 
   void moveNode(String idOrName, double x, double y, {double? z, SceneDoc? doc}) {
+    // A scripted move with NaN/Infinity must not poison the runtime maps:
+    // every renderer interpolates from these, and NaN here would blank both
+    // previews for the rest of the session.
+    if (!x.isFinite || !y.isFinite) return;
     var targetId = _positions.containsKey(idOrName) ? idOrName : null;
     if (targetId == null && doc != null) {
       final lower = idOrName.toLowerCase();

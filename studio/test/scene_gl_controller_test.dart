@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -573,5 +574,43 @@ void main() {
     // Nothing from the torn-down GL context may be reused by the next one.
     expect(controller.textureId, isNull);
     expect(controller.isMeshUploaded('knight'), isFalse);
+  });
+
+  // Teardown racing an active frame: the tab can be disposed (mode switch,
+  // tab switch, backgrounding) while `syncFrame` is still on the channel.
+  // The in-flight future must complete without throwing and the controller
+  // must end up fully torn down.
+  test('dispose during an in-flight syncScene completes cleanly', () async {
+    final releaseSync = Completer<void>();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method == 'create') return 7;
+      if (call.method == 'syncFrame') await releaseSync.future;
+      return null;
+    });
+
+    final controller = SceneGlController();
+    await controller.initialize();
+    final doc = SceneDoc(name: 't', nodes: const [
+      SceneNode(id: 'a', type: SceneNodeTypes.sprite, name: 'A', x: 1, y: 2),
+    ]);
+
+    final sync = controller.syncScene(doc, ScenePlayState.fromDoc(doc));
+    // Let syncFrame reach the (now blocked) platform side.
+    await Future<void>.delayed(Duration.zero);
+    controller.dispose();
+    releaseSync.complete();
+    await sync.timeout(const Duration(seconds: 2));
+
+    expect(controller.textureId, isNull);
+    expect(calls.any((c) => c.method == 'dispose'), isTrue,
+        reason: 'native GL must be torn down even mid-frame');
+    // Restore the default mock for any later test in this file.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return call.method == 'create' ? 7 : null;
+    });
   });
 }
