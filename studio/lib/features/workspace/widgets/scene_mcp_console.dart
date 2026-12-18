@@ -65,7 +65,7 @@ class _SceneMcpConsoleState extends State<SceneMcpConsole> {
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(8),
-        child: ListView(children: [
+        child: SingleChildScrollView(child: Column(children: [
           Wrap(spacing: 4, children: [
             TextButton(onPressed: () => _sample('tools/list'), child: const Text('tools/list')),
             TextButton(onPressed: () => _sample('tools/call', 'get_scene_summary'), child: const Text('get_scene_summary')),
@@ -77,7 +77,7 @@ class _SceneMcpConsoleState extends State<SceneMcpConsole> {
           TextField(controller: _input, key: const Key('mcp_request'), maxLength: _maxInputChars, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'JSON-RPC request', counterText: '')),
           const Align(alignment: Alignment.centerLeft, child: Text('Transcript')),
           SelectableText(transcript, key: const Key('mcp_transcript')),
-        ]),
+        ])),
       ),
     );
   }
