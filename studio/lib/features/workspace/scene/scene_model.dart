@@ -13,6 +13,63 @@ class SceneNodeTypes {
   }
 }
 
+/// Built-in gameplay classification for a scene node.
+///
+/// `automatic` preserves existing projects by deriving a role from legacy
+/// names. Explicit roles are saved in the node JSON and override its name.
+enum SceneGameplayRole {
+  automatic('Auto (legacy names)'),
+  player('Player'),
+  solid('Solid'),
+  trigger('Trigger'),
+  collectible('Collectible'),
+  hazard('Hazard'),
+  checkpoint('Checkpoint'),
+  respawn('Respawn'),
+  win('Win'),
+  decoration('Decoration');
+
+  const SceneGameplayRole(this.label);
+
+  final String label;
+
+  static SceneGameplayRole fromJson(Object? raw) {
+    if (raw is! String) return automatic;
+    final value = raw.trim().toLowerCase();
+    for (final role in values) {
+      if (role.name == value) return role;
+    }
+    // Unknown future roles must not make an otherwise readable scene fail.
+    return automatic;
+  }
+
+  /// Compatibility mapping for scenes saved before explicit roles existed.
+  static SceneGameplayRole inferLegacy(String rawName) {
+    final name = rawName.trim().toLowerCase();
+    if (name == 'player') return SceneGameplayRole.player;
+    if (name.startsWith('triggercoin')) return SceneGameplayRole.collectible;
+    if (name.startsWith('triggerhazard')) return SceneGameplayRole.hazard;
+    if (name.startsWith('triggercheckpoint')) {
+      return SceneGameplayRole.checkpoint;
+    }
+    if (name.startsWith('triggerrespawn')) return SceneGameplayRole.respawn;
+    if (name.startsWith('triggerwin')) return SceneGameplayRole.win;
+    if (name.startsWith('trigger')) return SceneGameplayRole.trigger;
+    if (name.startsWith('_')) return SceneGameplayRole.decoration;
+    return SceneGameplayRole.solid;
+  }
+
+  bool get isTrigger => switch (this) {
+        SceneGameplayRole.trigger ||
+        SceneGameplayRole.collectible ||
+        SceneGameplayRole.hazard ||
+        SceneGameplayRole.checkpoint ||
+        SceneGameplayRole.respawn ||
+        SceneGameplayRole.win => true,
+        _ => false,
+      };
+}
+
 /// Default palette (ARGB ints). UI uses Color(argb).
 class ScenePalette {
   static const List<int> colors = [
@@ -121,7 +178,7 @@ class ScenePoint {
       ScenePoint(x ?? this.x, y ?? this.y);
 }
 
-/// One node in a scene. Painted on the 2D stage; no game loop yet.
+/// One scene node shared by the editor, play simulation, and renderers.
 ///
 /// When [points] is null the node is an axis-aligned rect (x,y,w,h).
 /// When [points] is set it is a freeform polygon; x/y/w/h stay the
@@ -153,6 +210,7 @@ class SceneNode {
     this.points,
     this.mesh = '',
     this.sprite = '',
+    this.gameplayRole = SceneGameplayRole.automatic,
     this.fov = defaultFov,
     this.near = defaultNear,
     this.far = defaultFar,
@@ -191,6 +249,8 @@ class SceneNode {
   final String mesh;
   /// Optional sprite under assets/ (e.g. assets/hero.png). Empty = solid color.
   final String sprite;
+  /// Gameplay classification. `automatic` keeps old name-based scenes working.
+  final SceneGameplayRole gameplayRole;
   /// Vertical field of view in degrees (camera nodes).
   final double fov;
   /// Near clip plane (camera nodes).
@@ -204,21 +264,32 @@ class SceneNode {
 
   bool get isCamera => type == SceneNodeTypes.camera;
 
-  /// Play collision body. Cameras never solid. Names starting with
-  /// `Trigger` or `_` are walk-through (markers / future trigger volumes).
-  bool get isSolid {
-    if (isCamera) return false;
-    final n = name.trim().toLowerCase();
-    if (n.startsWith('trigger')) return false;
-    if (n.startsWith('_')) return false;
-    return true;
+  /// Explicit role wins; older scenes resolve their names through the legacy
+  /// mapper. Cameras remain editor-only regardless of accidental role data.
+  SceneGameplayRole get resolvedGameplayRole {
+    if (isCamera) return SceneGameplayRole.decoration;
+    if (gameplayRole != SceneGameplayRole.automatic) return gameplayRole;
+    return SceneGameplayRole.inferLegacy(name);
   }
 
-  /// Volume that reports enter/exit in play (name starts with Trigger).
-  bool get isTrigger {
+  String get gameplayRoleDisplayLabel =>
+      gameplayRole == SceneGameplayRole.automatic
+          ? 'Auto · ${resolvedGameplayRole.label}'
+          : gameplayRole.label;
+
+  bool get isPlayer =>
+      !isCamera && resolvedGameplayRole == SceneGameplayRole.player;
+
+  /// Collision body. Player nodes remain solid for other bodies; the selected
+  /// runtime actor is excluded by ID in the play-state collision query.
+  bool get isSolid {
     if (isCamera) return false;
-    return name.trim().toLowerCase().startsWith('trigger');
+    final role = resolvedGameplayRole;
+    return role == SceneGameplayRole.solid || role == SceneGameplayRole.player;
   }
+
+  /// Volume that reports enter/exit during play.
+  bool get isTrigger => !isCamera && resolvedGameplayRole.isTrigger;
 
   /// Four corners of the current rect (scene space), TL→TR→BR→BL.
   List<ScenePoint> rectAsPoints() {
@@ -296,6 +367,9 @@ class SceneNode {
     if (meshId.isNotEmpty) map['mesh'] = meshId;
     final spr = SceneSprites.normalize(sprite);
     if (spr.isNotEmpty) map['sprite'] = spr;
+    if (gameplayRole != SceneGameplayRole.automatic) {
+      map['gameplayRole'] = gameplayRole.name;
+    }
     final pid = parentId.trim();
     if (pid.isNotEmpty) map['parentId'] = pid;
     return map;
@@ -341,6 +415,7 @@ class SceneNode {
     if (!(far > near)) far = near < defaultFar ? defaultFar : near + 1.0;
     final mesh = SceneMeshes.normalize(json['mesh'] as String?);
     final sprite = SceneSprites.normalize(json['sprite'] as String?);
+    final gameplayRole = SceneGameplayRole.fromJson(json['gameplayRole']);
     // Empty id → unique per decode (position alone collides for stacked nodes).
     final id = rawId.isEmpty
         ? 'n_${DateTime.now().microsecondsSinceEpoch}_${_nextFallbackId()}'
@@ -362,6 +437,7 @@ class SceneNode {
       points: points,
       mesh: mesh,
       sprite: sprite,
+      gameplayRole: gameplayRole,
       fov: fov.clamp(1.0, 179.0),
       near: near,
       far: far,
@@ -394,6 +470,7 @@ class SceneNode {
     bool clearPoints = false,
     String? mesh,
     String? sprite,
+    SceneGameplayRole? gameplayRole,
     double? fov,
     double? near,
     double? far,
@@ -416,6 +493,7 @@ class SceneNode {
       points: clearPoints ? null : (points ?? this.points),
       mesh: mesh ?? this.mesh,
       sprite: sprite ?? this.sprite,
+      gameplayRole: gameplayRole ?? this.gameplayRole,
       fov: fov ?? this.fov,
       near: near ?? this.near,
       far: far ?? this.far,
@@ -545,6 +623,7 @@ class SceneDoc {
             h: 340,
             zDepth: 960,
             color: 0xFF2E7D32,
+            gameplayRole: SceneGameplayRole.solid,
           ),
           // ── sample crates ───────────────────────────────────
           SceneNode(
@@ -557,6 +636,7 @@ class SceneDoc {
             h: 140, zDepth: 120,
             mesh: SceneMeshes.crate,
             color: 0xFFFFCA28,
+            gameplayRole: SceneGameplayRole.solid,
           ),
           SceneNode(
             id: 'n_crate_b',
@@ -569,6 +649,7 @@ class SceneDoc {
             ry: 25,
             mesh: SceneMeshes.crate,
             color: 0xFF42A5F5,
+            gameplayRole: SceneGameplayRole.solid,
           ),
           // ── sample sword marker ─────────────────────────────
           SceneNode(
@@ -581,6 +662,7 @@ class SceneDoc {
             h: 200,
             mesh: SceneMeshes.sword,
             color: 0xFFBDBDBD,
+            gameplayRole: SceneGameplayRole.decoration,
           ),
           // ── playable character ──────────────────────────────
           SceneNode(
@@ -594,6 +676,7 @@ class SceneDoc {
             zDepth: 72,
             mesh: SceneMeshes.crate,
             color: 0xFF7C4DFF,
+            gameplayRole: SceneGameplayRole.player,
           ),
         ],
       );

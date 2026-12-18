@@ -229,6 +229,8 @@ class SceneStagePainter extends CustomPainter {
     }
 
     for (final n in ordered) {
+      // Runtime-only collection hides nodes without mutating authored SceneDoc.
+      if (playState?.isCollected(n.id) == true) continue;
       // Hide editor camera icon & frustum wedge during active Play mode.
       if (playTime > 0 && n.isCamera) continue;
       _paintNode(canvas, n, scaleX, scaleY);
