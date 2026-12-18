@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_gl_controller.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_gl_frame.dart';
+import 'package:nexus_studio/features/workspace/scene/scene_mesh_gpu.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_model.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_play_state.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_sprite_cache.dart';
@@ -466,6 +467,52 @@ void main() {
     // context instead of one per pack (~30/s while playing).
     expect(controller.isMeshUploaded('knight'), isTrue);
     expect(calls.where((c) => c.method == 'uploadMesh').length, 1);
+    controller.dispose();
+  });
+
+  test('invalid custom mesh is rejected before native acknowledgement', () async {
+    final controller = SceneGlController();
+    await controller.initialize();
+    final verts = List<double>.generate(
+      (SceneMeshGpu.maxVertices + 1) * 3,
+      (_) => 0.0,
+    );
+    await expectLater(
+      controller.uploadCustomMesh('too_big', verts, const [0, 1, 2]),
+      throwsA(
+        isA<PlatformException>().having(
+          (e) => e.code,
+          'code',
+          'MESH',
+        ),
+      ),
+    );
+    expect(controller.isMeshUploaded('too_big'), isFalse);
+    expect(calls.where((c) => c.method == 'uploadMesh'), isEmpty);
+    controller.dispose();
+  });
+
+  test('rejected custom mesh re-upload clears uploaded bookkeeping', () async {
+    final controller = SceneGlController();
+    await controller.initialize();
+    const verts = <double>[0, 0, 0, 1, 0, 0, 0, 1, 0];
+    const idx = <int>[0, 1, 2];
+    await controller.uploadCustomMesh('knight', verts, idx);
+    expect(controller.isMeshUploaded('knight'), isTrue);
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method == 'uploadMesh') {
+        throw PlatformException(code: 'MESH', message: 'native rejection');
+      }
+      return null;
+    });
+    await expectLater(
+      controller.uploadCustomMesh('knight', verts, idx),
+      throwsA(isA<PlatformException>()),
+    );
+    expect(controller.isMeshUploaded('knight'), isFalse);
     controller.dispose();
   });
 

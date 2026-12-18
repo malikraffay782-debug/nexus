@@ -206,7 +206,13 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
 
   void _onMeshes() {
     if (mounted) setState(() {});
-    unawaited(_uploadCustomMeshesForDoc(_doc, force: true));
+    unawaited(
+      _uploadCustomMeshesForDoc(_doc, force: true).catchError((Object e) {
+        // A native MESH rejection must use the existing CPU fallback rather
+        // than becoming an unhandled error in the mesh-cache callback.
+        if (mounted) _gpuFailed(SceneGlController.describeError(e));
+      }),
+    );
   }
 
   /// Push custom meshes to GLES: prefer JSON solid, else wire→thin quads.

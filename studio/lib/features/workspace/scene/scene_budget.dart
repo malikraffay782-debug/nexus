@@ -1,4 +1,5 @@
 import 'scene_gl_frame.dart';
+import 'scene_mesh_gpu.dart';
 import 'scene_model.dart';
 
 /// Low-end scene budgets (2 GB phones). Soft = warn; hard = GPU packer cap.
@@ -20,11 +21,11 @@ class SceneBudget {
   /// Max cached meshes (matches Kotlin MAX_CACHED_MESHES = 16).
   static const int maxMeshes = 16;
 
-  /// Max vertices per individual mesh (matches Dart SceneMeshCache low-poly default).
-  static const int maxVertsPerMesh = 256;
+  /// Max vertices per individual mesh (shared by JSON and wire-generated meshes).
+  static const int maxVertsPerMesh = SceneMeshGpu.maxVertices;
 
-  /// Max indices per individual mesh (matches Dart SceneMeshCache low-poly default).
-  static const int maxIndicesPerMesh = 512;
+  /// Max indices per individual mesh (shared by JSON and wire-generated meshes).
+  static const int maxIndicesPerMesh = SceneMeshGpu.maxIndices;
 
   /// Skip nodes whose approximate on-screen radius is below this many
   /// stage pixels (distance / size LOD). Keeps fill cheap on low-end GPUs.

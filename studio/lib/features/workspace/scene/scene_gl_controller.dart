@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'scene_gl_frame.dart';
+import 'scene_mesh_gpu.dart';
 import 'scene_model.dart';
 import 'scene_play_state.dart';
 import 'scene_sprite_cache.dart';
@@ -227,12 +228,24 @@ class SceneGlController extends ChangeNotifier {
     List<int> indices,
   ) async {
     if (_disposed || _textureId == null) return;
-    await _channel.invokeMethod<void>('uploadMesh', {
-      'meshId': meshId,
-      'vertices': vertices,
-      'indices': indices,
-    });
-    _uploadedCustomMeshes.add(meshId);
+    final rejection = SceneMeshGpu.validateMesh(vertices, indices);
+    if (rejection != null) {
+      _uploadedCustomMeshes.remove(meshId);
+      throw PlatformException(code: 'MESH', message: rejection);
+    }
+    try {
+      await _channel.invokeMethod<void>('uploadMesh', {
+        'meshId': meshId,
+        'vertices': vertices,
+        'indices': indices,
+      });
+      // Kotlin acknowledges only a validated, queued upload. A PlatformException
+      // (including MESH rejection) must never make this id look uploaded.
+      _uploadedCustomMeshes.add(meshId);
+    } catch (_) {
+      _uploadedCustomMeshes.remove(meshId);
+      rethrow;
+    }
   }
 
   /// Pause the native GL loop (app backgrounded / surface hidden). Cheap for 2 GB.

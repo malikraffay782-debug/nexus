@@ -5,15 +5,45 @@ import 'scene_mesh_wire.dart';
 
 /// Build a low-poly solid from wire edges for the GLES path (2 GB safe).
 ///
-/// Each edge becomes a thin double-sided quad in the unit XY plane (z = ±halfZ).
-/// Caps: [maxEdges] edges → ≤ 4*maxEdges verts, ≤ 12*maxEdges indices (two
-/// sides × 2 tris × 3).
+/// Each edge becomes a thin double-sided box in the unit XY plane (z = ±halfZ).
+/// The front/back and optional side faces use 24 indices per valid edge. These
+/// are the native upload contract as well as the generator's hard cap.
 class SceneMeshGpu {
   SceneMeshGpu._();
 
   static const int maxEdges = 64;
+  static const int verticesPerEdge = 8;
+  static const int indicesPerEdge = 24;
+  static const int maxVertices = maxEdges * verticesPerEdge; // 512 xyz triples
+  static const int maxIndices = maxEdges * indicesPerEdge; // 1536 triangle indices
   static const double defaultHalfWidth = 0.035;
   static const double defaultHalfZ = 0.04;
+
+  /// Validates the same upload contract enforced by the native renderer.
+  /// Returns a user-visible reason, or null when the mesh can be queued.
+  static String? validateMesh(List<double> vertices, List<int> indices) {
+    if (vertices.isEmpty || indices.isEmpty) return 'Mesh must not be empty';
+    if (vertices.length % 3 != 0) return 'Vertices must be xyz triples';
+    final vertexCount = vertices.length ~/ 3;
+    if (vertexCount > maxVertices) {
+      return 'Mesh has $vertexCount vertices; limit is $maxVertices';
+    }
+    if (indices.length % 3 != 0) {
+      return 'Indices must describe complete triangles';
+    }
+    if (indices.length > maxIndices) {
+      return 'Mesh has ${indices.length} indices; limit is $maxIndices';
+    }
+    if (vertices.any((value) => !value.isFinite)) {
+      return 'Mesh vertices must be finite';
+    }
+    for (final index in indices) {
+      if (index < 0 || index >= vertexCount) {
+        return 'Mesh index $index is outside $vertexCount vertices';
+      }
+    }
+    return null;
+  }
 
   /// Returns null when [edges] is empty or over the hard cap.
   static ({List<double> vertices, List<int> indices})? fromEdges(

@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../scene/scene_model.dart';
+import '../scene/scene_pose.dart';
+import 'scene_chrome_layout.dart';
 
 enum SceneResizeCorner { tl, tr, bl, br }
 
@@ -20,6 +22,7 @@ class SceneNodeChrome extends StatelessWidget {
     required this.stageH,
     required this.scheme,
     required this.resolveNode,
+    this.poseForNode,
     required this.onSelect,
     required this.onMove,
     required this.onResize,
@@ -42,6 +45,9 @@ class SceneNodeChrome extends StatelessWidget {
   final double stageH;
   final ColorScheme scheme;
   final SceneNode? Function() resolveNode;
+  /// Composed world pose used by the painter for a parented child. Null keeps
+  /// the original authored/root layout path (including for dangling parents).
+  final SceneWorldPose? Function(SceneNode node)? poseForNode;
   final ValueChanged<String> onSelect;
   final void Function(String id, double x, double y) onMove;
   final void Function(
@@ -67,6 +73,14 @@ class SceneNodeChrome extends StatelessWidget {
   Widget _marker(SceneNode n) {
     final selected = this.selected;
     final isCamera = n.type == SceneNodeTypes.camera;
+    // Polygon points are authored in stage space and intentionally use the
+    // painter's local-bound path. Rect/mesh nodes use the same composed pose
+    // as SceneStagePainter and SceneGlFramePacker. The parentId guard also
+    // makes the root path independent of a callback implementation.
+    final pose = n.parentId.isEmpty || n.hasPoints
+        ? null
+        : poseForNode?.call(n);
+    final roll = pose?.screenRzDeg ?? n.rz;
     final fill = Color(n.color).withValues(alpha: selected ? 0.95 : 0.82);
     // Touch-friendly: ~40dp hit, visible ~20dp.
     const handleVisual = 20.0;
@@ -81,7 +95,7 @@ class SceneNodeChrome extends StatelessWidget {
       final top = (n.y * scaleY).clamp(0.0, stageH);
       final mw = (n.w * scaleX).clamp(8.0, stageW);
       final mh = (n.h * scaleY).clamp(8.0, stageH);
-      final squash = _poseSquash(n);
+      final squash = _poseSquash(n, pose);
 
       // Body is drawn by SceneStagePainter; this layer is hit-targets + handles.
       final polyChildren = <Widget>[
@@ -207,6 +221,7 @@ class SceneNodeChrome extends StatelessWidget {
             fill: fill,
             visual: handleVisual,
             hit: handleHit,
+            pose: pose,
           ),
       ];
 
@@ -226,7 +241,7 @@ class SceneNodeChrome extends StatelessWidget {
             onMove(n.id, newX, newY);
           },
           child: Transform.rotate(
-            angle: n.rz * math.pi / 180.0,
+            angle: roll * math.pi / 180.0,
             alignment: Alignment.center,
             child: SizedBox(
               width: mw,
@@ -246,9 +261,15 @@ class SceneNodeChrome extends StatelessWidget {
     // same as SceneStagePainter so the grab shape matches the paint.
     final mw = math.max(n.w * scaleX, 1.0);
     final mh = math.max(n.h * scaleY, 1.0);
-    final left = n.x * scaleX;
-    final top = n.y * scaleY;
-    final squash = _poseSquash(n);
+    final layout = resolveSceneChromeLayout(
+      n,
+      scaleX: scaleX,
+      scaleY: scaleY,
+      pose: pose,
+    );
+    final left = layout.left;
+    final top = layout.top;
+    final squash = layout.squash;
 
     Widget body = paintBody
         ? Container(
@@ -296,7 +317,7 @@ class SceneNodeChrome extends StatelessWidget {
           onMove(n.id, newX, newY);
         },
         child: Transform.rotate(
-          angle: n.rz * math.pi / 180.0,
+          angle: layout.rollDegrees * math.pi / 180.0,
           alignment: Alignment.center,
           child: SizedBox(
             width: mw,
@@ -321,6 +342,7 @@ class SceneNodeChrome extends StatelessWidget {
                       visual: handleVisual,
                       hit: handleHit,
                       corner: corner,
+                      pose: pose,
                     ),
                   ..._rotateHandle(
                     n: n,
@@ -329,6 +351,7 @@ class SceneNodeChrome extends StatelessWidget {
                     fill: fill,
                     visual: handleVisual,
                     hit: handleHit,
+                    pose: pose,
                   ),
                 ],
               ],
@@ -339,10 +362,11 @@ class SceneNodeChrome extends StatelessWidget {
     );
   }
 
-  /// Pitch/yaw foreshorten. Shared with [SceneStagePainter] via [SceneNode.foreshorten].
-  (double, double) _poseSquash(SceneNode n) {
+  /// Pitch/yaw foreshorten. A composed pose comes from the same world matrix
+  /// as [SceneStagePainter]; roots still use [SceneNode.foreshorten].
+  (double, double) _poseSquash(SceneNode n, [SceneWorldPose? pose]) {
     if (n.isCamera) return (1.0, 1.0);
-    return SceneNode.foreshorten(n.rx, n.ry);
+    return pose?.screenForeshorten ?? SceneNode.foreshorten(n.rx, n.ry);
   }
 
   bool _hasPose(SceneNode n) =>
@@ -368,8 +392,9 @@ class SceneNodeChrome extends StatelessWidget {
     required double visual,
     required double hit,
     required SceneResizeCorner corner,
+    required SceneWorldPose? pose,
   }) {
-    final squash = _poseSquash(n);
+    final squash = _poseSquash(n, pose);
     final hx = boxW / 2 * squash.$1;
     final hy = boxH / 2 * squash.$2;
     final cx = boxW / 2;
@@ -410,11 +435,15 @@ class SceneNodeChrome extends StatelessWidget {
           SceneNode? cur = resolveNode();
           if (cur == null) return;
           // Delta is already in model-local axes (parent Transform.rotate
-          // undoes roll). Divide by foreshorten so the corner tracks the finger.
-          final sq = _poseSquash(cur);
+          // undoes roll). Divide by the resolved foreshorten so the corner
+          // tracks the finger for both authored and composed poses.
+          final livePose = cur.parentId.isEmpty || cur.hasPoints
+              ? null
+              : poseForNode?.call(cur);
+          final sq = _poseSquash(cur, livePose);
           final dx = details.delta.dx / (scaleX * sq.$1);
           final dy = details.delta.dy / (scaleY * sq.$2);
-          final lock = _hasPose(cur);
+          final lock = _hasPose(cur) || (livePose?.rotated ?? false);
           switch (corner) {
             case SceneResizeCorner.br:
               onResize(
@@ -484,8 +513,9 @@ class SceneNodeChrome extends StatelessWidget {
     required Color fill,
     required double visual,
     required double hit,
+    required SceneWorldPose? pose,
   }) {
-    final sy = _poseSquash(n).$2;
+    final sy = _poseSquash(n, pose).$2;
     final orbit = boxH / 2 * sy + 22;
     return [
       Positioned(
