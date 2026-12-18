@@ -44,6 +44,24 @@ jobs:
       - name: pub get
         run: flutter pub get
 
+      - name: Temporary strict audit diagnostics
+        run: |
+          flutter analyze --fatal-infos > /tmp/strict.log 2>&1 || true
+          while IFS= read -r line; do
+            echo "::warning title=Strict analyzer::$line"
+          done < /tmp/strict.log
+          dart format lib test > /tmp/format.log
+          while IFS= read -r line; do
+            echo "::warning title=Formatter::$line"
+          done < /tmp/format.log
+          python3 - <<'PYDIAG'
+          import base64, subprocess
+          diff = subprocess.check_output(['git', 'diff', '--', 'lib', 'test'])
+          data = base64.b64encode(diff).decode()
+          for i in range(0, len(data), 40000):
+              print(f'::warning title=Format patch {i//40000}::{data[i:i+40000]}')
+          PYDIAG
+
       # The problems are also published as annotations (::error::) so they can be read without opening the log.
       - name: analyze
         run: |
