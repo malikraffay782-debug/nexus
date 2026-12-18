@@ -57,11 +57,11 @@ android {
 
     buildTypes {
         debug {
-            isDebuggable = true
+            debuggable = true
             signingConfig = signingConfigs.debug
         }
         release {
-            isDebuggable = false
+            debuggable = false
             // Prefer real release secrets; allow debug keystore only when opted in.
             if (System.getenv("NEXUS_RELEASE_STORE_FILE") != null) {
                 signingConfig = signingConfigs.release
