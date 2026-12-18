@@ -517,10 +517,18 @@ void main() {
       // dZoom survives the follow eye: it used to be overwritten (dropped) when
       // the eye Z was computed from the un-orbited camera.
       final plain = SceneGlFramePacker.cameraForPlay(doc, play);
+      final authoredCam = SceneCamFrame.fromNodes(
+        doc.nodes,
+        stageW: doc.width.toDouble(),
+        stageH: doc.height.toDouble(),
+      )!;
       expect(
         gpu.cz,
-        closeTo(play.playerZ + (plain.cz + zoom - play.playerAuthoredZ), 1e-9),
+        closeTo(play.playerZ + (authoredCam.cz + zoom - play.playerAuthoredZ),
+            1e-9),
       );
+      // The zoom is not silently replaced by the plain follow eye.
+      expect(gpu.cz, isNot(closeTo(plain.cz, 1e-9)));
       // And the orbit is a real change, not a no-op.
       expect(gpu.ry, isNot(closeTo(plain.ry, 1e-9)));
     });
