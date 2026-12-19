@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../run/run_session.dart';
+import 'bridge_diagnostics.dart';
 
 /// Dedicated full-screen live output console tab for code and game runs.
 /// Supports basic ANSI SGR colors, distinct stderr blocks, and `@nexus:` tags.
@@ -11,11 +12,17 @@ class WorkspaceOutputTab extends StatelessWidget {
     required this.state,
     required this.onStop,
     required this.onClear,
+    this.diagnostics,
   });
 
   final RunSessionState state;
   final VoidCallback onStop;
   final VoidCallback onClear;
+
+  /// Bounded store of drained bridge tool results (owned by the workspace
+  /// screen, attached for its whole lifetime). Rendered as a compact
+  /// structured section above the raw output; null disables the section.
+  final BridgeDiagnosticsStore? diagnostics;
 
   static final RegExp _ansiRe = RegExp(r'\x1B\[([0-9;]*)m');
 
@@ -289,7 +296,7 @@ class WorkspaceOutputTab extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: rawAll.isEmpty
+            child: rawAll.isEmpty && (diagnostics?.isEmpty ?? true)
                 ? Center(
                     child: Text(
                       isBusy
@@ -303,6 +310,8 @@ class WorkspaceOutputTab extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (diagnostics != null)
+                          BridgeDiagnosticsSection(store: diagnostics!),
                         if (shownStdout.isNotEmpty)
                           SelectableText.rich(
                             TextSpan(

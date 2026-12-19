@@ -65,6 +65,30 @@ class SceneBridgeToolResult {
   bool get ok => response['ok'] == true;
 
   Map<String, Object?> toJson() => response;
+
+  /// Chip label for structured diagnostics: the error code (`stale_epoch`,
+  /// `invalid_json`, `scene_busy`, …) or `ok`.
+  String get codeLabel {
+    if (ok) return 'ok';
+    final error = response['error'];
+    if (error is Map && error['code'] is String) {
+      return error['code'] as String;
+    }
+    return 'error';
+  }
+
+  /// Concise message for structured diagnostics: the tool name on success,
+  /// and the tool-scoped structured error message on failure.
+  String get message {
+    if (ok) return request?.toolName ?? 'ok';
+    final error = response['error'];
+    final body = (error is Map && error['message'] is String)
+        ? error['message'] as String
+        : codeLabel;
+    final tool = request?.toolName;
+    if (tool == null || tool.isEmpty) return body;
+    return '$tool: $body';
+  }
 }
 
 /// One parsed stdout line. Exactly one of `legacy`, `tool`, or `error` is set
@@ -297,6 +321,15 @@ class SceneBridgeController extends ChangeNotifier {
   final List<SceneBridgeCommand> _pending = [];
   final List<SceneBridgeToolRequest> _pendingToolRequests = [];
   final List<SceneBridgeToolResult> _pendingToolResults = [];
+
+  /// Upper bound for queued-but-not-yet-drained tool results. The Output
+  /// tab's diagnostics store drains on every notification, so this cap is
+  /// only a safety net for a bridge with no consumer: once it is hit the
+  /// OLDEST results are dropped and one bounded debug line marks the
+  /// episode (reset whenever the queue is drained).
+  static const int maxPendingToolResults = 128;
+  bool _resultCapNoticeShown = false;
+
   SceneEditController? _sceneEditor;
 
   /// Queue epoch: bumped on project switch, scene switch, and explicit
@@ -351,11 +384,32 @@ class SceneBridgeController extends ChangeNotifier {
     return copy;
   }
 
+  /// Drain queued tool results for the single UI consumer (the Output
+  /// tab's diagnostics store). The queue itself is hard-capped at
+  /// [maxPendingToolResults], so a bridge without a consumer stays bounded
+  /// too (oldest results drop first).
   List<SceneBridgeToolResult> drainToolResults() {
+    _resultCapNoticeShown = false;
     if (_pendingToolResults.isEmpty) return const [];
     final copy = List<SceneBridgeToolResult>.from(_pendingToolResults);
     _pendingToolResults.clear();
     return copy;
+  }
+
+  /// Append one result while enforcing [maxPendingToolResults]: beyond the
+  /// cap the oldest entries are dropped, keeping memory flat regardless of
+  /// run length or of whether any UI consumer is attached.
+  void _queueToolResult(SceneBridgeToolResult result) {
+    _pendingToolResults.add(result);
+    final overflow = _pendingToolResults.length - maxPendingToolResults;
+    if (overflow <= 0) return;
+    _pendingToolResults.removeRange(0, overflow);
+    if (_resultCapNoticeShown) return;
+    _resultCapNoticeShown = true;
+    debugPrint(
+      'SceneBridge: tool results exceeded $maxPendingToolResults; '
+      'oldest dropped until drained',
+    );
   }
 
   List<SceneBridgeToolResult> drainToolResponses() => drainToolResults();
@@ -379,14 +433,21 @@ class SceneBridgeController extends ChangeNotifier {
     // A different, previously bound editor means the scene tab was recreated
     // for another project (the tab is keyed by project path, so the new
     // tab's initState binds before the old tab's dispose unbinds). Requests
-    // queued for the old project must not flush into the new one.
+    // queued for the old project must not flush into the new one — and the
+    // legacy queue / partial carry line belong to the old project's stdout
+    // too, so they are dropped here instead of draining into the new scene.
+    // (Tool requests keep their explicit stale_epoch results via the epoch.)
     if (editor != null &&
         _sceneEditor != null &&
         !identical(_sceneEditor, editor)) {
       _epoch++;
+      _pending.clear();
+      _carry.clear();
     }
     _sceneEditor = editor;
-    if (flushToolRequests()) notifyListeners();
+    // flushToolRequests() notifies the diagnostics consumer itself when it
+    // queues results (see below), so no extra notify is needed here.
+    flushToolRequests();
   }
 
   void unbindSceneEditor(SceneEditController editor) {
@@ -432,7 +493,7 @@ class SceneBridgeController extends ChangeNotifier {
           applied++;
         }
       }
-      _pendingToolResults.add(SceneBridgeToolResult(request, response));
+      _queueToolResult(SceneBridgeToolResult(request, response));
     }
     if (dropped > 0) {
       // Bounded diagnostic: one line per flush, regardless of queue length.
@@ -440,6 +501,13 @@ class SceneBridgeController extends ChangeNotifier {
         'SceneBridge: dropped $dropped stale tool request(s) at epoch $_epoch',
       );
     }
+    // Results are part of the bridge state: notify the diagnostics consumer
+    // right here so a flush triggered outside ingestOutput (document bind,
+    // edit notification) still reaches the UI instead of waiting for the
+    // next stdout chunk. The queue was cleared before this loop, so a
+    // re-entrant flush from a listener returns at the guard above and
+    // cannot recurse into another notification.
+    notifyListeners();
     return applied > 0 || dropped > 0;
   }
 
@@ -452,6 +520,7 @@ class SceneBridgeController extends ChangeNotifier {
     _pending.clear();
     _pendingToolRequests.clear();
     _pendingToolResults.clear();
+    _resultCapNoticeShown = false;
   }
 
   /// Feed NEW stdout text — the delta since the previous call, not the
@@ -501,11 +570,14 @@ class SceneBridgeController extends ChangeNotifier {
         changed = true;
       }
       if (error != null) {
-        _pendingToolResults.add(error);
+        _queueToolResult(error);
         changed = true;
       }
     }
-    if (flushToolRequests()) changed = true;
-    if (changed) notifyListeners();
+    // flushToolRequests() notifies the diagnostics consumer itself when it
+    // queues results; only announce state this loop changed otherwise, so
+    // every path dispatches exactly one notification.
+    final flushed = flushToolRequests();
+    if (changed && !flushed) notifyListeners();
   }
 }
