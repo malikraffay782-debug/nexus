@@ -152,7 +152,7 @@ class _BundleExportSheetState extends ConsumerState<BundleExportSheet> {
           ),
           const SizedBox(height: 4),
           DropdownButtonFormField<String>(
-            value: _language,
+            initialValue: _language,
             isExpanded: true,
             items: [
               for (final spec in languages)
@@ -234,7 +234,7 @@ class _BundleExportSheetState extends ConsumerState<BundleExportSheet> {
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: theme.colorScheme.primaryContainer
-                  .withOpacity(0.25),
+                  .withValues(alpha: 0.25),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Column(
