@@ -17,6 +17,7 @@ import '../files/workspace_files_provider.dart';
 import '../widgets/workspace_code_tab.dart';
 import '../widgets/workspace_output_tab.dart';
 import '../widgets/workspace_scene_tab.dart';
+import '../widgets/bridge_diagnostics.dart';
 import 'package:nexus_studio/features/workspace/widgets/project_settings_sheet.dart';
 import 'package:nexus_studio/features/workspace/widgets/workspace_terminal_tab.dart';
 
@@ -121,6 +122,12 @@ class _WorkspaceView extends ConsumerStatefulWidget {
 class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
   late final RunSessionController _runCtrl;
   late final SceneBridgeController _sceneBridge;
+
+  /// Single consumer of [SceneBridgeController.drainToolResults]: attached
+  /// here for the whole workspace lifetime (not the Output tab page), so
+  /// results are drained even while another tab is visible — event-driven
+  /// via the bridge's notifications, never polled on a timer.
+  late final BridgeDiagnosticsStore _bridgeDiag;
   StreamSubscription<RuntimeOutputChunk>? _outputSub;
   Timer? _bridgeDebounce;
 
@@ -139,6 +146,7 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
     super.initState();
     _runCtrl = RunSessionController(const DefaultRunGateway());
     _sceneBridge = SceneBridgeController();
+    _bridgeDiag = BridgeDiagnosticsStore()..attach(_sceneBridge);
     _runCtrl.addListener(_onRunForBridge);
     _outputSub = EmbeddedRuntime.outputStream.listen(
       (chunk) {
@@ -163,10 +171,27 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
     _bridgeDebounce = null;
     _outputSub?.cancel();
     _runCtrl.removeListener(_onRunForBridge);
+    // Detach the diagnostics consumer before the bridge goes away.
+    _bridgeDiag.dispose();
     _sceneBridge.dispose();
     _runCtrl.detach();
     _runCtrl.dispose();
     super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant _WorkspaceView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.project.path == widget.project.path) return;
+    // This State survives an in-place /workspace/:id change: drop every
+    // buffered byte and queued bridge line of the outgoing project so
+    // legacy `@nexus:` lines can never drain into the incoming scene.
+    // (Tool requests are epoch-tagged and flush as stale_epoch instead.)
+    _bridgeDebounce?.cancel();
+    _bridgeDebounce = null;
+    _bridgePending.clear();
+    _sceneBridge.resetOutputCursor();
+    _bridgeDiag.clear();
   }
 
   Future<void> _exportProject(Project project) async {
@@ -194,11 +219,13 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
     final s = _runCtrl.state;
     if (s.phase == RunPhase.starting) {
       // New run: drop anything queued from the previous one so a stale
-      // partial line can never complete against this run's output.
+      // partial line can never complete against this run's output. The
+      // diagnostics section resets with it (safe cleanup on run reset).
       _bridgeDebounce?.cancel();
       _bridgeDebounce = null;
       _bridgePending.clear();
       _sceneBridge.resetOutputCursor();
+      _bridgeDiag.clear();
       return;
     }
     if (s.phase == RunPhase.finished ||
@@ -347,10 +374,12 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
                         listenable: _runCtrl,
                         builder: (context, _) => WorkspaceOutputTab(
                           state: _runCtrl.state,
+                          diagnostics: _bridgeDiag,
                           onStop: () => _runCtrl.stop(),
                           onClear: () {
                             if (!_runCtrl.state.phase.isBusy) {
                               _runCtrl.clear();
+                              _bridgeDiag.clear();
                             }
                           },
                         ),
