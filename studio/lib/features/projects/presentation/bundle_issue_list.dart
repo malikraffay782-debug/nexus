@@ -75,27 +75,24 @@ class _IssueRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Chip(
-              label: Text(issue.code.name),
-              visualDensity: VisualDensity.compact,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                issue.path.isEmpty ? '(bundle)' : _breakLongRuns(issue.path),
-                softWrap: true,
-                overflow: TextOverflow.ellipsis,
-                maxLines: 3,
-                style: theme.textTheme.bodySmall,
-              ),
-            ),
-          ],
+        // The severity chip is laid out on its own line (not beside the path)
+        // because the chip can be wide at large text scales; stacking keeps the
+        // row from overflowing the available width while the path and message
+        // below wrap within the full width.
+        Chip(
+          label: Text(issue.code.name),
+          visualDensity: VisualDensity.compact,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        const SizedBox(height: 2),
+        Text(
+          _breakLongRuns(issue.path.isEmpty ? '(bundle)' : issue.path),
+          softWrap: true,
+          overflow: TextOverflow.ellipsis,
+          maxLines: 3,
+          style: theme.textTheme.bodySmall,
         ),
         const SizedBox(height: 2),
         Text(
