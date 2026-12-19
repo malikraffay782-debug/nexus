@@ -30,6 +30,10 @@ This runtime is **not** a hardened sandbox for untrusted code.
   `AllowInsecureRepositories=true`, and cleartext `deb http://` sources in
   executable code, and pins the existing fail-closed guards
   (`AllowUnauthenticated=false`, mandatory `EXPECTED_SHA256`, HTTPS refusal)
+- Termux `InRelease` metadata can be fetched and verified fail-closed with
+  a pinned signer key: `scripts/fetch-inrelease.sh` (key:
+  `scripts/termux-signing-key.gpg`, fingerprint pinned by test; see
+  `bootstrap-keyring-audit.md` for how the key was verified)
 
 ## What is intentionally open (for now)
 
@@ -94,8 +98,8 @@ What was added (fail-closed, zero new dependencies):
 Run them locally with:
 
 ```sh
-bash scripts/tests/trust-boundary-lint.test.sh
-bash scripts/tests/verify-repo-signature.test.sh   # GPGV=/path/to/gpgv also honoured
+bash scripts/tests/run-all.sh          # runs every scripts/tests/*.test.sh
+LIVE=1 bash scripts/tests/inrelease-verify.test.sh   # opt-in live mirror check
 ```
 
 ## Remaining repository-signature boundary (exact blockers)
@@ -106,32 +110,44 @@ The host Python/C++ installers still authenticate the chain
 
 without an OpenPGP layer: a compromised mirror can replace both the index
 and its hashes, and the per-file hash check does not protect against that.
-Closing that boundary is blocked on exactly these items:
+Status of the items that close that boundary:
 
-1. **No verified upstream signing key exists in this repository.** A pinned
-   keyring requires the Termux archive public key fingerprint verified
-   out-of-band from independent trusted sources; fabricating or pinning an
-   unverified key is forbidden, so no key is shipped and none is trusted by
-   default.
-2. **Nothing fetches `InRelease`/`Release.gpg` yet.** Once (1) lands, the
-   next slice is: fetch the metadata through `scripts/https_download.sh`,
-   verify it with `scripts/verify-repo-signature.sh --keyring <pinned>`,
-   and only then parse the authenticated `Packages` index — failing closed
-   at every step.
-3. **Guest apt sources are not pinned with `signed-by=`.**
-   `core/native/.../AptSources.kt` emits plain `deb https://…` lines, so
-   guest apt trusts whatever keyring the bootstrap ships; the bootstrap
-   keyring contents are not audited in this PR, and that file lives outside
-   this PR's scope (`core/native/`).
+1. ~~**No verified upstream signing key exists in this repository.**~~ —
+   **CLOSED.** The signer key is pinned in `scripts/termux-signing-key.gpg`
+   (single key, fingerprint
+   `CC72CF8BA7DBFA0182877D045A897D96E57CF20C`), extracted from the
+   pinned-SHA256 bootstrap and proven to verify the live `InRelease`
+   (`embedded-runtime/docs/bootstrap-keyring-audit.md`). The exact
+   fingerprint and key count are pinned by
+   `scripts/tests/inrelease-verify.test.sh`, so silent key changes fail CI.
+2. ~~**Nothing fetches `InRelease`/`Release.gpg` yet.**~~ — **CLOSED for
+   the scripts flow.** `scripts/fetch-inrelease.sh` fetches through
+   `scripts/https_download.sh` and verifies with
+   `scripts/verify-repo-signature.sh --keyring scripts/termux-signing-key.gpg`
+   (no key override, no `--no-verify`), with offline fixture tests plus an
+   opt-in `LIVE=1` end-to-end test. **Still open:** the Kotlin host
+   installers (`PythonInstaller.kt`, `CppInstaller.kt`,
+   `OfflinePythonScript.kt`) do not call this yet — they remain on the
+   HTTPS + SHA-256 chain until they adopt it (that change lives in
+   `core/native/`).
+3. **Guest apt sources are not pinned with `signed-by=`** —
+   **partially closed:** the bootstrap keyring is now audited
+   (`bootstrap-keyring-audit.md`: keys verify the live repo; but
+   `etc/apt/trusted.gpg.d/` ships **empty**, with key material in
+   `share/termux-keyring/`). Still open: `core/native/.../AptSources.kt`
+   emits plain `deb https://…` lines with no `signed-by=`, so on-device
+   runtime verification must be measured on a device/proot; the
+   `AllowUnauthenticated=false` flags keep the fail-closed direction
+   either way.
 4. **The Android host cannot verify OpenPGP on-device today**: no `gpg`
    binary exists there, and an audited Android OpenPGP library would be a
-   new dependency. Until (1)–(2) exist, the host installers remain
-   HTTPS + SHA-256 chained as described above.
-5. **CI does not execute `scripts/tests/*.test.sh`** (workflow changes are
-   out of scope for this PR); they are run manually as shown above.
-   `native-check.yml` still runs the fail-closed `fetch-runtime.sh` guard
-   and the Kotlin unit tests on every change under `scripts/**` and
-   `embedded-runtime/**`.
+   new dependency. The host installers remain HTTPS + SHA-256 chained
+   until they can consume the verified metadata from (2).
+5. ~~**CI does not execute `scripts/tests/*.test.sh`.**~~ — **CLOSED.**
+   `native-check.yml` runs `bash scripts/tests/run-all.sh` on every
+   push/PR under `scripts/**`, `embedded-runtime/**`, `core/**` and
+   `studio/android/**`, alongside the fail-closed `fetch-runtime.sh`
+   guard and the Kotlin unit tests.
 
 ## Planned hardening (later phases)
 
@@ -140,8 +156,10 @@ Closing that boundary is blocked on exactly these items:
 3. Stricter mount set (drop or fake more of /proc /sys if needed)
 4. Stronger process-group isolation
 5. Runtime teardown / reset API
-6. Pin the Termux archive signing key (verified out-of-band), fetch and
-   verify `InRelease` in the host fetch flow, and add `signed-by=` to the
+6. ~~Pin the Termux archive signing key~~ — done (`scripts/termux-signing-key.gpg`,
+   fingerprint-pinned by test); ~~fetch and verify `InRelease` in the host
+   fetch flow~~ — done for scripts (`scripts/fetch-inrelease.sh`); remaining:
+   adopt it in the Kotlin host installers and add `signed-by=` to the
    guest apt sources
 
 Until those land, treat this as a **developer power tool**, not a multi-tenant sandbox.
