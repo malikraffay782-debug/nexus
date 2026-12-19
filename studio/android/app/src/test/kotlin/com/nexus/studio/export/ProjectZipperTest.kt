@@ -7,6 +7,7 @@ import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.file.Files
 import java.util.Collections
@@ -62,6 +63,39 @@ class ProjectZipperTest {
         ProjectZipper.zip(src, dest)
 
         assertTrue(names(dest).contains("extra.txt"))
+    }
+
+    @Test
+    fun streamedBytesOverLimitFailsAndDeletesPartFile() {
+        val src = tmp.newFolder("streaming")
+        File(src, "growing.bin").writeBytes(byteArrayOf(1))
+        val dest = File(tmp.root, "out/streamed.zip")
+
+        try {
+            ProjectZipper.zipWithInput(src, dest, maxBytes = 4) {
+                ByteArrayInputStream(ByteArray(5))
+            }
+            fail("expected ExportLimitException")
+        } catch (e: ExportLimitException) {
+            assertFalse(dest.exists())
+            assertFalse(File(dest.parentFile, "streamed.zip.part").exists())
+        }
+    }
+
+    @Test
+    fun streamedBytesWithinLimitSucceed() {
+        val src = tmp.newFolder("within-limit")
+        File(src, "small.bin").writeBytes(byteArrayOf(1))
+        val dest = File(tmp.root, "out/within.zip")
+
+        val count = ProjectZipper.zipWithInput(src, dest, maxBytes = 4) {
+            ByteArrayInputStream(byteArrayOf(1, 2, 3, 4))
+        }
+
+        assertEquals(1, count)
+        assertTrue(dest.exists())
+        assertEquals(listOf("small.bin"), names(dest))
+        assertFalse(File(dest.parentFile, "within.zip.part").exists())
     }
 
     @Test

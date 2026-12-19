@@ -3,6 +3,7 @@ package com.nexus.studio.export
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
 import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -26,6 +27,14 @@ object ProjectZipper {
         dest: File,
         maxFiles: Int = MAX_FILES,
         maxBytes: Long = MAX_TOTAL_BYTES,
+    ): Int = zipWithInput(sourceDir, dest, maxFiles, maxBytes) { it.inputStream() }
+
+    internal fun zipWithInput(
+        sourceDir: File,
+        dest: File,
+        maxFiles: Int = MAX_FILES,
+        maxBytes: Long = MAX_TOTAL_BYTES,
+        openInput: (File) -> InputStream,
     ): Int {
         require(sourceDir.isDirectory) { "not a directory: ${sourceDir.name}" }
         val root = sourceDir.canonicalFile
@@ -43,12 +52,22 @@ object ProjectZipper {
                         if (files > maxFiles) {
                             throw ExportLimitException("Project has more than $maxFiles files")
                         }
-                        bytes += file.length()
-                        if (bytes > maxBytes) {
+                        if (bytes + file.length() > maxBytes) {
                             throw ExportLimitException("Project is larger than ${maxBytes / (1024 * 1024)} MB")
                         }
                         zos.putNextEntry(ZipEntry(file.relativeTo(root).invariantSeparatorsPath))
-                        file.inputStream().use { it.copyTo(zos) }
+                        openInput(file).use { input ->
+                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                if (bytes + read > maxBytes) {
+                                    throw ExportLimitException("Project is larger than ${maxBytes / (1024 * 1024)} MB")
+                                }
+                                bytes += read
+                                zos.write(buffer, 0, read)
+                            }
+                        }
                         zos.closeEntry()
                     }
             }
