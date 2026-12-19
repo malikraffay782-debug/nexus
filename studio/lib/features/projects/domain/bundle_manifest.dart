@@ -303,6 +303,8 @@ class BundleValidator {
     return BundleValidationResult(issues);
   }
 
+  static BundleIssueCode? validatePath(String path) => _validatePath(path);
+
   static BundleValidationResult validateRaw(
     Map<String, Object?> raw, {
     BundleLimits limits = const BundleLimits(),
