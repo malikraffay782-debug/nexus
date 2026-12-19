@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../application/projects_providers.dart';
 import '../domain/project.dart';
+import 'bundle_import_sheet.dart';
 
 class ProjectsScreen extends ConsumerWidget {
   const ProjectsScreen({super.key});
@@ -13,7 +14,16 @@ class ProjectsScreen extends ConsumerWidget {
     final projects = ref.watch(projectsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Projects')),
+      appBar: AppBar(
+        title: const Text('Projects'),
+        actions: [
+          IconButton(
+            tooltip: 'Import bundle',
+            icon: const Icon(Icons.file_download_outlined),
+            onPressed: () => showBundleImportSheet(context),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.go('/create'),
         icon: const Icon(Icons.add),

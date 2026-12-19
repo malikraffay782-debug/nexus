@@ -20,6 +20,7 @@ import '../widgets/workspace_scene_tab.dart';
 import '../widgets/bridge_diagnostics.dart';
 import 'package:nexus_studio/features/workspace/widgets/project_settings_sheet.dart';
 import 'package:nexus_studio/features/workspace/widgets/workspace_terminal_tab.dart';
+import 'package:nexus_studio/features/projects/presentation/bundle_export_sheet.dart';
 
 class WorkspaceScreen extends ConsumerStatefulWidget {
   const WorkspaceScreen({super.key, required this.projectId});
@@ -307,6 +308,12 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
               appBar: AppBar(
                 title: Text(project.name, overflow: TextOverflow.ellipsis),
                 actions: [
+                  IconButton(
+                    tooltip: 'Export bundle',
+                    icon: const Icon(Icons.archive_outlined),
+                    onPressed: () =>
+                        showBundleExportSheet(context, project: project),
+                  ),
                   IconButton(
                     tooltip: 'Export project (zip)',
                     icon: const Icon(Icons.ios_share),

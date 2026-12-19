@@ -11,6 +11,7 @@ import '../../features/settings/settings_screen.dart';
 import '../../features/wallet/wallet_screen.dart';
 import '../../features/workspace/presentation/workspace_screen.dart';
 import '../shell/app_shell.dart';
+import '../shell/app_launch_gate.dart';
 
 final GlobalKey<NavigatorState> _rootKey = GlobalKey<NavigatorState>();
 
@@ -19,7 +20,8 @@ final GoRouter appRouter = GoRouter(
   initialLocation: '/projects',
   routes: [
     StatefulShellRoute.indexedStack(
-      builder: (context, state, shell) => AppShell(shell: shell),
+      builder: (context, state, shell) =>
+          AppLaunchGate(child: AppShell(shell: shell)),
       branches: [
         StatefulShellBranch(routes: [
           GoRoute(

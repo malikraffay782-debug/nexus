@@ -1,10 +1,22 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/bundle_service.dart';
+import '../data/bundle_staging_cleanup.dart';
 import '../data/project_repository.dart';
 import '../domain/project.dart';
 
 final projectRepositoryProvider =
     Provider<ProjectRepository>((ref) => ProjectRepository());
+
+final bundleServiceProvider =
+    Provider<BundleService>((ref) => const MethodChannelBundleService());
+
+final orphanStagingCleanupProvider =
+    Provider<OrphanStagingCleanup>((ref) => OrphanStagingCleanup());
+
+/// True while a bundle import is in flight. Used to skip the best-effort
+/// orphan-staging sweep at app launch so it never races an active import.
+final bundleImportActiveProvider = StateProvider<bool>((ref) => false);
 
 class ProjectsController extends AsyncNotifier<List<Project>> {
   ProjectRepository get _repo => ref.read(projectRepositoryProvider);
