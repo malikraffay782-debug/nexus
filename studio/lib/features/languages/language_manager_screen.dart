@@ -1,234 +1,152 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
-import '../../services/embedded_runtime.dart';
+import 'language_catalog.dart';
+import 'language_install_controller.dart';
 
-/// Language Manager: install, upgrade, and manage optional toolchains.
-///
-/// Shows each language's status, install progress, and action buttons.
-class LanguageManagerScreen extends StatefulWidget {
+class LanguageManagerScreen extends ConsumerStatefulWidget {
   const LanguageManagerScreen({super.key});
 
   @override
-  State<LanguageManagerScreen> createState() => _LanguageManagerScreenState();
+  ConsumerState<LanguageManagerScreen> createState() =>
+      _LanguageManagerScreenState();
 }
 
-class _LanguageManagerScreenState extends State<LanguageManagerScreen> {
-  bool _ready = false;
-  bool _hasPython = false;
-  bool _hasCpp = false;
-  bool _installingPython = false;
-  bool _installingCpp = false;
-  bool _upgrading = false;
-  String? _statusNote;
-
+class _LanguageManagerScreenState extends ConsumerState<LanguageManagerScreen> {
   @override
   void initState() {
     super.initState();
-    _refreshProbe();
-  }
-
-  Future<void> _refreshProbe() async {
-    setState(() {
-      _statusNote = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(ref.read(languageInstallControllerProvider).refresh());
     });
-    final probe = await EmbeddedRuntime.probeStatus();
-    if (!mounted) return;
-    setState(() {
-      _ready = probe.ready;
-      _hasPython = probe.hasPython;
-      _hasCpp = probe.hasCpp;
-      if (probe.error != null) {
-        _statusNote = probe.error;
-      }
-    });
-  }
-
-  Future<void> _installPython() async {
-    if (_installingPython) return;
-    setState(() {
-      _installingPython = true;
-      _statusNote = 'Installing Python…';
-    });
-    final result = await EmbeddedRuntime.installPackages(const ['python']);
-    if (!mounted) return;
-    setState(() {
-      _installingPython = false;
-      _statusNote = result.success
-          ? 'Python installed successfully.'
-          : (result.error.isNotEmpty ? result.error : result.output);
-    });
-    await _refreshProbe();
-  }
-
-  Future<void> _installCpp() async {
-    if (_installingCpp) return;
-    setState(() {
-      _installingCpp = true;
-      _statusNote = 'Downloading C++17 toolchain (clang)…';
-    });
-    final result = await EmbeddedRuntime.installCpp();
-    if (!mounted) return;
-    setState(() {
-      _installingCpp = false;
-      _statusNote = result.success
-          ? 'C++17 toolchain installed.'
-          : (result.error.isNotEmpty ? result.error : result.output);
-    });
-    await _refreshProbe();
-  }
-
-  Future<void> _upgradeAll() async {
-    if (_upgrading) return;
-    setState(() {
-      _upgrading = true;
-      _statusNote = 'Upgrading all packages…';
-    });
-    final result = await EmbeddedRuntime.updatePackages();
-    if (!mounted) return;
-    setState(() {
-      _upgrading = false;
-      _statusNote = result.success
-          ? 'All packages upgraded.'
-          : (result.error.isNotEmpty ? result.error : result.output);
-    });
-    await _refreshProbe();
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final controller = ref.watch(languageInstallControllerProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Languages')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (!_ready) ...[
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.warning_amber_outlined),
-                title: const Text('Runtime not initialized'),
-                subtitle: const Text(
-                  'Open Runtime and tap Initialize before installing languages.',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => context.go('/runtime'),
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
-          // Python tile
-          _LanguageTile(
-            title: 'Python 3',
-            subtitle: _ready
-                ? 'Project runtime language'
-                : 'Install after initializing the runtime',
-            installed: _hasPython,
-            busy: _installingPython,
-            enabled: _ready && !_hasPython && !_installingPython,
-            actionLabel: _hasPython ? 'Installed' : 'Install',
-            onInstall: (_ready && !_hasPython) ? _installPython : null,
-            scheme: scheme,
-          ),
-          const SizedBox(height: 12),
-          // C++17 tile
-          _LanguageTile(
-            title: 'C++17 (clang++)',
-            subtitle: _ready
-                ? 'Optional — compile headers / native samples'
-                : 'Install after initializing the runtime',
-            installed: _hasCpp,
-            busy: _installingCpp,
-            enabled: _ready && !_hasCpp && !_installingCpp,
-            actionLabel: _hasCpp ? 'Installed' : 'Install',
-            onInstall: (_ready && !_hasCpp) ? _installCpp : null,
-            scheme: scheme,
-          ),
-          if (_statusNote != null) ...[
-            const SizedBox(height: 12),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-              child: Text(
-                _statusNote!,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: scheme.outline,
+      body: ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) => ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (controller.probeError case final error?)
+              Text('Could not check runtime status: $error')
+            else if (!controller.ready)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => context.go('/runtime'),
+                  child: const Text(
+                      'Initialize the runtime before installing languages'),
                 ),
               ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: controller.busy ? null : controller.refresh,
+                child: const Text('Refresh status'),
+              ),
             ),
+            Text('Installable', style: Theme.of(context).textTheme.titleLarge),
+            for (final option in languageCatalog)
+              if (languageInstallers.containsKey(option.id))
+                _InstallableCard(option: option, controller: controller),
+            if (controller.waitingForNative)
+              const Text(
+                  'The native install has not exited. Retry becomes available after it finishes.'),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.tonal(
+                onPressed: controller.ready && !controller.busy
+                    ? controller.upgradeAll
+                    : null,
+                child: const Text('Upgrade all packages'),
+              ),
+            ),
+            if (controller.upgradeNote case final note?) Text(note),
+            const SizedBox(height: 16),
+            Text('Catalog / Coming soon',
+                style: Theme.of(context).textTheme.titleLarge),
+            for (final option in languageCatalog)
+              if (!languageInstallers.containsKey(option.id))
+                _LanguageCard(
+                  option: option,
+                  children: const [
+                    Chip(label: Text('Coming soon')),
+                    Text('Option — installer not available yet'),
+                  ],
+                ),
           ],
-          // Upgrade button
-          const Divider(),
-          Center(
-            child: FilledButton.tonalIcon(
-              onPressed: _ready && !_upgrading ? _upgradeAll : null,
-              icon: const Icon(Icons.system_update),
-              label: const Text('Upgrade All Packages'),
-            ),
-          ),
-          const SizedBox(height: 12),
-          // Info
-          const ListTile(
-            leading: Icon(Icons.info_outline),
-            title: Text('Nexus'),
-            subtitle: Text(
-              'Studio shell + Embedded Runtime · languages are optional',
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// Reusable language tile widget.
-class _LanguageTile extends StatelessWidget {
-  const _LanguageTile({
-    required this.title,
-    required this.subtitle,
-    required this.installed,
-    required this.busy,
-    required this.enabled,
-    required this.actionLabel,
-    required this.onInstall,
-    required this.scheme,
-  });
+class _InstallableCard extends StatelessWidget {
+  const _InstallableCard({required this.option, required this.controller});
 
-  final String title;
-  final String subtitle;
-  final bool installed;
-  final bool busy;
-  final bool enabled;
-  final String actionLabel;
-  final VoidCallback? onInstall;
-  final ColorScheme scheme;
+  final LanguageOption option;
+  final LanguageInstallController controller;
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      leading: Icon(
-        installed ? Icons.check_circle : Icons.cloud_download_outlined,
-        color: installed ? scheme.primary : scheme.outline,
+    final state = controller.stateOf(option.id);
+    final label = switch (state) {
+      LanguageInstallState.notInstalled => 'Not installed',
+      LanguageInstallState.installing => 'Installing…',
+      LanguageInstallState.installed => 'Installed',
+      LanguageInstallState.failed => 'Failed',
+      LanguageInstallState.timedOut => 'Timed out',
+      LanguageInstallState.cancelled => 'Cancelled',
+    };
+    return _LanguageCard(
+      option: option,
+      children: [
+        Chip(label: Text(label)),
+        if (state == LanguageInstallState.installing)
+          const LinearProgressIndicator()
+        else if (state != LanguageInstallState.installed)
+          FilledButton.tonal(
+            onPressed: controller.ready && !controller.busy
+                ? () => controller.install(option.id)
+                : null,
+            child: Text(state == LanguageInstallState.notInstalled
+                ? 'Install'
+                : 'Retry'),
+          ),
+        if (controller.detailOf(option.id) case final detail?) Text(detail),
+      ],
+    );
+  }
+}
+
+class _LanguageCard extends StatelessWidget {
+  const _LanguageCard({required this.option, required this.children});
+
+  final LanguageOption option;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(option.name, style: Theme.of(context).textTheme.titleMedium),
+            Text(option.description),
+            ...children,
+          ],
+        ),
       ),
-      title: Text(title),
-      subtitle: Text(subtitle),
-      trailing: busy
-          ? const SizedBox(
-              width: 28,
-              height: 28,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : (onInstall == null
-              ? Text(
-                  actionLabel,
-                  style: TextStyle(fontSize: 12, color: scheme.outline),
-                )
-              : FilledButton.tonal(
-                  onPressed: enabled ? onInstall : null,
-                  child: Text(actionLabel),
-                )),
     );
   }
 }
