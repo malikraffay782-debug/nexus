@@ -63,7 +63,7 @@ jobs:
           rc=$?
           tail -80 test.log
           if [ $rc -ne 0 ]; then
-            echo "::error title=flutter test failed::$(grep -E 'Some tests failed|\[E\]|Expected|Actual|failed|Error' test.log | head -25 | tr '\n' '|' | cut -c1-3500)"
+            echo "::error title=flutter test failed::$(grep -E 'failed|Error|overflowed|RenderFlex|RenderParagraph|BoxConstraints|Exception|tried to lay out|Incorrect|Horizontal viewport|Vertical viewport' test.log | head -25 | tr '\n' '|' | cut -c1-3500)"
           fi
           exit $rc
 

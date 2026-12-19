@@ -5,6 +5,25 @@ import 'package:nexus_studio/features/projects/domain/bundle_importer.dart';
 /// large text scale. Each issue shows a code chip, the affected path, and the
 /// message. Long values wrap and ellipsize; the list is capped at [maxShown]
 /// with an "and N more" tail line.
+
+/// Inserts zero-width break opportunities into runs longer than [maxRun]
+/// characters so that very long unbreakable tokens (e.g. a 200-character path
+/// segment) can wrap instead of overflowing the available width at large text
+/// scales. Zero-width spaces are invisible and do not change the displayed text.
+String _breakLongRuns(String value, {int maxRun = 8}) {
+  if (value.length <= maxRun) return value;
+  final buffer = StringBuffer();
+  var count = 0;
+  for (final rune in value.runes) {
+    buffer.writeCharCode(rune);
+    if (++count >= maxRun) {
+      buffer.write('\u200B');
+      count = 0;
+    }
+  }
+  return buffer.toString();
+}
+
 class BundleIssueList extends StatelessWidget {
   const BundleIssueList({
     super.key,
@@ -69,7 +88,7 @@ class _IssueRow extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                issue.path.isEmpty ? '(bundle)' : issue.path,
+                issue.path.isEmpty ? '(bundle)' : _breakLongRuns(issue.path),
                 softWrap: true,
                 overflow: TextOverflow.ellipsis,
                 maxLines: 3,
@@ -80,7 +99,7 @@ class _IssueRow extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text(
-          issue.message,
+          _breakLongRuns(issue.message),
           softWrap: true,
           overflow: TextOverflow.ellipsis,
           maxLines: 3,

@@ -255,7 +255,11 @@ class _BundleExportSheetState extends ConsumerState<BundleExportSheet> {
                   ),
                 const SizedBox(height: 6),
                 Text(
-                  'No packages were installed and no code was run.',
+                  'No packages were installed automatically.',
+                  style: theme.textTheme.bodySmall,
+                ),
+                Text(
+                  'No code was run automatically.',
                   style: theme.textTheme.bodySmall,
                 ),
               ],
