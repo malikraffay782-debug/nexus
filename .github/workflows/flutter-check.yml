@@ -51,9 +51,6 @@ jobs:
           flutter analyze --no-fatal-infos > analyze.log 2>&1
           rc=$?
           cat analyze.log
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          cat analyze.log >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
           if [ $rc -ne 0 ]; then
             echo "::error title=flutter analyze failed::$(grep -E '^ *(error|warning) ' analyze.log | head -25 | sed 's/^ *//' | tr '\n' '|' | cut -c1-3500)"
           fi

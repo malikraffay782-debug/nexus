@@ -22,6 +22,8 @@ void main() {
     } catch (_) {}
   });
 
+  final fixedNow = DateTime(2024, 6, 1, 12, 0, 0);
+
   Future<Directory> makeDir(String name, Duration age) async {
     final dir = await Directory.fromUri(root.uri.resolve(name)).create();
     await _backdate(dir.path, fixedNow.subtract(age));
@@ -32,8 +34,6 @@ void main() {
     final file = File.fromUri(root.uri.resolve(name));
     return file.writeAsString('x');
   }
-
-  final fixedNow = DateTime(2024, 6, 1, 12, 0, 0);
 
   test('deletes an old .import-staging- directory', () async {
     await makeDir('.import-staging-old', const Duration(minutes: 10));
