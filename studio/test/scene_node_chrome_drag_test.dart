@@ -25,7 +25,8 @@ void main() {
       h: 20,
       parentId: 'parent',
     );
-    final pose = ScenePose.resolve(parent, byId: ScenePose.index([parent, child]));
+    final pose =
+        ScenePose.resolve(parent, byId: ScenePose.index([parent, child]));
 
     // A stage-down 10px gesture is +X in the parent's local frame at +90°.
     expect(

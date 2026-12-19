@@ -188,7 +188,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byTooltip('Stage mode: Soft'), findsOneWidget,
-        reason: 'late gl.initialize must not re-enable GPU after Soft was chosen');
+        reason:
+            'late gl.initialize must not re-enable GPU after Soft was chosen');
     await tester.pumpWidget(const SizedBox());
   });
 }

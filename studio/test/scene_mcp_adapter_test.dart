@@ -8,8 +8,7 @@ import 'package:nexus_studio/features/workspace/scene/scene_tool_registry.dart';
 SceneDoc sampleDoc() => const SceneDoc(
       name: 'mcp',
       nodes: [
-        SceneNode(
-            id: 'parent', type: 'sprite', name: 'Parent', x: 10, y: 20),
+        SceneNode(id: 'parent', type: 'sprite', name: 'Parent', x: 10, y: 20),
         SceneNode(
           id: 'child',
           type: 'sprite',
@@ -51,18 +50,15 @@ void main() {
       expect((capabilities['tools'] as Map)['listChanged'], isFalse);
 
       // Supported older version is echoed; unknown versions fall back.
-      final echoed = adapter
-          .handle(request(2, 'initialize', <String, Object?>{
-            'protocolVersion': '2024-11-05',
-          }));
-      expect(
-          ((echoed!['result'] as Map)['protocolVersion']), '2024-11-05');
-      final fallback = adapter
-          .handle(request(3, 'initialize', <String, Object?>{
-            'protocolVersion': '1999-01-01',
-          }));
-      expect(
-          ((fallback!['result'] as Map)['protocolVersion']), '2025-06-18');
+      final echoed = adapter.handle(request(2, 'initialize', <String, Object?>{
+        'protocolVersion': '2024-11-05',
+      }));
+      expect(((echoed!['result'] as Map)['protocolVersion']), '2024-11-05');
+      final fallback =
+          adapter.handle(request(3, 'initialize', <String, Object?>{
+        'protocolVersion': '1999-01-01',
+      }));
+      expect(((fallback!['result'] as Map)['protocolVersion']), '2025-06-18');
 
       // A notification is accepted cleanly with no response body.
       expect(
@@ -76,8 +72,7 @@ void main() {
               '{"jsonrpc":"2.0","method":"notifications/initialized"}'),
           isNull);
       // An id-carrying form still gets an empty result object.
-      final acked =
-          adapter.handle(request(4, 'notifications/initialized'));
+      final acked = adapter.handle(request(4, 'notifications/initialized'));
       expect(acked!['result'], equals(<String, Object?>{}));
 
       final list = adapter.handle(request(5, 'tools/list'));
@@ -111,8 +106,7 @@ void main() {
       final adapter = SceneMcpAdapter(document: sampleDoc());
       final resp = adapter.handle(request(1, 'initialize', <Object?>[1]));
       expect((resp!['error'] as Map)['code'], SceneMcpAdapter.invalidParams);
-      expect(
-          ((resp['error'] as Map)['data'] as Map)['code'], 'invalid_params');
+      expect(((resp['error'] as Map)['data'] as Map)['code'], 'invalid_params');
     });
   });
 
@@ -127,15 +121,22 @@ void main() {
       // Wrong jsonrpc version: invalid request, answered with a null id.
       final version = adapter.handle(
           <String, Object?>{'jsonrpc': '1.0', 'id': 7, 'method': 'tools/list'});
-      expect((version!['error'] as Map)['code'], SceneMcpAdapter.invalidRequest);
+      expect(
+          (version!['error'] as Map)['code'], SceneMcpAdapter.invalidRequest);
       expect(version['id'], isNull);
 
       final missingVersion =
           adapter.handle(<String, Object?>{'id': 1, 'method': 'tools/list'});
-      expect(
-          (missingVersion!['error'] as Map)['code'], SceneMcpAdapter.invalidRequest);
+      expect((missingVersion!['error'] as Map)['code'],
+          SceneMcpAdapter.invalidRequest);
 
-      for (final bad in <Object?>[null, 42, 'str', <Object?>[1, 2], true]) {
+      for (final bad in <Object?>[
+        null,
+        42,
+        'str',
+        <Object?>[1, 2],
+        true
+      ]) {
         final resp = adapter.handle(bad);
         expect((resp!['error'] as Map)['code'], SceneMcpAdapter.invalidRequest,
             reason: 'non-object request: $bad');
@@ -160,16 +161,16 @@ void main() {
 
       final missingMethod =
           adapter.handle(<String, Object?>{'jsonrpc': '2.0', 'id': 1});
-      expect(
-          (missingMethod!['error'] as Map)['code'], SceneMcpAdapter.invalidRequest);
+      expect((missingMethod!['error'] as Map)['code'],
+          SceneMcpAdapter.invalidRequest);
 
       final nonStringMethod = adapter.handle(<String, Object?>{
         'jsonrpc': '2.0',
         'id': 1,
         'method': 42,
       });
-      expect(
-          (nonStringMethod!['error'] as Map)['code'], SceneMcpAdapter.invalidRequest);
+      expect((nonStringMethod!['error'] as Map)['code'],
+          SceneMcpAdapter.invalidRequest);
 
       // A request id of explicit null is a valid JSON-RPC request.
       final nullId = adapter.handle(<String, Object?>{
@@ -191,10 +192,12 @@ void main() {
           ((resp['error'] as Map)['data'] as Map)['code'], 'method_not_found');
 
       // Notifications are never answered, not even for unknown methods.
-      expect(adapter.handle(<String, Object?>{
-        'jsonrpc': '2.0',
-        'method': 'no/such/method',
-      }), isNull);
+      expect(
+          adapter.handle(<String, Object?>{
+            'jsonrpc': '2.0',
+            'method': 'no/such/method',
+          }),
+          isNull);
     });
 
     test('non-finite numbers are rejected wherever they appear', () {
@@ -207,7 +210,11 @@ void main() {
         'method': 'tools/call',
         'params': <String, Object?>{
           'name': 'move_node',
-          'arguments': <String, Object?>{'id': 'child', 'x': double.nan, 'y': 1},
+          'arguments': <String, Object?>{
+            'id': 'child',
+            'x': double.nan,
+            'y': 1
+          },
         },
       });
       expect(
@@ -256,8 +263,7 @@ void main() {
         },
       });
       expect((resp!['error'] as Map)['code'], SceneMcpAdapter.invalidParams);
-      expect(
-          ((resp['error'] as Map)['data'] as Map)['code'], 'cyclic_payload');
+      expect(((resp['error'] as Map)['data'] as Map)['code'], 'cyclic_payload');
       expect(adapter.document!.toJson(), sampleDoc().toJson());
     });
   });
@@ -323,7 +329,12 @@ void main() {
       // Schema-invalid tool arguments carry the registry's structured code.
       final extraField = errorFor(<String, Object?>{
         'name': 'move_node',
-        'arguments': <String, Object?>{'id': 'child', 'x': 1, 'y': 2, 'extra': true},
+        'arguments': <String, Object?>{
+          'id': 'child',
+          'x': 1,
+          'y': 2,
+          'extra': true
+        },
       });
       expect((extraField['data'] as Map)['code'], 'invalid_arguments');
 
@@ -365,14 +376,14 @@ void main() {
       final before = adapter.document!.toJson();
 
       Map<String, Object?> resultFor(String tool, Map<String, Object?> args) {
-        final resp =
-            adapter.handle(request(1, 'tools/call', <String, Object?>{
+        final resp = adapter.handle(request(1, 'tools/call', <String, Object?>{
           'name': tool,
           'arguments': args,
         }));
         expect(resp, isNotNull, reason: tool);
         expect(resp!.containsKey('result'), isTrue,
-            reason: '$tool $args should be a tool result, got ${resp['error']}');
+            reason:
+                '$tool $args should be a tool result, got ${resp['error']}');
         return resp['result'] as Map<String, Object?>;
       }
 
@@ -420,8 +431,7 @@ void main() {
       expect(adapter.document!.toJson(), before);
 
       // Self-parent is caught at decode time: invalid params instead.
-      final self = adapter.handle(
-          request(2, 'tools/call', <String, Object?>{
+      final self = adapter.handle(request(2, 'tools/call', <String, Object?>{
         'name': 'set_parent',
         'arguments': <String, Object?>{'id': 'child', 'parentId': 'child'},
       }));
@@ -503,28 +513,26 @@ void main() {
 
   group('bounded messages', () {
     test('oversized messages answer -32603 without parsing', () {
-      final small =
-          SceneMcpAdapter(document: sampleDoc(), maxMessageBytes: 50);
+      final small = SceneMcpAdapter(document: sampleDoc(), maxMessageBytes: 50);
 
       // Character overflow.
       final charOverflow = small.handleRaw('x' * 51)!;
-      final charError =
-          (jsonDecode(charOverflow) as Map)['error'] as Map;
+      final charError = (jsonDecode(charOverflow) as Map)['error'] as Map;
       expect(charError['code'], SceneMcpAdapter.internalError);
       expect((charError['data'] as Map)['code'], 'message_too_large');
 
       // Byte overflow (multibyte characters within the character budget).
-      final byteOverflow = small
-          .handleRaw('{"jsonrpc":"2.0","method":"${'é' * 12}"}')!;
-      final byteError =
-          (jsonDecode(byteOverflow) as Map)['error'] as Map;
+      final byteOverflow =
+          small.handleRaw('{"jsonrpc":"2.0","method":"${'é' * 12}"}')!;
+      final byteError = (jsonDecode(byteOverflow) as Map)['error'] as Map;
       expect(byteError['code'], SceneMcpAdapter.internalError);
       expect((byteError['data'] as Map)['code'], 'message_too_large');
       expect(((byteError['data'] as Map)['message']), contains('50'));
 
       // The default budget still accepts ordinary messages.
       final normal = SceneMcpAdapter(document: sampleDoc());
-      final list = normal.handleRaw('{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
+      final list =
+          normal.handleRaw('{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
       expect(list, isNotNull);
       expect(((jsonDecode(list!) as Map)).containsKey('result'), isTrue);
     });
@@ -539,16 +547,17 @@ void main() {
       );
       final before = adapter.document!.toJson();
 
-      final resp =
-          adapter.handle(request(1, 'tools/call', <String, Object?>{
+      final resp = adapter.handle(request(1, 'tools/call', <String, Object?>{
         'name': 'get_scene_summary',
         'arguments': <String, Object?>{},
       }));
       expect(resp, isNotNull);
       final result = resp!['result'] as Map;
       expect(result['isError'], isFalse);
-      expect((result['content'] as List).first,
-          <String, Object?>{'type': 'text', 'text': 'scene "mcp" 720x1280, 2 nodes'});
+      expect((result['content'] as List).first, <String, Object?>{
+        'type': 'text',
+        'text': 'scene "mcp" 720x1280, 2 nodes'
+      });
       final summary = result['structuredContent'] as Map;
       expect(summary['ok'], isTrue);
       expect(summary['name'], 'mcp');
@@ -565,8 +574,8 @@ void main() {
       expect(changes, 0);
 
       // arguments may be omitted entirely.
-      final noArgs = adapter.handle(request(2, 'tools/call',
-          <String, Object?>{'name': 'get_scene_summary'}));
+      final noArgs = adapter.handle(request(
+          2, 'tools/call', <String, Object?>{'name': 'get_scene_summary'}));
       expect(((noArgs!['result'] as Map)['isError']), isFalse);
       expect(adapter.document!.toJson(), before);
 
@@ -575,8 +584,7 @@ void main() {
         'name': 'get_scene_summary',
         'arguments': <String, Object?>{'bogus': 1},
       }));
-      expect(
-          (withArg!['error'] as Map)['code'], SceneMcpAdapter.invalidParams);
+      expect((withArg!['error'] as Map)['code'], SceneMcpAdapter.invalidParams);
       expect(adapter.document!.toJson(), before);
       expect(changes, 0);
     });
@@ -593,8 +601,8 @@ void main() {
       var nextId = 0;
 
       Map<String, Object?> call(String tool, Map<String, Object?> args) {
-        final resp = adapter.handle(
-            request(++nextId, 'tools/call', <String, Object?>{
+        final resp =
+            adapter.handle(request(++nextId, 'tools/call', <String, Object?>{
           'name': tool,
           'arguments': args,
         }));
@@ -627,8 +635,7 @@ void main() {
       expect(adapter.document!.nodes[2].id, 'enemy');
 
       // 2. move_node
-      call('move_node',
-          <String, Object?>{'id': 'enemy', 'x': 100, 'y': 150});
+      call('move_node', <String, Object?>{'id': 'enemy', 'x': 100, 'y': 150});
       expect(adapter.document!.nodes[2].x, 100);
       expect(adapter.document!.nodes[2].y, 150);
 
@@ -649,14 +656,12 @@ void main() {
       expect(adapter.document!.nodes[2].rz, 45);
 
       // 5. set_node_role
-      call('set_node_role',
-          <String, Object?>{'id': 'enemy', 'role': 'hazard'});
-      expect(adapter.document!.nodes[2].gameplayRole,
-          SceneGameplayRole.hazard);
+      call('set_node_role', <String, Object?>{'id': 'enemy', 'role': 'hazard'});
+      expect(adapter.document!.nodes[2].gameplayRole, SceneGameplayRole.hazard);
 
       // 6. set_parent
-      call('set_parent',
-          <String, Object?>{'id': 'enemy', 'parentId': 'parent'});
+      call(
+          'set_parent', <String, Object?>{'id': 'enemy', 'parentId': 'parent'});
       expect(adapter.document!.nodes[2].parentId, 'parent');
 
       // 7. set_node_property

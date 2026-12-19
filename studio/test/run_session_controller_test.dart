@@ -261,7 +261,8 @@ void main() {
   // Stop can arrive before ProotExecutor.beginRun; native then reports idle
   // without cancelling the submitted native call. Keep the launch gate held
   // and represent the still-running call accurately.
-  test('idle native stop does not orphan or overlap an in-flight run', () async {
+  test('idle native stop does not orphan or overlap an in-flight run',
+      () async {
     gateway.holdRun = Completer<void>();
     gateway.stopReturns = false;
     gateway.runResult =

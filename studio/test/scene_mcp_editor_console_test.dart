@@ -13,19 +13,32 @@ import 'package:nexus_studio/features/workspace/widgets/scene_mcp_console.dart';
 import 'package:nexus_studio/features/workspace/widgets/workspace_scene_tab.dart';
 
 Map<String, Object?> move(String id) => {
-  'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
-  'params': {'name': 'move_node', 'arguments': {'id': id, 'x': 50, 'y': 60}},
-};
+      'jsonrpc': '2.0',
+      'id': 1,
+      'method': 'tools/call',
+      'params': {
+        'name': 'move_node',
+        'arguments': {'id': id, 'x': 50, 'y': 60}
+      },
+    };
 
 Map<String, Object?> toolCall(String name, Map<String, Object?> args) => {
-  'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
-  'params': {'name': name, 'arguments': args},
-};
+      'jsonrpc': '2.0',
+      'id': 1,
+      'method': 'tools/call',
+      'params': {'name': name, 'arguments': args},
+    };
 
 Map<String, Object?> addNode(String id) => toolCall('add_node', {
-  'index': 1,
-  'node': <String, Object?>{'id': id, 'type': 'sprite', 'name': 'Node $id', 'x': 10, 'y': 20},
-});
+      'index': 1,
+      'node': <String, Object?>{
+        'id': id,
+        'type': 'sprite',
+        'name': 'Node $id',
+        'x': 10,
+        'y': 20
+      },
+    });
 
 /// True only for a protocol response whose tool result reports success.
 bool toolSucceeded(Map<String, Object?>? response) {
@@ -51,10 +64,12 @@ void main() {
   }
 
   test('bound MCP uses history and failures do not alter editor state', () {
-    final edit = SceneEditController()..bindDoc(const SceneDoc(name: 'test', nodes: [
-      SceneNode(id: 'a', type: 'sprite', name: 'A', x: 1, y: 2),
-    ]));
-    final adapter = SceneMcpAdapter(documentProvider: () => edit.doc, executeTool: edit.executeTool);
+    final edit = SceneEditController()
+      ..bindDoc(const SceneDoc(name: 'test', nodes: [
+        SceneNode(id: 'a', type: 'sprite', name: 'A', x: 1, y: 2),
+      ]));
+    final adapter = SceneMcpAdapter(
+        documentProvider: () => edit.doc, executeTool: edit.executeTool);
     final before = jsonEncode(edit.doc!.toJson());
     final revision = edit.revision;
     final response = adapter.handle(move('a'))!;
@@ -80,14 +95,22 @@ void main() {
     edit.dispose();
   });
 
-  testWidgets('MCP calls share the bounded Bridge diagnostics history', (tester) async {
-    final edit = SceneEditController()..bindDoc(const SceneDoc(name: 'test', nodes: []));
+  testWidgets('MCP calls share the bounded Bridge diagnostics history',
+      (tester) async {
+    final edit = SceneEditController()
+      ..bindDoc(const SceneDoc(name: 'test', nodes: []));
     final store = BridgeDiagnosticsStore();
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SceneMcpConsole(controller: edit, diagnostics: store))));
-    await tester.enterText(find.byKey(const Key('mcp_request')), jsonEncode(toolCall('get_scene_summary', {})));
-    await tester.tap(find.text('Send')); await tester.pump();
-    await tester.enterText(find.byKey(const Key('mcp_request')), jsonEncode(toolCall('add_node', {})));
-    await tester.tap(find.text('Send')); await tester.pump();
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: SceneMcpConsole(controller: edit, diagnostics: store))));
+    await tester.enterText(find.byKey(const Key('mcp_request')),
+        jsonEncode(toolCall('get_scene_summary', {})));
+    await tester.tap(find.text('Send'));
+    await tester.pump();
+    await tester.enterText(find.byKey(const Key('mcp_request')),
+        jsonEncode(toolCall('add_node', {})));
+    await tester.tap(find.text('Send'));
+    await tester.pump();
     expect(store.entries, hasLength(2));
     expect(store.okCount, 1);
     expect(store.errorCount, 1);
@@ -106,12 +129,16 @@ void main() {
     edit.dispose();
   });
 
-  testWidgets('console fits 360px phone with keyboard inset and short screen', (tester) async {
+  testWidgets('console fits 360px phone with keyboard inset and short screen',
+      (tester) async {
     await tester.binding.setSurfaceSize(const Size(360, 200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final edit = SceneEditController()..bindDoc(const SceneDoc(name: 'test', nodes: []));
-    await tester.pumpWidget(MaterialApp(home: MediaQuery(
-      data: const MediaQueryData(size: Size(360, 200), viewInsets: EdgeInsets.only(bottom: 320)),
+    final edit = SceneEditController()
+      ..bindDoc(const SceneDoc(name: 'test', nodes: []));
+    await tester.pumpWidget(MaterialApp(
+        home: MediaQuery(
+      data: const MediaQueryData(
+          size: Size(360, 200), viewInsets: EdgeInsets.only(bottom: 320)),
       child: Scaffold(body: SceneMcpConsole(controller: edit)),
     )));
     expect(tester.takeException(), isNull);
@@ -119,43 +146,70 @@ void main() {
     edit.dispose();
   });
 
-  testWidgets('phone console samples, mutation, undo and disposal', (tester) async {
+  testWidgets('phone console samples, mutation, undo and disposal',
+      (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final edit = SceneEditController()..bindDoc(const SceneDoc(name: 'test', nodes: [
-      SceneNode(id: 'a', type: 'sprite', name: 'A', x: 1, y: 2),
-    ]));
+    final edit = SceneEditController()
+      ..bindDoc(const SceneDoc(name: 'test', nodes: [
+        SceneNode(id: 'a', type: 'sprite', name: 'A', x: 1, y: 2),
+      ]));
     var open = false;
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StatefulBuilder(
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: StatefulBuilder(
       builder: (context, setState) => Column(children: [
-        TextButton(onPressed: () => setState(() => open = !open), child: const Text('MCP console')),
+        TextButton(
+            onPressed: () => setState(() => open = !open),
+            child: const Text('MCP console')),
         TextButton(onPressed: edit.undo, child: const Text('Undo')),
         if (open) Expanded(child: SceneMcpConsole(controller: edit)),
       ]),
     ))));
-    await tester.tap(find.text('MCP console')); await tester.pumpAndSettle();
-    await tester.tap(find.text('tools/list')); await tester.tap(find.text('Send')); await tester.pump();
-    expect(tester.widget<SelectableText>(find.byKey(const Key('mcp_transcript'))).data, contains('inputSchema'));
-    await tester.tap(find.text('get_scene_summary')); await tester.tap(find.text('Send')); await tester.pump();
-    expect(tester.widget<SelectableText>(find.byKey(const Key('mcp_transcript'))).data, contains('nodeCount'));
-    await tester.enterText(find.byKey(const Key('mcp_request')), jsonEncode(move('a')));
+    await tester.tap(find.text('MCP console'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('tools/list'));
+    await tester.tap(find.text('Send'));
+    await tester.pump();
+    expect(
+        tester
+            .widget<SelectableText>(find.byKey(const Key('mcp_transcript')))
+            .data,
+        contains('inputSchema'));
+    await tester.tap(find.text('get_scene_summary'));
+    await tester.tap(find.text('Send'));
+    await tester.pump();
+    expect(
+        tester
+            .widget<SelectableText>(find.byKey(const Key('mcp_transcript')))
+            .data,
+        contains('nodeCount'));
+    await tester.enterText(
+        find.byKey(const Key('mcp_request')), jsonEncode(move('a')));
     tester.testTextInput.hide();
-    await tester.tap(find.text('Send')); await tester.pump();
+    await tester.tap(find.text('Send'));
+    await tester.pump();
     expect(edit.doc!.nodes.first.x, 50);
-    await tester.tap(find.text('Undo')); await tester.pump();
+    await tester.tap(find.text('Undo'));
+    await tester.pump();
     expect(edit.doc!.nodes.first.x, 1);
-    await tester.tap(find.text('MCP console')); await tester.pumpAndSettle();
+    await tester.tap(find.text('MCP console'));
+    await tester.pumpAndSettle();
     expect(find.byType(SceneMcpConsole), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     edit.dispose();
   });
 
-  test('valid add_node and move_node via MCP commit history with exact undo and redo', () {
-    final edit = SceneEditController()..bindDoc(const SceneDoc(name: 'test', nodes: [
-      SceneNode(id: 'a', type: 'sprite', name: 'A', x: 1, y: 2),
-    ]));
-    final adapter = SceneMcpAdapter(documentProvider: () => edit.doc, executeTool: edit.executeTool);
+  test(
+      'valid add_node and move_node via MCP commit history with exact undo and redo',
+      () {
+    final edit = SceneEditController()
+      ..bindDoc(const SceneDoc(name: 'test', nodes: [
+        SceneNode(id: 'a', type: 'sprite', name: 'A', x: 1, y: 2),
+      ]));
+    final adapter = SceneMcpAdapter(
+        documentProvider: () => edit.doc, executeTool: edit.executeTool);
     final before = jsonEncode(edit.doc!.toJson());
     final revision = edit.revision;
     expect(edit.dirty, isFalse);
@@ -215,12 +269,15 @@ void main() {
     edit.dispose();
   });
 
-  test('failed MCP calls leave doc, dirty flag and undo/redo stacks untouched', () {
-    final edit = SceneEditController()..bindDoc(const SceneDoc(name: 'test', nodes: [
-      SceneNode(id: 'a', type: 'sprite', name: 'A', x: 1, y: 2),
-      SceneNode(id: 'b', type: 'sprite', name: 'B', x: 3, y: 4),
-    ]));
-    final adapter = SceneMcpAdapter(documentProvider: () => edit.doc, executeTool: edit.executeTool);
+  test('failed MCP calls leave doc, dirty flag and undo/redo stacks untouched',
+      () {
+    final edit = SceneEditController()
+      ..bindDoc(const SceneDoc(name: 'test', nodes: [
+        SceneNode(id: 'a', type: 'sprite', name: 'A', x: 1, y: 2),
+        SceneNode(id: 'b', type: 'sprite', name: 'B', x: 3, y: 4),
+      ]));
+    final adapter = SceneMcpAdapter(
+        documentProvider: () => edit.doc, executeTool: edit.executeTool);
 
     // Non-trivial baseline: one real edit, undone, then marked clean — so
     // both history stacks and the dirty flag are populated (or deliberately
@@ -241,15 +298,18 @@ void main() {
     expect(parseError, contains('-32700'));
 
     // (2) Schema error — missing required `y`.
-    final schemaError = adapter.handle(toolCall('move_node', <String, Object?>{'id': 'a', 'x': 1}))!;
+    final schemaError = adapter
+        .handle(toolCall('move_node', <String, Object?>{'id': 'a', 'x': 1}))!;
     expect(jsonEncode(schemaError), contains('-32602'));
 
     // (3) Unknown tool name.
-    final unknownTool = adapter.handle(toolCall('ghost_tool', const <String, Object?>{}))!;
+    final unknownTool =
+        adapter.handle(toolCall('ghost_tool', const <String, Object?>{}))!;
     expect(jsonEncode(unknownTool), contains('-32602'));
 
     // (4) Parent cycle — self-parent rejected at decode time.
-    final cycle = adapter.handle(toolCall('set_parent', <String, Object?>{'id': 'a', 'parentId': 'a'}))!;
+    final cycle = adapter.handle(
+        toolCall('set_parent', <String, Object?>{'id': 'a', 'parentId': 'a'}))!;
     expect(jsonEncode(cycle), contains('parent_cycle'));
 
     // (5) Document-dependent failure — missing node, reported as isError.
@@ -274,24 +334,32 @@ void main() {
     edit.dispose();
   });
 
-  testWidgets('scene switch rebinds the console target without cross-scene edits', (tester) async {
+  testWidgets(
+      'scene switch rebinds the console target without cross-scene edits',
+      (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final edit = SceneEditController()..bindDoc(const SceneDoc(name: 'sceneA', nodes: [
-      SceneNode(id: 'a', type: 'sprite', name: 'A', x: 1, y: 2),
-    ]));
+    final edit = SceneEditController()
+      ..bindDoc(const SceneDoc(name: 'sceneA', nodes: [
+        SceneNode(id: 'a', type: 'sprite', name: 'A', x: 1, y: 2),
+      ]));
     final sceneABefore = jsonEncode(edit.doc!.toJson());
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SceneMcpConsole(controller: edit))));
+    await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: SceneMcpConsole(controller: edit))));
 
     Future<void> send(Map<String, Object?> request) async {
-      await tester.enterText(find.byKey(const Key('mcp_request')), jsonEncode(request));
+      await tester.enterText(
+          find.byKey(const Key('mcp_request')), jsonEncode(request));
       tester.testTextInput.hide();
       await tester.tap(find.text('Send'));
       await tester.pump();
     }
 
     String transcript() =>
-        tester.widget<SelectableText>(find.byKey(const Key('mcp_transcript'))).data ?? '';
+        tester
+            .widget<SelectableText>(find.byKey(const Key('mcp_transcript')))
+            .data ??
+        '';
 
     // Edit scene A through the console.
     await send(move('a'));
@@ -344,19 +412,24 @@ void main() {
     edit.dispose();
   });
 
-  testWidgets('console rebinds when its controller instance changes', (tester) async {
+  testWidgets('console rebinds when its controller instance changes',
+      (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final first = SceneEditController()..bindDoc(const SceneDoc(name: 'first', nodes: [
-      SceneNode(id: 'a', type: 'sprite', name: 'A', x: 1, y: 2),
-    ]));
-    final second = SceneEditController()..bindDoc(const SceneDoc(name: 'second', nodes: [
-      SceneNode(id: 'a', type: 'sprite', name: 'A', x: 9, y: 9),
-    ]));
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SceneMcpConsole(controller: first))));
+    final first = SceneEditController()
+      ..bindDoc(const SceneDoc(name: 'first', nodes: [
+        SceneNode(id: 'a', type: 'sprite', name: 'A', x: 1, y: 2),
+      ]));
+    final second = SceneEditController()
+      ..bindDoc(const SceneDoc(name: 'second', nodes: [
+        SceneNode(id: 'a', type: 'sprite', name: 'A', x: 9, y: 9),
+      ]));
+    await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: SceneMcpConsole(controller: first))));
 
     Future<void> send() async {
-      await tester.enterText(find.byKey(const Key('mcp_request')), jsonEncode(move('a')));
+      await tester.enterText(
+          find.byKey(const Key('mcp_request')), jsonEncode(move('a')));
       tester.testTextInput.hide();
       await tester.tap(find.text('Send'));
       await tester.pump();
@@ -370,7 +443,8 @@ void main() {
     // Same widget position, new controller: the State survives and
     // didUpdateWidget must rebind the adapter — otherwise the next call
     // would execute against the OLD controller.
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SceneMcpConsole(controller: second))));
+    await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: SceneMcpConsole(controller: second))));
     await send();
     expect(second.doc!.nodes.first.x, 50,
         reason: 'MCP edit must land on the newly bound controller');
@@ -408,7 +482,8 @@ void main() {
           return null;
       }
     });
-    addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+    addTearDown(() => TestDefaultBinaryMessengerBinding
+        .instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null));
 
     int syncCount() => calls.where((c) => c.method == 'syncFrame').length;
@@ -436,12 +511,16 @@ void main() {
     // Apply an MCP mutation through the console.
     await tester.tap(find.text('MCP console'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('mcp_request')), jsonEncode(move('n_crate_a')));
+    await tester.enterText(
+        find.byKey(const Key('mcp_request')), jsonEncode(move('n_crate_a')));
     tester.testTextInput.hide();
     final afterLoad = syncCount();
     await tester.tap(find.text('Send'));
     await tester.pump();
-    expect(tester.widget<SelectableText>(find.byKey(const Key('mcp_transcript'))).data,
+    expect(
+        tester
+            .widget<SelectableText>(find.byKey(const Key('mcp_transcript')))
+            .data,
         contains('move_node ok'),
         reason: 'the MCP mutation must have succeeded before measuring syncs');
     await ioCycles(tester, cycles: 10);
@@ -463,16 +542,22 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('transcript stays bounded; Clear empties and Copy shares it', (tester) async {
+  testWidgets('transcript stays bounded; Clear empties and Copy shares it',
+      (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final edit = SceneEditController()..bindDoc(const SceneDoc(name: 'test', nodes: [
-      SceneNode(id: 'a', type: 'sprite', name: 'A', x: 1, y: 2),
-    ]));
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SceneMcpConsole(controller: edit))));
+    final edit = SceneEditController()
+      ..bindDoc(const SceneDoc(name: 'test', nodes: [
+        SceneNode(id: 'a', type: 'sprite', name: 'A', x: 1, y: 2),
+      ]));
+    await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: SceneMcpConsole(controller: edit))));
 
     String transcript() =>
-        tester.widget<SelectableText>(find.byKey(const Key('mcp_transcript'))).data ?? '';
+        tester
+            .widget<SelectableText>(find.byKey(const Key('mcp_transcript')))
+            .data ??
+        '';
 
     // A request/response pair far larger than the cap: the console truncates
     // each side on entry and drops old entries so the joined transcript can
@@ -500,13 +585,15 @@ void main() {
       clipboardCalls.add(call);
       return null;
     });
-    addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+    addTearDown(() => TestDefaultBinaryMessengerBinding
+        .instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, null));
     final visible = transcript();
     expect(visible, isNotEmpty);
     await tester.tap(find.text('Copy'));
     await tester.pump();
-    final setData = clipboardCalls.where((c) => c.method == 'Clipboard.setData');
+    final setData =
+        clipboardCalls.where((c) => c.method == 'Clipboard.setData');
     expect(setData, hasLength(1));
     expect((setData.single.arguments as Map)['text'], visible);
 
@@ -514,7 +601,11 @@ void main() {
     await tester.tap(find.text('Clear'));
     await tester.pump();
     expect(transcript(), isEmpty);
-    expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'Copy')).onPressed, isNull);
+    expect(
+        tester
+            .widget<TextButton>(find.widgetWithText(TextButton, 'Copy'))
+            .onPressed,
+        isNull);
 
     // Empty input is handled cleanly: a transcript note, no adapter call,
     // and the document / history stay untouched.
@@ -530,7 +621,8 @@ void main() {
     edit.dispose();
   });
 
-  testWidgets('phone-width keyboard and short-screen layout stays overflow-free and disposes cleanly',
+  testWidgets(
+      'phone-width keyboard and short-screen layout stays overflow-free and disposes cleanly',
       (tester) async {
     final projectDir = Directory.systemTemp.createTempSync('nexus_mcp_layout_');
     addTearDown(() {
@@ -577,7 +669,10 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull,
         reason: 'phone-width console must not overflow');
-    expect(tester.widget<SelectableText>(find.byKey(const Key('mcp_transcript'))).data,
+    expect(
+        tester
+            .widget<SelectableText>(find.byKey(const Key('mcp_transcript')))
+            .data,
         contains('move_node ok'));
 
     // Keyboard open: Scaffold shrinks the body to 640−320 = 320 logical px.
@@ -587,7 +682,10 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull,
         reason: 'keyboard-shrunk console must not overflow');
-    expect(tester.widget<SelectableText>(find.byKey(const Key('mcp_transcript'))).data,
+    expect(
+        tester
+            .widget<SelectableText>(find.byKey(const Key('mcp_transcript')))
+            .data,
         contains('move_node ok'),
         reason: 'console state must survive the inset change');
 
@@ -604,7 +702,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('MCP mutation during an in-flight scene load fails busy and never corrupts the new scene',
+  testWidgets(
+      'MCP mutation during an in-flight scene load fails busy and never corrupts the new scene',
       (tester) async {
     final projectDir = Directory.systemTemp.createTempSync('nexus_mcp_busy_');
     addTearDown(() {
@@ -620,8 +719,10 @@ void main() {
     final docB = SceneDoc(name: 'b', nodes: const [
       SceneNode(id: 'node_b', type: 'sprite', name: 'B', x: 3, y: 4),
     ]);
-    File('${projectDir.path}/scenes/a.json').writeAsStringSync(docA.encodePretty());
-    File('${projectDir.path}/scenes/b.json').writeAsStringSync(docB.encodePretty());
+    File('${projectDir.path}/scenes/a.json')
+        .writeAsStringSync(docA.encodePretty());
+    File('${projectDir.path}/scenes/b.json')
+        .writeAsStringSync(docB.encodePretty());
 
     // Phone chrome, like the other tab-level tests.
     tester.view.physicalSize = const Size(1080, 1920);
@@ -631,7 +732,9 @@ void main() {
     final bridge = SceneBridgeController();
     addTearDown(bridge.dispose);
 
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: WorkspaceSceneTab(
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: WorkspaceSceneTab(
       projectPath: projectDir.path,
       bridge: bridge,
       initialRenderMode: 'soft',
@@ -650,7 +753,10 @@ void main() {
     }
 
     String transcript() =>
-        tester.widget<SelectableText>(find.byKey(const Key('mcp_transcript'))).data ?? '';
+        tester
+            .widget<SelectableText>(find.byKey(const Key('mcp_transcript')))
+            .data ??
+        '';
 
     final epochBefore = bridge.epoch;
 

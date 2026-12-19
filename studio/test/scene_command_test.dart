@@ -25,7 +25,8 @@ SceneDoc sample() => const SceneDoc(
 
 void main() {
   final all = <SceneCommand>[
-    AddNode(const SceneNode(id: 'new', type: 'sprite', name: 'New', x: 1, y: 2), 2),
+    AddNode(
+        const SceneNode(id: 'new', type: 'sprite', name: 'New', x: 1, y: 2), 2),
     const RemoveNode('child'),
     const MoveNode('child', 70, 80),
     const ResizeNode('child', 1, 2, 90, 100),
@@ -38,17 +39,39 @@ void main() {
 
   test('every command has a strict JSON round-trip', () {
     for (final command in all) {
-      expect(SceneCommand.fromJson(command.toJson()).toJson(), command.toJson());
+      expect(
+          SceneCommand.fromJson(command.toJson()).toJson(), command.toJson());
     }
   });
 
-  test('strict decoder rejects unknown type, missing, extra, and non-finite data', () {
-    expect(() => SceneCommand.fromJson({'type': 'nope'}), throwsFormatException);
-    expect(() => SceneCommand.fromJson({'type': 'moveNode', 'id': 'x', 'x': 1}), throwsFormatException);
-    expect(() => SceneCommand.fromJson({'type': 'moveNode', 'id': 'x', 'x': double.nan, 'y': 1}), throwsFormatException);
-    expect(() => SceneCommand.fromJson({'type': 'rotateNode', 'id': 'x', 'rx': double.infinity, 'ry': 0, 'rz': 0}), throwsFormatException);
-    expect(() => SceneCommand.fromJson({'type': 'moveNode', 'id': 'x', 'x': 1, 'y': 2, 'oops': true}), throwsFormatException);
-    expect(() => SceneCommand.fromJson({'type': 'setParent', 'id': 'x', 'parentId': 'x'}), throwsFormatException);
+  test(
+      'strict decoder rejects unknown type, missing, extra, and non-finite data',
+      () {
+    expect(
+        () => SceneCommand.fromJson({'type': 'nope'}), throwsFormatException);
+    expect(() => SceneCommand.fromJson({'type': 'moveNode', 'id': 'x', 'x': 1}),
+        throwsFormatException);
+    expect(
+        () => SceneCommand.fromJson(
+            {'type': 'moveNode', 'id': 'x', 'x': double.nan, 'y': 1}),
+        throwsFormatException);
+    expect(
+        () => SceneCommand.fromJson({
+              'type': 'rotateNode',
+              'id': 'x',
+              'rx': double.infinity,
+              'ry': 0,
+              'rz': 0
+            }),
+        throwsFormatException);
+    expect(
+        () => SceneCommand.fromJson(
+            {'type': 'moveNode', 'id': 'x', 'x': 1, 'y': 2, 'oops': true}),
+        throwsFormatException);
+    expect(
+        () => SceneCommand.fromJson(
+            {'type': 'setParent', 'id': 'x', 'parentId': 'x'}),
+        throwsFormatException);
   });
 
   test('add/remove inverses preserve exact order and node data', () {
@@ -58,13 +81,15 @@ void main() {
     expect(add.succeeded, isTrue);
     final undoAdd = SceneCommandExecutor.apply(add.doc!, add.inverse!);
     expect(undoAdd.doc!.toJson(), original.toJson());
-    final remove = SceneCommandExecutor.apply(original, const RemoveNode('child'));
+    final remove =
+        SceneCommandExecutor.apply(original, const RemoveNode('child'));
     expect(remove.succeeded, isTrue);
     final undoRemove = SceneCommandExecutor.apply(remove.doc!, remove.inverse!);
     expect(undoRemove.doc!.toJson(), original.toJson());
   });
 
-  test('apply and inverse restore parented nodes and gameplay roles exactly', () {
+  test('apply and inverse restore parented nodes and gameplay roles exactly',
+      () {
     final original = sample();
     final first = SceneCommandExecutor.execute(
       original,
@@ -77,7 +102,8 @@ void main() {
     );
     expect(role.succeeded, isTrue);
     final undoRole = SceneCommandExecutor.execute(role.doc!, role.inverse!);
-    final undoMove = SceneCommandExecutor.execute(undoRole.doc!, first.inverse!);
+    final undoMove =
+        SceneCommandExecutor.execute(undoRole.doc!, first.inverse!);
     expect(undoMove.doc!.toJson(), original.toJson());
     final redoMove = SceneCommandExecutor.execute(
       undoMove.doc!,
@@ -96,19 +122,23 @@ void main() {
       final original = sample();
       final applied = SceneCommandExecutor.apply(original, command);
       expect(applied.succeeded, isTrue, reason: '${command.toJson()}');
-      final restored = SceneCommandExecutor.apply(applied.doc!, applied.inverse!);
+      final restored =
+          SceneCommandExecutor.apply(applied.doc!, applied.inverse!);
       expect(restored.succeeded, isTrue, reason: '${command.toJson()} inverse');
-      expect(restored.doc!.toJson(), original.toJson(), reason: '${command.toJson()}');
+      expect(restored.doc!.toJson(), original.toJson(),
+          reason: '${command.toJson()}');
     }
   });
 
   test('SetParent rejects cycles and missing parents atomically', () {
     final original = sample();
-    final cycle = SceneCommandExecutor.execute(original, const SetParent('parent', 'child'));
+    final cycle = SceneCommandExecutor.execute(
+        original, const SetParent('parent', 'child'));
     expect(cycle.succeeded, isFalse);
     expect(cycle.error!.code, 'parent_cycle');
     expect(original.toJson(), sample().toJson());
-    final dangling = SceneCommandExecutor.execute(original, const SetParent('child', 'missing'));
+    final dangling = SceneCommandExecutor.execute(
+        original, const SetParent('child', 'missing'));
     expect(dangling.succeeded, isFalse);
     expect(dangling.error!.code, 'missing_parent');
   });
