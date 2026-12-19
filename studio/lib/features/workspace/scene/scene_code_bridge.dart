@@ -87,7 +87,7 @@ class SceneBridgeToolResult {
     final body = (error is Map && error['message'] is String)
         ? error['message'] as String
         : codeLabel;
-    final tool = request?.toolName;
+    final tool = toolLabel ?? request?.toolName;
     if (tool == null || tool.isEmpty) return body;
     return '$tool: $body';
   }
