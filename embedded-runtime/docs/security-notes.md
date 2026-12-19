@@ -34,6 +34,10 @@ This runtime is **not** a hardened sandbox for untrusted code.
   a pinned signer key: `scripts/fetch-inrelease.sh` (key:
   `scripts/termux-signing-key.gpg`, fingerprint pinned by test; see
   `bootstrap-keyring-audit.md` for how the key was verified)
+- The full metadata → index chain is authenticated: `scripts/fetch-packages.sh`
+  only releases the `Packages` index after its size and SHA256 match the
+  entry inside the already-verified InRelease (an index path not covered by
+  the signature is refused, not fetched-and-trusted)
 
 ## What is intentionally open (for now)
 
@@ -100,6 +104,7 @@ Run them locally with:
 ```sh
 bash scripts/tests/run-all.sh          # runs every scripts/tests/*.test.sh
 LIVE=1 bash scripts/tests/inrelease-verify.test.sh   # opt-in live mirror check
+LIVE=1 bash scripts/tests/packages-chain.test.sh     # opt-in live mirror check
 ```
 
 ## Remaining repository-signature boundary (exact blockers)
@@ -124,10 +129,14 @@ Status of the items that close that boundary:
    the scripts flow.** `scripts/fetch-inrelease.sh` fetches through
    `scripts/https_download.sh` and verifies with
    `scripts/verify-repo-signature.sh --keyring scripts/termux-signing-key.gpg`
-   (no key override, no `--no-verify`), with offline fixture tests plus an
-   opt-in `LIVE=1` end-to-end test. **Still open:** the Kotlin host
-   installers (`PythonInstaller.kt`, `CppInstaller.kt`,
-   `OfflinePythonScript.kt`) do not call this yet — they remain on the
+   (no key override, no `--no-verify`); `scripts/fetch-packages.sh` then
+   extracts the requested index path from the *authenticated* InRelease
+   (paths absent from the signed SHA256 section are refused), downloads
+   the index over HTTPS, and compares size + SHA256 against the signed
+   values before exposing the bytes atomically. Offline fixture tests for
+   both, plus opt-in `LIVE=1` end-to-end tests. **Still open:** the Kotlin
+   host installers (`PythonInstaller.kt`, `CppInstaller.kt`,
+   `OfflinePythonScript.kt`) do not consume these yet — they remain on the
    HTTPS + SHA-256 chain until they adopt it (that change lives in
    `core/native/`).
 3. **Guest apt sources are not pinned with `signed-by=`** —
