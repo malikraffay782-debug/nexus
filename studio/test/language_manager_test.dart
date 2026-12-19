@@ -150,40 +150,51 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
-    expect(runtime.calls, isEmpty);
-    final install = find.text('Install').first;
-    await tester.ensureVisible(install);
-    await tester.tap(install);
-    await tester.pump();
-    expect(find.text('Installing…'), findsOneWidget);
-    showLanguages.value = false;
-    await tester.pump();
-    expect(find.byType(LanguageManagerScreen), findsNothing);
-    expect(
-        controller.stateOf(LanguageId.python), LanguageInstallState.installing);
-    expect(runtime.result.isCompleted, isFalse);
-    showLanguages.value = true;
-    await tester.pump();
-    expect(find.text('Installing…'), findsOneWidget);
-    expect(runtime.calls, [LanguageInstaller.python]);
-    runtime.result.complete(const PackageResult(
-        success: false,
-        output: '',
-        error:
-            'The package could not be verified. Check runtime status and try again.'));
-    await tester.pumpAndSettle();
-    expect(find.text('Failed'), findsOneWidget);
-    expect(find.text('Retry'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('JavaScript (Node.js)'),
-      260,
-      scrollable: find.descendant(
-        of: find.byType(LanguageManagerScreen),
-        matching: find.byType(Scrollable),
-      ),
-    );
-    expect(find.text('Option — installer not available yet'), findsWidgets);
-    expect(tester.takeException(), isNull);
+    var phase = 'initial layout';
+    try {
+      await tester.pumpAndSettle();
+      expect(runtime.calls, isEmpty);
+      phase = 'tap Install';
+      final install = find.text('Install').first;
+      await tester.ensureVisible(install);
+      await tester.tap(install);
+      await tester.pump();
+      expect(find.text('Installing…'), findsOneWidget);
+      phase = 'unmount';
+      showLanguages.value = false;
+      await tester.pump();
+      expect(find.byType(LanguageManagerScreen), findsNothing);
+      expect(controller.stateOf(LanguageId.python),
+          LanguageInstallState.installing);
+      expect(runtime.result.isCompleted, isFalse);
+      phase = 'remount';
+      showLanguages.value = true;
+      await tester.pump();
+      expect(find.text('Installing…'), findsOneWidget);
+      expect(runtime.calls, [LanguageInstaller.python]);
+      phase = 'settle failure';
+      runtime.result.complete(const PackageResult(
+          success: false,
+          output: '',
+          error:
+              'The package could not be verified. Check runtime status and try again.'));
+      await tester.pumpAndSettle();
+      expect(find.text('Failed'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+      phase = 'scroll catalog';
+      await tester.scrollUntilVisible(
+        find.text('JavaScript (Node.js)'),
+        260,
+        scrollable: find.descendant(
+          of: find.byType(LanguageManagerScreen),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(find.text('Option — installer not available yet'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    } catch (error) {
+      print('Actual Language Manager widget test error in $phase: $error');
+      rethrow;
+    }
   });
 }
