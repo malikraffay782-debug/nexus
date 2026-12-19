@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/projects/application/projects_providers.dart';
-import '../../features/projects/data/project_repository.dart';
 
 /// Runs the best-effort orphan staging sweep exactly once per app launch and
 /// renders [child]. It is intentionally not tied to any rebuild so it never

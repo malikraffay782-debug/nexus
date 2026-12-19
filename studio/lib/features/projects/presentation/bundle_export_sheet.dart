@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nexus_studio/core/languages/language_registry.dart';
 import 'package:nexus_studio/features/projects/application/projects_providers.dart';
 import 'package:nexus_studio/features/projects/data/bundle_service.dart';
-import 'package:nexus_studio/features/projects/data/project_repository.dart';
 import 'package:nexus_studio/features/projects/domain/project.dart';
 import 'package:nexus_studio/features/projects/presentation/bundle_issue_list.dart';
 import 'package:path/path.dart' as p;
