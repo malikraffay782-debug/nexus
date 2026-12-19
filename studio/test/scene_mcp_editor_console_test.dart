@@ -8,6 +8,7 @@ import 'package:nexus_studio/features/workspace/scene/scene_code_bridge.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_edit_controller.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_mcp_adapter.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_model.dart';
+import 'package:nexus_studio/features/workspace/widgets/bridge_diagnostics.dart';
 import 'package:nexus_studio/features/workspace/widgets/scene_mcp_console.dart';
 import 'package:nexus_studio/features/workspace/widgets/workspace_scene_tab.dart';
 
@@ -76,6 +77,44 @@ void main() {
     expect(edit.revision, failureRevision);
     expect(edit.redo(), isTrue);
     expect(jsonEncode(edit.doc!.toJson()), after);
+    edit.dispose();
+  });
+
+  testWidgets('MCP calls share the bounded Bridge diagnostics history', (tester) async {
+    final edit = SceneEditController()..bindDoc(const SceneDoc(name: 'test', nodes: []));
+    final store = BridgeDiagnosticsStore();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SceneMcpConsole(controller: edit, diagnostics: store))));
+    await tester.enterText(find.byKey(const Key('mcp_request')), jsonEncode(toolCall('get_scene_summary', {})));
+    await tester.tap(find.text('Send')); await tester.pump();
+    await tester.enterText(find.byKey(const Key('mcp_request')), jsonEncode(toolCall('add_node', {})));
+    await tester.tap(find.text('Send')); await tester.pump();
+    expect(store.entries, hasLength(2));
+    expect(store.okCount, 1);
+    expect(store.errorCount, 1);
+    expect(store.entries.first.source, 'MCP');
+    expect(store.entries.first.codeLabel, 'ok');
+    expect(store.entries.last.source, 'MCP');
+    expect(store.entries.last.ok, isFalse);
+    expect(store.entries.last.codeLabel, 'invalid_params');
+    store.clear();
+    expect(store.entries, isEmpty);
+    expect(store.okCount, 0);
+    expect(store.errorCount, 0);
+    await tester.pumpWidget(const SizedBox());
+    store.dispose();
+    edit.dispose();
+  });
+
+  testWidgets('console fits 360px phone with keyboard inset and short screen', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final edit = SceneEditController()..bindDoc(const SceneDoc(name: 'test', nodes: []));
+    await tester.pumpWidget(MaterialApp(home: MediaQuery(
+      data: const MediaQueryData(size: Size(360, 200), viewInsets: EdgeInsets.only(bottom: 320)),
+      child: Scaffold(body: SceneMcpConsole(controller: edit)),
+    )));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
     edit.dispose();
   });
 
