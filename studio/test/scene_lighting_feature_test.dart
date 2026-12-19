@@ -53,6 +53,19 @@ void main() {
       final safe = SceneShade.shadeColor(color, double.nan, 0.75, 0.5, 5.0);
       expect((safe >> 24) & 0xFF, 0xFF);
     });
+
+    test('degenerate light direction falls back to the default direction', () {
+      const amb = 0.32;
+      final defaultDir = SceneShade.shadeColor(color, 0.45, 0.75, 0.5, amb);
+      final zero = SceneShade.shadeColor(color, 0, 0, 0, amb);
+      final tiny = SceneShade.shadeColor(color, 5e-7, 0, 0, amb);
+      final nan = SceneShade.shadeColor(color, double.nan, 0.75, 0.5, amb);
+      final aboveThreshold = SceneShade.shadeColor(color, 0.001, 0, 0, amb);
+      expect(zero, defaultDir);
+      expect(tiny, defaultDir);
+      expect(nan, defaultDir);
+      expect(aboveThreshold, isNot(defaultDir));
+    });
   });
 
   group('SetSceneLighting command', () {

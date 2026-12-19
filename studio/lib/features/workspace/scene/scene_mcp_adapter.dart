@@ -15,7 +15,7 @@ import 'scene_tool_registry.dart';
 ///   `tools` capability.
 /// * `notifications/initialized` — accepted cleanly; a notification (no `id`)
 ///   produces no response body, per the JSON-RPC notification rule.
-/// * `tools/list` — the eight strict [SceneToolRegistry.toolDefinitions]
+/// * `tools/list` — the nine strict [SceneToolRegistry.toolDefinitions]
 ///   schemas plus the read-only `get_scene_summary` tool.
 /// * `tools/call` — validates `name`/`arguments`, executes atomically via
 ///   [SceneToolRegistry.execute] against the current document, and commits
@@ -105,7 +105,7 @@ class SceneMcpAdapter {
   }
 
   /// Read-only summary tool definition. It is deliberately not registered in
-  /// [SceneToolRegistry], whose eight tools stay exactly as published.
+  /// [SceneToolRegistry], whose nine tools stay exactly as published.
   static const Map<String, Object?> summaryToolDefinition = <String, Object?>{
     'name': summaryToolName,
     'description':
@@ -117,7 +117,7 @@ class SceneMcpAdapter {
     },
   };
 
-  /// Full MCP tool list: the eight strict registry tools in their published
+  /// Full MCP tool list: the nine strict registry tools in their published
   /// order, followed by [summaryToolName].
   static List<Map<String, Object?>> get toolDefinitions =>
       <Map<String, Object?>>[
