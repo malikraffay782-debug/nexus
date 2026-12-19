@@ -95,7 +95,7 @@ void main() {
     expect(store.entries.first.codeLabel, 'ok');
     expect(store.entries.last.source, 'MCP');
     expect(store.entries.last.ok, isFalse);
-    expect(store.entries.last.codeLabel, 'invalid_params');
+    expect(store.entries.last.codeLabel, 'invalid_arguments');
     store.clear();
     expect(store.entries, isEmpty);
     expect(store.okCount, 0);
