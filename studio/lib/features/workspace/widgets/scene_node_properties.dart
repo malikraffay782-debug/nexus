@@ -439,7 +439,7 @@ class SceneNodeProperties extends StatelessWidget {
           // Color hex (validated upstream; invalid input is ignored).
           SizedBox(
             height: 30,
-            child: TextField(
+            child: TextFormField(
               key: ValueKey('colorHex-${node.id}-${node.color}'),
               initialValue:
                   '#${node.color.toRadixString(16).padLeft(8, '0').toUpperCase()}',
@@ -451,7 +451,7 @@ class SceneNodeProperties extends StatelessWidget {
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               ),
-              onSubmitted: onSetColorHex,
+              onFieldSubmitted: onSetColorHex,
             ),
           ),
           // Lighting (scene-level key light + ambient).

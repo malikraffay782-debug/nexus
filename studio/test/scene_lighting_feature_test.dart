@@ -58,7 +58,7 @@ void main() {
   group('SetSceneLighting command', () {
     final doc = const SceneDoc(
       name: 'lit',
-      nodes: [SceneNode(id: 'a', type: 'sprite', name: 'A')],
+      nodes: [SceneNode(id: 'a', type: 'sprite', name: 'A', x: 0, y: 0)],
     );
 
     test('strict JSON round-trip and exact inverse', () {
@@ -129,7 +129,7 @@ void main() {
       c.bindDoc(const SceneDoc(
         name: 's',
         nodes: [
-          SceneNode(id: 'a', type: 'sprite', name: 'A', color: color),
+          SceneNode(id: 'a', type: 'sprite', name: 'A', x: 0, y: 0, color: color),
         ],
       ));
       return c;
@@ -211,14 +211,14 @@ void main() {
           height: 1280,
           nodes: [
             SceneNode(
-                id: 'n1', type: SceneNodeTypes.sprite, name: 'Hero', color: color),
+                id: 'n1', type: SceneNodeTypes.sprite, name: 'Hero', x: 0, y: 0, color: color),
           ],
         );
 
     SceneNode node() => const SceneNode(
           id: 'n1',
           type: SceneNodeTypes.sprite,
-          name: 'Hero',
+          name: 'Hero', x: 0, y: 0,
           color: color,
         );
 
@@ -241,7 +241,7 @@ void main() {
                   onSetType: (_) {},
                   onSetColor: (_) {},
                   onSetMesh: (_) {},
-                  onNudgeSize: ({dw, dh}) {},
+                  onNudgeSize: ({required double dw, required double dh}) {},
                   onRotateDelta: (axis, delta) {},
                   onUpdate: (_) {},
                   doc: doc(),
@@ -273,8 +273,8 @@ void main() {
                     onAddPoint: () {},
                     onRemovePoint: () {},
                     onClearPoints: () {},
-                    onNudge: ({dx, dy, dw, dh}) {},
-                    onNudgePoint: ({dx, dy}) {},
+                    onNudge: ({double dx = 0, double dy = 0, double dw = 0, double dh = 0}) {},
+                    onNudgePoint: ({double dx = 0, double dy = 0}) {},
                     onUpdate: (_) {},
                     onPreferSprite: (_) {},
                     doc: doc(),

@@ -974,7 +974,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       onDelete: _edit.removeSelectedNode,
       onSetType: _edit.setNodeType,
       onSetColor: _edit.setNodeColor,
-      doc: doc,
+      doc: doc!,
       onSetLighting: _edit.setSceneLighting,
       customMeshIds: _assetMeshes,
       onSetMesh: (id) {
@@ -1090,7 +1090,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       onRename: _edit.renameSelected,
       onSetType: _edit.setNodeType,
       onSetColor: _edit.setNodeColor,
-      doc: doc,
+      doc: doc!,
       onSetLighting: _edit.setSceneLighting,
       onSetColorHex: _edit.setNodeColorHex,
       onDelete: _edit.removeSelectedNode,
