@@ -56,9 +56,8 @@ class BundleIssueList extends StatelessWidget {
     if (issues.isEmpty) {
       return const SizedBox.shrink();
     }
-    final shown = issues.length > maxShown
-        ? issues.sublist(0, maxShown)
-        : issues;
+    final shown =
+        issues.length > maxShown ? issues.sublist(0, maxShown) : issues;
     final remaining = issues.length - shown.length;
 
     return Column(

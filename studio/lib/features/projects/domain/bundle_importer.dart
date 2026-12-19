@@ -303,8 +303,9 @@ class BundleImportVerifier {
         }
 
         if (entry.kind == BundleArchiveEntryKind.directory) {
-          final normalizedDir =
-              rawPath.endsWith('/') ? rawPath.substring(0, rawPath.length - 1) : rawPath;
+          final normalizedDir = rawPath.endsWith('/')
+              ? rawPath.substring(0, rawPath.length - 1)
+              : rawPath;
           final pathIssue = BundleValidator.validatePath(normalizedDir);
           if (pathIssue != null) {
             issues.add(BundleImportIssue(
@@ -335,7 +336,8 @@ class BundleImportVerifier {
             issues.add(BundleImportIssue(
               code: BundleImportIssueCode.invalidEntryPath,
               path: rawPath,
-              message: 'Directory entry is not an ancestor of any manifest file',
+              message:
+                  'Directory entry is not an ancestor of any manifest file',
             ));
             continue;
           }
@@ -363,7 +365,8 @@ class BundleImportVerifier {
           continue;
         }
 
-        if (seenDirsLower.contains(lowerPath) || _hasAncestorIn(lowerPath, seenFilesLower)) {
+        if (seenDirsLower.contains(lowerPath) ||
+            _hasAncestorIn(lowerPath, seenFilesLower)) {
           issues.add(BundleImportIssue(
             code: BundleImportIssueCode.invalidEntryPath,
             path: rawPath,

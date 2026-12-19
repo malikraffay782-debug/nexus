@@ -9,7 +9,8 @@ import '../domain/bundle_manifest.dart';
 import '../domain/bundle_sha256.dart';
 import '../domain/project.dart';
 
-typedef StagingWriteHook = Future<void> Function(String relativePath, int bytesWritten);
+typedef StagingWriteHook = Future<void> Function(
+    String relativePath, int bytesWritten);
 typedef StagingNameGenerator = String Function();
 
 class BundleStagedImportResult extends BundleImportResult {
@@ -410,7 +411,8 @@ class BundleStagedImporter {
           return BundleStagedImportResult(issues: issues, manifest: manifest);
         }
 
-        final targetPath = p.joinAll([stagingReal, ...pending.entry.path.split('/')]);
+        final targetPath =
+            p.joinAll([stagingReal, ...pending.entry.path.split('/')]);
         if (!p.isWithin(stagingReal, targetPath)) {
           issues.add(BundleImportIssue(
             code: BundleImportIssueCode.invalidEntryPath,

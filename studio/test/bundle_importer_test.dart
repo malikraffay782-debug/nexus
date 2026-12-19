@@ -39,7 +39,8 @@ void main() {
       );
       expect(
         Sha256Sink.hex(
-          utf8.encode('abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq'),
+          utf8.encode(
+              'abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq'),
         ),
         '248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1',
       );
@@ -87,7 +88,8 @@ void main() {
       final source = InMemoryBundleArchiveSource(const []);
       final result = await BundleImportVerifier.verify(source);
       expect(result.ok, isFalse);
-      expect(result.issues.map((i) => i.code), [BundleImportIssueCode.manifestMissing]);
+      expect(result.issues.map((i) => i.code),
+          [BundleImportIssueCode.manifestMissing]);
     });
 
     test('reports duplicate manifest', () async {
@@ -100,7 +102,8 @@ void main() {
       ]);
       final result = await BundleImportVerifier.verify(source);
       expect(result.ok, isFalse);
-      expect(result.issues.map((i) => i.code), [BundleImportIssueCode.duplicateEntry]);
+      expect(result.issues.map((i) => i.code),
+          [BundleImportIssueCode.duplicateEntry]);
     });
 
     test('reports invalid manifest', () async {
@@ -113,12 +116,14 @@ void main() {
       final result = await BundleImportVerifier.verify(source);
       expect(result.ok, isFalse);
       expect(
-        result.issues.every((i) => i.code == BundleImportIssueCode.manifestInvalid),
+        result.issues
+            .every((i) => i.code == BundleImportIssueCode.manifestInvalid),
         isTrue,
       );
     });
 
-    test('reports missing file, extra file, duplicate and case-variant entries', () async {
+    test('reports missing file, extra file, duplicate and case-variant entries',
+        () async {
       final content = utf8.encode('x');
       final digest = Sha256Sink.hex(content);
       final manifest = _makeManifestJson(
@@ -140,11 +145,16 @@ void main() {
       expect(codes, contains(BundleImportIssueCode.duplicateEntry));
     });
 
-    test('rejects traversal, absolute, backslash, symlink and other entries', () async {
+    test('rejects traversal, absolute, backslash, symlink and other entries',
+        () async {
       final content = utf8.encode('x');
       final manifest = _makeManifestJson(
         files: [
-          {'path': 'src/main.py', 'size': content.length, 'sha256': Sha256Sink.hex(content)},
+          {
+            'path': 'src/main.py',
+            'size': content.length,
+            'sha256': Sha256Sink.hex(content)
+          },
         ],
       );
       final source = InMemoryBundleArchiveSource([
@@ -208,7 +218,11 @@ void main() {
       final bytes = utf8.encode('0123456789');
       final manifest = _makeManifestJson(
         files: [
-          {'path': 'src/main.py', 'size': bytes.length, 'sha256': Sha256Sink.hex(bytes)},
+          {
+            'path': 'src/main.py',
+            'size': bytes.length,
+            'sha256': Sha256Sink.hex(bytes)
+          },
         ],
       );
       final okSource = InMemoryBundleArchiveSource([

@@ -249,7 +249,8 @@ class SceneEditController extends ChangeNotifier {
   /// ambient outside 0..1) is rejected with zero mutation — matching the
   /// command's reject-not-clamp contract. Lighting is scene-level, so no node
   /// selection is required.
-  void setSceneLighting(double lightX, double lightY, double lightZ, double ambient) {
+  void setSceneLighting(
+      double lightX, double lightY, double lightZ, double ambient) {
     final doc = _doc;
     if (doc == null) return;
     if (!lightX.isFinite ||
@@ -384,16 +385,30 @@ class SceneEditController extends ChangeNotifier {
     final current = resolveNode(selectedNodeId ?? '');
     if (current == null) return;
     final updated = fn(current);
-    if (updated.rx != current.rx || updated.ry != current.ry || updated.rz != current.rz) {
-      executeCommand(RotateNode(current.id, updated.rx, updated.ry, updated.rz));
+    if (updated.rx != current.rx ||
+        updated.ry != current.ry ||
+        updated.rz != current.rz) {
+      executeCommand(
+          RotateNode(current.id, updated.rx, updated.ry, updated.rz));
     } else if (updated.gameplayRole != current.gameplayRole) {
       executeCommand(SetNodeRole(current.id, updated.gameplayRole));
     } else {
-      const props = ['name', 'color', 'mesh', 'sprite', 'z', 'zDepth', 'fov', 'near', 'far'];
+      const props = [
+        'name',
+        'color',
+        'mesh',
+        'sprite',
+        'z',
+        'zDepth',
+        'fov',
+        'near',
+        'far'
+      ];
       for (final property in props) {
         final before = _property(current, property);
         final after = _property(updated, property);
-        if (before != after) executeCommand(SetNodeProperty(current.id, property, after));
+        if (before != after)
+          executeCommand(SetNodeProperty(current.id, property, after));
       }
     }
     if (_nameEditNodeId == current.id && updated.name != nameCtrl.text) {
@@ -402,10 +417,17 @@ class SceneEditController extends ChangeNotifier {
   }
 
   Object _property(SceneNode n, String key) => switch (key) {
-    'name' => n.name, 'color' => n.color, 'mesh' => n.mesh, 'sprite' => n.sprite,
-    'z' => n.z, 'zDepth' => n.zDepth, 'fov' => n.fov, 'near' => n.near, 'far' => n.far,
-    _ => throw ArgumentError.value(key),
-  };
+        'name' => n.name,
+        'color' => n.color,
+        'mesh' => n.mesh,
+        'sprite' => n.sprite,
+        'z' => n.z,
+        'zDepth' => n.zDepth,
+        'fov' => n.fov,
+        'near' => n.near,
+        'far' => n.far,
+        _ => throw ArgumentError.value(key),
+      };
 
   bool setNodeRole(String id, SceneGameplayRole role) =>
       executeCommand(SetNodeRole(id, role));
@@ -413,7 +435,8 @@ class SceneEditController extends ChangeNotifier {
   bool setParent(String id, String parentId) =>
       executeCommand(SetParent(id, parentId));
 
-  bool rotateNode(String id, {required double rx, required double ry, required double rz}) =>
+  bool rotateNode(String id,
+          {required double rx, required double ry, required double rz}) =>
       executeCommand(RotateNode(id, rx, ry, rz));
 
   void renameSelected(String name) {
@@ -539,8 +562,10 @@ class SceneEditController extends ChangeNotifier {
     final node = resolveNode(id);
     if (doc == null || node == null || !x.isFinite || !y.isFinite) return;
     final maxX = (doc.width - node.w).clamp(0, doc.width.toDouble()).toDouble();
-    final maxY = (doc.height - node.h).clamp(0, doc.height.toDouble()).toDouble();
-    executeCommand(MoveNode(id, x.clamp(0, maxX).toDouble(), y.clamp(0, maxY).toDouble()));
+    final maxY =
+        (doc.height - node.h).clamp(0, doc.height.toDouble()).toDouble();
+    executeCommand(
+        MoveNode(id, x.clamp(0, maxX).toDouble(), y.clamp(0, maxY).toDouble()));
     selectedNodeId = id;
   }
 
@@ -585,8 +610,14 @@ class SceneEditController extends ChangeNotifier {
         if (y != null) ny = n.y + n.h - 24;
         nh = 24;
       }
-      if (nx < 0) { nw += nx; nx = 0; }
-      if (ny < 0) { nh += ny; ny = 0; }
+      if (nx < 0) {
+        nw += nx;
+        nx = 0;
+      }
+      if (ny < 0) {
+        nh += ny;
+        ny = 0;
+      }
       if (nx + nw > doc.width) nw = doc.width - nx;
       if (ny + nh > doc.height) nh = doc.height - ny;
       final maxW = (doc.width - nx).clamp(0.0, 512.0).toDouble();

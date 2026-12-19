@@ -186,8 +186,7 @@ class SceneStageToolbar extends StatelessWidget {
               Icon(
                 _iconOf(current),
                 size: 18,
-                color:
-                    current == SceneStageMode.soft ? null : scheme.primary,
+                color: current == SceneStageMode.soft ? null : scheme.primary,
               ),
               const SizedBox(width: 4),
               Text(
@@ -213,9 +212,8 @@ class SceneStageToolbar extends StatelessWidget {
           size: 18,
         ),
         visualDensity: VisualDensity.compact,
-        onPressed: (playing || current == SceneStageMode.gpu)
-            ? null
-            : onToggleGrid,
+        onPressed:
+            (playing || current == SceneStageMode.gpu) ? null : onToggleGrid,
       ),
     ];
 

@@ -123,8 +123,8 @@ class SceneStage extends StatelessWidget {
               const pad = 12.0;
               final maxW =
                   (constraints.maxWidth - pad * 2).clamp(40.0, double.infinity);
-              final maxH =
-                  (constraints.maxHeight - pad * 2).clamp(40.0, double.infinity);
+              final maxH = (constraints.maxHeight - pad * 2)
+                  .clamp(40.0, double.infinity);
               // Corrupt / zero scene size must not produce NaN layout or infinite scale.
               final docW = doc.width <= 0 ? 1.0 : doc.width.toDouble();
               final docH = doc.height <= 0 ? 1.0 : doc.height.toDouble();

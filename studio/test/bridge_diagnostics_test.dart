@@ -112,7 +112,8 @@ void main() {
     });
   });
 
-  test('legacy @nexus: lines queued for one project never drain into the next', () {
+  test('legacy @nexus: lines queued for one project never drain into the next',
+      () {
     final editorA = SceneEditController();
     final editorB = SceneEditController();
     final bridge = SceneBridgeController(editor: editorA);
@@ -303,7 +304,8 @@ void main() {
         reason: 'keyboard-shrunk layout must not overflow');
 
     // Scroll through every entry row inside the shrunk viewport.
-    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -300));
+    await tester.drag(
+        find.byType(SingleChildScrollView), const Offset(0, -300));
     await tester.pump();
     expect(tester.takeException(), isNull);
 

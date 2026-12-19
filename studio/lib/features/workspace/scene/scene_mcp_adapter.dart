@@ -92,12 +92,14 @@ class SceneMcpAdapter {
 
   /// Optional live binding; mutations must be committed atomically by this callback.
   final SceneDoc? Function()? documentProvider;
-  final Map<String, Object?> Function(String, Map<String, Object?>)? executeTool;
+  final Map<String, Object?> Function(String, Map<String, Object?>)?
+      executeTool;
 
   SceneDoc? _document;
 
   /// The scene the adapter currently edits, or null when none is bound.
-  SceneDoc? get document => documentProvider != null ? documentProvider!() : _document;
+  SceneDoc? get document =>
+      documentProvider != null ? documentProvider!() : _document;
 
   /// Rebind the scene (for example when the editor loads a new file).
   void setDocument(SceneDoc? document) {
@@ -199,31 +201,30 @@ class SceneMcpAdapter {
 
   Map<String, Object?>? _handle(Object? request) {
     if (request is! Map) {
-      return _error(null, invalidRequest,
-          'invalid request: expected a JSON object', code: 'invalid_request');
+      return _error(
+          null, invalidRequest, 'invalid request: expected a JSON object',
+          code: 'invalid_request');
     }
     if (request.keys.any((key) => key is! String)) {
-      return _error(null, invalidRequest,
-          'invalid request: members must be strings', code: 'invalid_request');
+      return _error(
+          null, invalidRequest, 'invalid request: members must be strings',
+          code: 'invalid_request');
     }
     if (request['jsonrpc'] != jsonrpcVersion) {
-      return _error(
-          null,
-          invalidRequest,
+      return _error(null, invalidRequest,
           'invalid request: jsonrpc must be "$jsonrpcVersion"',
           code: 'invalid_request');
     }
     final Object? method = request['method'];
     if (method is! String) {
-      return _error(null, invalidRequest,
-          'invalid request: method must be a string', code: 'invalid_request');
+      return _error(
+          null, invalidRequest, 'invalid request: method must be a string',
+          code: 'invalid_request');
     }
     final hasId = request.containsKey('id');
     final id = hasId ? request['id'] : null;
     if (hasId && !_isValidId(id)) {
-      return _error(
-          null,
-          invalidRequest,
+      return _error(null, invalidRequest,
           'invalid request: id must be a string, a finite number, or null',
           code: 'invalid_request');
     }
@@ -250,8 +251,9 @@ class SceneMcpAdapter {
     switch (method) {
       case 'initialize':
         if (params != null && params is! Map) {
-          return _error(id, invalidParams,
-              'initialize params must be an object', code: 'invalid_params');
+          return _error(
+              id, invalidParams, 'initialize params must be an object',
+              code: 'invalid_params');
         }
         return _result(id, _initializeResult(params));
       case 'notifications/initialized':
@@ -260,11 +262,11 @@ class SceneMcpAdapter {
         return _result(id, <String, Object?>{});
       case 'tools/list':
         if (params != null && params is! Map) {
-          return _error(id, invalidParams, 'tools/list params must be an object',
+          return _error(
+              id, invalidParams, 'tools/list params must be an object',
               code: 'invalid_params');
         }
-        return _result(
-            id, <String, Object?>{'tools': toolDefinitions});
+        return _result(id, <String, Object?>{'tools': toolDefinitions});
       case 'tools/call':
         return _callTool(request, id);
       default:
@@ -277,7 +279,8 @@ class SceneMcpAdapter {
     var version = defaultProtocolVersion;
     if (params is Map) {
       final requested = params['protocolVersion'];
-      if (requested is String && supportedProtocolVersions.contains(requested)) {
+      if (requested is String &&
+          supportedProtocolVersions.contains(requested)) {
         version = requested;
       }
     }
@@ -300,26 +303,27 @@ class SceneMcpAdapter {
   Map<String, Object?> _callTool(Map request, Object? id) {
     final Object? params = request['params'];
     if (params is! Map) {
-      return _error(
-          id,
-          invalidParams,
+      return _error(id, invalidParams,
           'tools/call requires an object params with name and arguments',
           code: 'invalid_params');
     }
     if (params.keys.any((key) => key is! String)) {
-      return _error(id, invalidParams, 'tools/call params members must be strings',
+      return _error(
+          id, invalidParams, 'tools/call params members must be strings',
           code: 'invalid_params');
     }
     for (final key in params.keys) {
       if (key != 'name' && key != 'arguments') {
-        return _error(id, invalidParams,
-            'unknown tools/call params field: $key', code: 'invalid_params');
+        return _error(
+            id, invalidParams, 'unknown tools/call params field: $key',
+            code: 'invalid_params');
       }
     }
     final Object? name = params['name'];
     if (name is! String || name.isEmpty) {
-      return _error(id, invalidParams,
-          'tools/call requires a non-empty string name', code: 'invalid_params');
+      return _error(
+          id, invalidParams, 'tools/call requires a non-empty string name',
+          code: 'invalid_params');
     }
     final Object? rawArgs = params['arguments'];
     final Map<String, Object?> args;
@@ -329,8 +333,8 @@ class SceneMcpAdapter {
       return _error(id, invalidParams, 'tools/call arguments must be an object',
           code: 'invalid_params');
     } else if (rawArgs.keys.any((key) => key is! String)) {
-      return _error(id, invalidParams,
-          'tools/call arguments members must be strings',
+      return _error(
+          id, invalidParams, 'tools/call arguments members must be strings',
           code: 'invalid_params');
     } else {
       args = Map<String, Object?>.from(rawArgs);
@@ -395,9 +399,7 @@ class SceneMcpAdapter {
   Map<String, Object?> _summaryCall(Object? id, Map<String, Object?> args) {
     if (args.isNotEmpty) {
       final key = args.keys.first;
-      return _error(
-          id,
-          invalidParams,
+      return _error(id, invalidParams,
           'get_scene_summary accepts no arguments (unknown field: $key)',
           code: 'invalid_arguments');
     }

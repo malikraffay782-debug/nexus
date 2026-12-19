@@ -13,6 +13,12 @@ on:
       - 'studio/**'
       - '.github/workflows/flutter-check.yml'
   workflow_dispatch:
+    inputs:
+      fmt_part:
+        description: '0-based part of the format-fix patch to emit on drift (8 annotation chunks per part)'
+        required: false
+        default: '0'
+        type: string
 
 concurrency:
   group: flutter-check-${{ github.ref }}
@@ -73,8 +79,20 @@ jobs:
             git checkout -- lib test
             if [ -s /tmp/fix.b64 ]; then
               split -b 2400 /tmp/fix.b64 /tmp/fmt_
+              # GitHub keeps at most 10 error annotations per step; the drift
+              # title takes one slot, so 8 chunks are emitted per part and
+              # larger patches are fetched with repeated workflow_dispatch
+              # runs using the fmt_part input (the gzip stream is
+              # deterministic, so parts always line up).
+              part=$(printf '%s' "${{ inputs.fmt_part }}" | tr -dc '0-9')
+              part=${part:-0}
+              start=$((part * 8))
+              i=0
               for f in /tmp/fmt_*; do
-                echo "::error title=fmtpatch::$(cat "$f")"
+                if [ "$i" -ge "$start" ] && [ "$i" -lt "$((start + 8))" ]; then
+                  echo "::error title=fmtpatch part=$i::$(cat "$f")"
+                fi
+                i=$((i + 1))
               done
             fi
           fi

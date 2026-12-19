@@ -47,7 +47,8 @@ class _BundleExportSheetState extends ConsumerState<BundleExportSheet> {
     _language = settings.activeLanguage.isNotEmpty
         ? settings.activeLanguage
         : LanguageRegistry.builtIn.first.id;
-    _entryController = TextEditingController(text: settings.entryFor(_language));
+    _entryController =
+        TextEditingController(text: settings.entryFor(_language));
     _packagesController = TextEditingController();
     _fileNameController =
         TextEditingController(text: '${widget.project.id}-bundle.zip');
@@ -233,8 +234,7 @@ class _BundleExportSheetState extends ConsumerState<BundleExportSheet> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: theme.colorScheme.primaryContainer
-                  .withValues(alpha: 0.25),
+              color: theme.colorScheme.primaryContainer.withValues(alpha: 0.25),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Column(

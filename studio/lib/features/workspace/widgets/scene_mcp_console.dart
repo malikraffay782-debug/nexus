@@ -10,7 +10,8 @@ import '../scene/scene_mcp_adapter.dart';
 
 /// An active-only local console. No transport or work survives its disposal.
 class SceneMcpConsole extends StatefulWidget {
-  const SceneMcpConsole({super.key, required this.controller, this.diagnostics});
+  const SceneMcpConsole(
+      {super.key, required this.controller, this.diagnostics});
   final SceneEditController controller;
   final BridgeDiagnosticsStore? diagnostics;
 
@@ -56,8 +57,11 @@ class _SceneMcpConsoleState extends State<SceneMcpConsole> {
 
   void _sample(String method, [String? name]) {
     _input.text = jsonEncode({
-      'jsonrpc': '2.0', 'id': 1, 'method': method,
-      if (name != null) 'params': {'name': name, 'arguments': <String, Object?>{}},
+      'jsonrpc': '2.0',
+      'id': 1,
+      'method': method,
+      if (name != null)
+        'params': {'name': name, 'arguments': <String, Object?>{}},
     });
   }
 
@@ -96,30 +100,40 @@ class _SceneMcpConsoleState extends State<SceneMcpConsole> {
       final decodedRequest = jsonDecode(request);
       if (decodedRequest is Map) {
         final params = decodedRequest['params'];
-        if (params is Map && params['name'] is String) tool = params['name'] as String;
+        if (params is Map && params['name'] is String)
+          tool = params['name'] as String;
       }
       final decodedResponse = jsonDecode(response);
       if (decodedResponse is! Map) return;
       final rpcError = decodedResponse['error'];
       final result = decodedResponse['result'];
-      final structuredError = result is Map && result['structuredContent'] is Map
-          ? (result['structuredContent'] as Map)['error']
-          : null;
+      final structuredError =
+          result is Map && result['structuredContent'] is Map
+              ? (result['structuredContent'] as Map)['error']
+              : null;
       final errorCode = rpcError is Map
-          ? (rpcError['data'] is Map ? (rpcError['data'] as Map)['code'] : rpcError['code'])
+          ? (rpcError['data'] is Map
+              ? (rpcError['data'] as Map)['code']
+              : rpcError['code'])
           : (structuredError is Map ? structuredError['code'] : null);
       final message = rpcError is Map
-          ? (rpcError['data'] is Map ? (rpcError['data'] as Map)['message'] : rpcError['message'])
+          ? (rpcError['data'] is Map
+              ? (rpcError['data'] as Map)['message']
+              : rpcError['message'])
           : (structuredError is Map ? structuredError['message'] : null);
       final payload = <String, Object?>{
         'ok': rpcError == null && !(result is Map && result['isError'] == true),
         if (rpcError != null || (result is Map && result['isError'] == true))
           'error': <String, Object?>{
-            'code': errorCode ?? (result is Map ? result['code'] : null) ?? 'error',
-            'message': message ?? (result is Map ? result['message'] : null) ?? 'MCP call failed',
+            'code':
+                errorCode ?? (result is Map ? result['code'] : null) ?? 'error',
+            'message': message ??
+                (result is Map ? result['message'] : null) ??
+                'MCP call failed',
           },
       };
-      store.record(SceneBridgeToolResult(null, payload, source: 'MCP', toolLabel: tool));
+      store.record(
+          SceneBridgeToolResult(null, payload, source: 'MCP', toolLabel: tool));
     } on FormatException {
       // Invalid JSON cannot be a valid tools/call request; keep transcript only.
     }
@@ -127,10 +141,10 @@ class _SceneMcpConsoleState extends State<SceneMcpConsole> {
 
   /// Truncate oversized payloads so a single exchange stays well under the
   /// transcript cap.
-  String _bound(String value) =>
-      value.length <= (_maxTranscriptChars - 200) ~/ 2
-          ? value
-          : '${value.substring(0, (_maxTranscriptChars - 200) ~/ 2)}\n… (truncated)';
+  String _bound(String value) => value.length <=
+          (_maxTranscriptChars - 200) ~/ 2
+      ? value
+      : '${value.substring(0, (_maxTranscriptChars - 200) ~/ 2)}\n… (truncated)';
 
   /// Append one transcript entry and drop the oldest entries until the
   /// joined transcript fits the cap — the list can never grow unbounded.
@@ -150,17 +164,39 @@ class _SceneMcpConsoleState extends State<SceneMcpConsole> {
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(8),
-        child: SingleChildScrollView(child: Column(children: [
+        child: SingleChildScrollView(
+            child: Column(children: [
           Wrap(spacing: 4, children: [
-            TextButton(onPressed: () => _sample('tools/list'), child: const Text('tools/list')),
-            TextButton(onPressed: () => _sample('tools/call', 'get_scene_summary'), child: const Text('get_scene_summary')),
+            TextButton(
+                onPressed: () => _sample('tools/list'),
+                child: const Text('tools/list')),
+            TextButton(
+                onPressed: () => _sample('tools/call', 'get_scene_summary'),
+                child: const Text('get_scene_summary')),
             TextButton(onPressed: _send, child: const Text('Send')),
-            TextButton(onPressed: () => setState(_entries.clear), child: const Text('Clear')),
-            TextButton(onPressed: transcript.isEmpty ? null : () => Clipboard.setData(ClipboardData(text: transcript)), child: const Text('Copy')),
+            TextButton(
+                onPressed: () => setState(_entries.clear),
+                child: const Text('Clear')),
+            TextButton(
+                onPressed: transcript.isEmpty
+                    ? null
+                    : () => Clipboard.setData(ClipboardData(text: transcript)),
+                child: const Text('Copy')),
           ]),
-          Text('Tools: ${SceneMcpAdapter.toolDefinitions.map((tool) => tool['name']).join(', ')}', maxLines: 3, overflow: TextOverflow.ellipsis),
-          TextField(controller: _input, key: const Key('mcp_request'), maxLength: _maxInputChars, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'JSON-RPC request', counterText: '')),
-          const Align(alignment: Alignment.centerLeft, child: Text('Transcript')),
+          Text(
+              'Tools: ${SceneMcpAdapter.toolDefinitions.map((tool) => tool['name']).join(', ')}',
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis),
+          TextField(
+              controller: _input,
+              key: const Key('mcp_request'),
+              maxLength: _maxInputChars,
+              minLines: 2,
+              maxLines: 4,
+              decoration: const InputDecoration(
+                  labelText: 'JSON-RPC request', counterText: '')),
+          const Align(
+              alignment: Alignment.centerLeft, child: Text('Transcript')),
           SelectableText(transcript, key: const Key('mcp_transcript')),
         ])),
       ),

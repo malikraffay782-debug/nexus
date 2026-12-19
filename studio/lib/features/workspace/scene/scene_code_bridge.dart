@@ -57,7 +57,8 @@ class SceneBridgeToolRequest {
 /// The structured result of a JSON tool line. Legacy bridge commands do not
 /// pass through this queue and retain their original `drain()` behavior.
 class SceneBridgeToolResult {
-  const SceneBridgeToolResult(this.request, this.response, {this.source = 'Python', this.toolLabel});
+  const SceneBridgeToolResult(this.request, this.response,
+      {this.source = 'Python', this.toolLabel});
 
   final SceneBridgeToolRequest? request;
   final Map<String, Object?> response;
@@ -195,9 +196,7 @@ class SceneBridgeParser {
       }
       final rawTool = envelope[toolKey];
       final rawArgs = envelope[argsKey];
-      if (rawTool is! String ||
-          rawTool.trim().isEmpty ||
-          rawArgs is! Map) {
+      if (rawTool is! String || rawTool.trim().isEmpty || rawArgs is! Map) {
         return _toolError(
           'invalid_envelope',
           'tool must be a non-empty string and args must be an object',
@@ -317,8 +316,7 @@ class SceneBridgeParser {
 }
 
 class SceneBridgeController extends ChangeNotifier {
-  SceneBridgeController({SceneEditController? editor})
-      : _sceneEditor = editor;
+  SceneBridgeController({SceneEditController? editor}) : _sceneEditor = editor;
 
   final List<SceneBridgeCommand> _pending = [];
   final List<SceneBridgeToolRequest> _pendingToolRequests = [];
@@ -464,9 +462,7 @@ class SceneBridgeController extends ChangeNotifier {
   /// of mutating the scene that just bound (never silently).
   bool flushToolRequests() {
     final editor = _sceneEditor;
-    if (editor == null ||
-        editor.doc == null ||
-        _pendingToolRequests.isEmpty) {
+    if (editor == null || editor.doc == null || _pendingToolRequests.isEmpty) {
       return false;
     }
     final requests = List<SceneBridgeToolRequest>.of(_pendingToolRequests);
