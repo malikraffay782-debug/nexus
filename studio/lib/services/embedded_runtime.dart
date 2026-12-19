@@ -288,36 +288,18 @@ class EmbeddedRuntime {
     }
   }
 
-  static Future<PackageResult> installPackages(List<String> packages) async {
-    try {
-      final result = await _channel.invokeMethod<Map>('installPackage',
-          {'packages': packages}).timeout(const Duration(minutes: 12));
-      if (result == null) {
-        return PackageResult(
-            success: false, output: '', error: 'Null response');
-      }
-      return PackageResult(
-        success: result['success'] == true,
-        output: result['output'] as String? ?? '',
-        error: result['error'] as String? ?? '',
-      );
-    } on PlatformException catch (e) {
-      return PackageResult(
-          success: false, output: '', error: '${e.code}: ${e.message}');
-    } on TimeoutException {
-      return PackageResult(
-          success: false, output: '', error: 'Install timed out');
-    } catch (e) {
-      return PackageResult(success: false, output: '', error: e.toString());
-    }
-  }
+  static Future<PackageResult> installPackages(List<String> packages) =>
+      _install('installPackage', {'packages': packages},
+          const Duration(minutes: 12), 'Install timed out');
 
-  /// Optional C++17 toolchain (clang++). Does not modify Python.
-  static Future<PackageResult> installCpp() async {
+  static Future<PackageResult> installCpp() => _install('installCpp', null,
+      const Duration(minutes: 15), 'C++17 install timed out');
+
+  static Future<PackageResult> _install(String method, Object? arguments,
+      Duration limit, String timeoutMessage) async {
+    final operation = _channel.invokeMethod<Map>(method, arguments);
     try {
-      final result = await _channel
-          .invokeMethod<Map>('installCpp')
-          .timeout(const Duration(minutes: 15));
+      final result = await operation.timeout(limit);
       if (result == null) {
         return PackageResult(
             success: false, output: '', error: 'Null response');
@@ -332,7 +314,12 @@ class EmbeddedRuntime {
           success: false, output: '', error: '${e.code}: ${e.message}');
     } on TimeoutException {
       return PackageResult(
-          success: false, output: '', error: 'C++17 install timed out');
+        success: false,
+        output: '',
+        error: timeoutMessage,
+        pendingNativeInstall:
+            operation.then<void>((_) {}, onError: (Object _) {}),
+      );
     } catch (e) {
       return PackageResult(success: false, output: '', error: e.toString());
     }
@@ -442,8 +429,13 @@ class PackageResult {
   final bool success;
   final String output;
   final String error;
-  PackageResult(
-      {required this.success, required this.output, required this.error});
+  final Future<void>? pendingNativeInstall;
+  const PackageResult({
+    required this.success,
+    required this.output,
+    required this.error,
+    this.pendingNativeInstall,
+  });
 }
 
 /// Live output chunk emitted by `com.nexus/runtime/output`.
