@@ -64,7 +64,7 @@ class _BundleExportSheetState extends ConsumerState<BundleExportSheet> {
   String? _validateEntry(String? value) {
     final v = value?.trim() ?? '';
     if (v.isEmpty) return 'Entry file is required';
-    if (v.contains('/') || v.contains('\\')) return 'Use a relative path';
+    if (v.startsWith('/') || v.contains('\\')) return 'Use a relative path';
     return null;
   }
 

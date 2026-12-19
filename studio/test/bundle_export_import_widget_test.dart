@@ -152,7 +152,9 @@ void main() {
             ),
             child: SizedBox(
               width: 360,
-              child: BundleIssueList(issues: issues),
+              child: SingleChildScrollView(
+                child: BundleIssueList(issues: issues),
+              ),
             ),
           ),
         ),
