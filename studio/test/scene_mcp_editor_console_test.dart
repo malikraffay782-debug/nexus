@@ -96,6 +96,7 @@ void main() {
     expect(store.entries.last.source, 'MCP');
     expect(store.entries.last.ok, isFalse);
     expect(store.entries.last.codeLabel, 'invalid_arguments');
+    expect(store.entries.last.message, contains('add_node'));
     store.clear();
     expect(store.entries, isEmpty);
     expect(store.okCount, 0);
