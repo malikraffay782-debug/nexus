@@ -250,20 +250,36 @@ class WorkspaceOutputTab extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
+                // Optional meta texts are Flexible + scale-down: at 360 px
+                // with every indicator present (Stop + exit + duration +
+                // both actions) a fixed Row overflows the phone width, so
+                // they shrink instead of pushing the header off-screen.
                 if (state.exitCode != null)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Text(
-                      'exit ${state.exitCode}',
-                      style: mono.copyWith(fontSize: 11, color: scheme.outline),
+                  Flexible(
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'exit ${state.exitCode}',
+                          style:
+                              mono.copyWith(fontSize: 11, color: scheme.outline),
+                        ),
+                      ),
                     ),
                   ),
                 if (dur != null)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Text(
-                      '${dur.inMilliseconds} ms',
-                      style: mono.copyWith(fontSize: 11, color: scheme.outline),
+                  Flexible(
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '${dur.inMilliseconds} ms',
+                          style:
+                              mono.copyWith(fontSize: 11, color: scheme.outline),
+                        ),
+                      ),
                     ),
                   ),
                 if (isBusy)
