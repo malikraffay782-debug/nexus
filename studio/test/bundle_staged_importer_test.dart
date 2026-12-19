@@ -34,7 +34,7 @@ void main() {
     }
   });
 
-  List<String> _leftoverStagingDirs() {
+  List<String> leftoverStagingDirs() {
     return tempRoot
         .listSync(followLinks: false)
         .map((e) => p.basename(e.path))
@@ -76,7 +76,7 @@ void main() {
     final imported = File(p.join(result.destinationPath!, 'src', 'main.py'));
     expect(await imported.exists(), isTrue);
     expect(Sha256Sink.hex(await imported.readAsBytes()), digest);
-    expect(_leftoverStagingDirs(), isEmpty);
+    expect(leftoverStagingDirs(), isEmpty);
   });
 
   test('refuses to overwrite an existing project', () async {
@@ -119,7 +119,7 @@ void main() {
       [BundleImportIssueCode.destinationExists],
     );
     expect(await sentinel.readAsString(), 'do-not-touch');
-    expect(_leftoverStagingDirs(), isEmpty);
+    expect(leftoverStagingDirs(), isEmpty);
   });
 
   test('cleans up staging dir on sha256 mismatch', () async {
@@ -157,7 +157,7 @@ void main() {
       contains(BundleImportIssueCode.sha256Mismatch),
     );
     expect(await Directory(p.join(tempRoot.path, 'bad_hash')).exists(), isFalse);
-    expect(_leftoverStagingDirs(), isEmpty);
+    expect(leftoverStagingDirs(), isEmpty);
   });
 
   test('cleans up staging dir on injected mid-write I/O failure', () async {
@@ -198,6 +198,6 @@ void main() {
       contains(BundleImportIssueCode.publishFailed),
     );
     expect(await Directory(p.join(tempRoot.path, 'io_fail')).exists(), isFalse);
-    expect(_leftoverStagingDirs(), isEmpty);
+    expect(leftoverStagingDirs(), isEmpty);
   });
 }
