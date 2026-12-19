@@ -196,50 +196,47 @@ class ScenePhoneInspector extends StatelessWidget {
                   height: 44,
                   child: Row(
                     children: [
-                      for (final t in SceneNodeTypes.all)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: ChoiceChip(
-                            label:
-                                Text(t, style: const TextStyle(fontSize: 12)),
-                            selected: n.type == t,
-                            onSelected: (_) => onSetType(t),
-                          ),
-                        ),
-                      const SizedBox(width: 4),
                       Expanded(
-                        child: ListView.separated(
+                        child: ListView(
                           scrollDirection: Axis.horizontal,
-                          itemCount: ScenePalette.colors.length,
-                          separatorBuilder: (_, __) => const SizedBox(width: 8),
-                          itemBuilder: (context, i) {
-                            final c = ScenePalette.colors[i];
-                            final sel = n.color == c;
-                            return GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => onSetColor(c),
-                              child: SizedBox(
-                                width: 36,
-                                height: 36,
-                                child: Center(
-                                  child: Container(
-                                    width: 26,
-                                    height: 26,
-                                    decoration: BoxDecoration(
-                                      color: Color(c),
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: sel
-                                            ? scheme.onSurface
-                                            : scheme.outlineVariant,
-                                        width: sel ? 2.4 : 1,
+                          children: [
+                            for (final t in SceneNodeTypes.all)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: ChoiceChip(
+                                  label:
+                                      Text(t, style: const TextStyle(fontSize: 12)),
+                                  selected: n.type == t,
+                                  onSelected: (_) => onSetType(t),
+                                ),
+                              ),
+                            const SizedBox(width: 4),
+                            for (final c in ScenePalette.colors)
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => onSetColor(c),
+                                child: SizedBox(
+                                  width: 36,
+                                  height: 36,
+                                  child: Center(
+                                    child: Container(
+                                      width: 26,
+                                      height: 26,
+                                      decoration: BoxDecoration(
+                                        color: Color(c),
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: n.color == c
+                                              ? scheme.onSurface
+                                              : scheme.outlineVariant,
+                                          width: n.color == c ? 2.4 : 1,
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
-                            );
-                          },
+                          ],
                         ),
                       ),
                       IconButton(
@@ -418,7 +415,10 @@ class ScenePhoneInspector extends StatelessWidget {
                 // Lighting (scene-level key light + ambient).
                 SizedBox(
                   height: 40,
-                  child: Row(
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
+                    runSpacing: 4,
                     children: [
                       const Text('Light', style: TextStyle(fontSize: 12)),
                       IconButton(
@@ -436,7 +436,7 @@ class ScenePhoneInspector extends StatelessWidget {
                             doc.lightX + 0.05, doc.lightY, doc.lightZ, doc.ambient),
                       ),
                       const Text('Amb', style: TextStyle(fontSize: 12)),
-                      Text('\${(doc.ambient * 100).round()}%',
+                      Text('${(doc.ambient * 100).round()}%',
                           style: const TextStyle(fontSize: 12)),
                       IconButton(
                         icon: const Icon(Icons.remove, size: 18),

@@ -99,28 +99,26 @@ class SceneNodeProperties extends StatelessWidget {
 
     Widget lightAxis(
         String label, double value, ValueChanged<double> onChanged) {
-      return Expanded(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(label, style: TextStyle(fontSize: 11, color: scheme.outline)),
-            IconButton(
-              icon: const Icon(Icons.remove, size: 16),
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              onPressed: () => onChanged((value - 0.05).clamp(-4.0, 4.0)),
-            ),
-            Text(value.toStringAsFixed(2), style: const TextStyle(fontSize: 12)),
-            IconButton(
-              icon: const Icon(Icons.add, size: 16),
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              onPressed: () => onChanged((value + 0.05).clamp(-4.0, 4.0)),
-            ),
-          ],
-        ),
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label, style: TextStyle(fontSize: 11, color: scheme.outline)),
+          IconButton(
+            icon: const Icon(Icons.remove, size: 16),
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            onPressed: () => onChanged((value - 0.05).clamp(-4.0, 4.0)),
+          ),
+          Text(value.toStringAsFixed(2), style: const TextStyle(fontSize: 12)),
+          IconButton(
+            icon: const Icon(Icons.add, size: 16),
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            onPressed: () => onChanged((value + 0.05).clamp(-4.0, 4.0)),
+          ),
+        ],
       );
     }
 
@@ -371,7 +369,6 @@ class SceneNodeProperties extends StatelessWidget {
                 () => onUpdate((n) => n.copyWith(rz: n.rz - 15)),
                 () => onUpdate((n) => n.copyWith(rz: n.rz + 15)),
               ),
-              const Expanded(child: SizedBox.shrink()),
             ],
           ),
           if (node.isCamera)
@@ -460,11 +457,13 @@ class SceneNodeProperties extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 4,
                   children: [
                     Text('Light',
                         style: TextStyle(fontSize: 11, color: scheme.outline)),
-                    const SizedBox(width: 6),
                     lightAxis('X', doc.lightX,
                         (v) => onSetLighting(v, doc.lightY, doc.lightZ, doc.ambient)),
                     lightAxis('Y', doc.lightY,
