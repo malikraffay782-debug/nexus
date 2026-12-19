@@ -139,15 +139,22 @@ Status of the items that close that boundary:
    `OfflinePythonScript.kt`) do not consume these yet — they remain on the
    HTTPS + SHA-256 chain until they adopt it (that change lives in
    `core/native/`).
-3. **Guest apt sources are not pinned with `signed-by=`** —
-   **partially closed:** the bootstrap keyring is now audited
-   (`bootstrap-keyring-audit.md`: keys verify the live repo; but
-   `etc/apt/trusted.gpg.d/` ships **empty**, with key material in
-   `share/termux-keyring/`). Still open: `core/native/.../AptSources.kt`
-   emits plain `deb https://…` lines with no `signed-by=`, so on-device
-   runtime verification must be measured on a device/proot; the
-   `AllowUnauthenticated=false` flags keep the fail-closed direction
-   either way.
+3. ~~**Guest apt sources are not pinned with `signed-by=`.**~~ —
+   **closed in code; on-device measurement still pending.**
+   `AptSources.kt` now emits
+   `deb [signed-by=/data/data/com.termux/files/usr/share/termux-keyring/termux-autobuilds.gpg] https://…`
+   for both mirrors, and class-init rejects any source that is not HTTPS
+   *and* not pinned to that exact path (no `[trusted=yes]`, no foreign
+   keyring, no option-position tricks). The pinned file is the
+   single-key ring inside the SHA-256-verified bootstrap
+   (fingerprint `CC72CF8B…CF20C`, identical to
+   `scripts/termux-signing-key.gpg`; both configured mirrors verified
+   GOODsig/VALIDSIG against it on 2026-12-19 — see
+   `bootstrap-keyring-audit.md`). If the file is ever missing, apt fails
+   closed (missing keyring). **Still open:** running `pkg update` on a
+   device/proot to observe the verification succeed end-to-end (no APK
+   builds in this environment); the `AllowUnauthenticated=false` flags
+   keep the fail-closed direction either way.
 4. **The Android host cannot verify OpenPGP on-device today**: no `gpg`
    binary exists there, and an audited Android OpenPGP library would be a
    new dependency. The host installers remain HTTPS + SHA-256 chained
@@ -167,8 +174,12 @@ Status of the items that close that boundary:
 5. Runtime teardown / reset API
 6. ~~Pin the Termux archive signing key~~ — done (`scripts/termux-signing-key.gpg`,
    fingerprint-pinned by test); ~~fetch and verify `InRelease` in the host
-   fetch flow~~ — done for scripts (`scripts/fetch-inrelease.sh`); remaining:
-   adopt it in the Kotlin host installers and add `signed-by=` to the
-   guest apt sources
+   fetch flow~~ — done for scripts (`scripts/fetch-inrelease.sh` +
+   `scripts/fetch-packages.sh`); ~~add `signed-by=` to the guest apt
+   sources~~ — done (`AptSources.kt` pins
+   `share/termux-keyring/termux-autobuilds.gpg`, tests enforce it);
+   remaining: adopt the authenticated index chain in the Kotlin host
+   installers (Python/Cpp/OfflinePython) and measure `pkg update`
+   verification on a device
 
 Until those land, treat this as a **developer power tool**, not a multi-tenant sandbox.
