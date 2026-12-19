@@ -157,6 +157,8 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       _gpuAutoStarted = false;
       _service = SceneService(widget.projectPath);
       _selected = null;
+      // Project switch: queued requests belong to the old project.
+      widget.bridge?.advanceEpoch();
       _edit.bindDoc(null);
       _reload();
     }
@@ -556,16 +558,27 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     }
   }
 
+  /// Monotonic load generation: every `_select`/`_reload` takes a new one,
+  /// and a continuation only applies its result (setState, unlock, bindDoc)
+  /// while it still owns the latest generation. A superseded load therefore
+  /// can never bind its stale document over a newer selection.
+  int _loadGeneration = 0;
+
   Future<void> _reload() async {
     // Real file IO below can resume after this State was disposed (scene
     // create / reload in flight): never call setState after dispose.
     if (!mounted) return;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    final load = ++_loadGeneration;
+    // Gate tool mutations for the whole load: applying them to the outgoing
+    // document would be silently wiped by the bindDoc below.
+    _edit.mutationLocked = true;
     try {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
       final list = await _service.listScenes();
+      if (load != _loadGeneration || !mounted) return;
       String? sel = _selected;
       SceneDoc? doc = _doc;
       if (list.isEmpty) {
@@ -577,13 +590,16 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       } else {
         doc = await _service.load(sel);
       }
-      if (!mounted) return;
+      if (load != _loadGeneration || !mounted) return;
       _stopPlayLoop();
       setState(() {
         _files = list;
         _selected = sel;
         _loading = false;
       });
+      // Release the gate before bindDoc: its notification flushes the
+      // bridge queue, which must see an unlocked editor.
+      _edit.mutationLocked = false;
       _edit.bindDoc(doc);
       _preferSprites(doc);
       _preferMeshes(doc);
@@ -599,11 +615,15 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
         unawaited(_enableGpu());
       }
     } catch (e) {
-      if (!mounted) return;
+      if (load != _loadGeneration || !mounted) return;
       setState(() {
         _error = e.toString();
         _loading = false;
       });
+    } finally {
+      // Only the newest load owns the gate; a superseded load must not
+      // release it out from under the active one.
+      if (load == _loadGeneration) _edit.mutationLocked = false;
     }
   }
 
@@ -614,26 +634,39 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     }
     // Stop preview before swapping doc — same as _reload.
     _stopPlayLoop();
-    setState(() {
-      _selected = name;
-      _error = null;
-      _loading = true;
-    });
+    final load = ++_loadGeneration;
+    // Scene switch: requests queued under the previous scene's epoch must
+    // never flush into the scene that is about to bind.
+    widget.bridge?.advanceEpoch();
+    // Gate tool mutations for the whole load (see _reload).
+    _edit.mutationLocked = true;
     try {
+      setState(() {
+        _selected = name;
+        _error = null;
+        _loading = true;
+      });
       final doc = await _service.load(name);
-      if (!mounted) return;
+      if (load != _loadGeneration || !mounted) return;
       setState(() {
         _loading = false;
       });
+      // Release the gate before bindDoc: its notification flushes the
+      // bridge queue, which must see an unlocked editor.
+      _edit.mutationLocked = false;
       _edit.bindDoc(doc);
       _preferSprites(doc);
       _preferMeshes(doc);
     } catch (e) {
-      if (!mounted) return;
+      if (load != _loadGeneration || !mounted) return;
       setState(() {
         _error = e.toString();
         _loading = false;
       });
+    } finally {
+      // Only the newest load owns the gate; a superseded load must not
+      // release it out from under the active one.
+      if (load == _loadGeneration) _edit.mutationLocked = false;
     }
   }
 

@@ -36,14 +36,21 @@ class SceneBridgeCommand {
 
 /// A validated JSON scene-tool request extracted from an `@nexus:cmd` line.
 class SceneBridgeToolRequest {
-  const SceneBridgeToolRequest(this.toolName, this.args);
+  const SceneBridgeToolRequest(this.toolName, this.args, {this.epoch = 0});
 
   final String toolName;
   final Map<String, Object?> args;
 
+  /// The bridge epoch this request was ingested under. A queued request only
+  /// executes while the controller's epoch still matches (see
+  /// [SceneBridgeController.flushToolRequests]), so it can never mutate a
+  /// scene it was not produced for.
+  final int epoch;
+
   Map<String, Object?> toJson() => <String, Object?>{
         'tool': toolName,
         'args': args,
+        'epoch': epoch,
       };
 }
 
@@ -292,6 +299,11 @@ class SceneBridgeController extends ChangeNotifier {
   final List<SceneBridgeToolResult> _pendingToolResults = [];
   SceneEditController? _sceneEditor;
 
+  /// Queue epoch: bumped on project switch, scene switch, and explicit
+  /// output reset. Tool requests are tagged at ingest and only flushed while
+  /// the epoch still matches (see [flushToolRequests]).
+  int _epoch = 0;
+
   /// A trailing line that has not seen its `\n` yet. Commands can be split
   /// across native stdout flushes (4 KB / 33 ms batches), so the incomplete
   /// tail is held here until the rest arrives instead of being parsed (and
@@ -348,9 +360,31 @@ class SceneBridgeController extends ChangeNotifier {
 
   List<SceneBridgeToolResult> drainToolResponses() => drainToolResults();
 
+  /// Current queue epoch. Requests are tagged with it at ingest and only
+  /// flush while it still matches, so a queued request can never apply to a
+  /// scene it was not produced for.
+  int get epoch => _epoch;
+
+  /// Advance the queue epoch: queued requests tagged with an older epoch are
+  /// dropped (with a structured `stale_epoch` result) instead of mutating the
+  /// scene that binds next. Called on project switch, scene switch, and
+  /// explicit output reset ([resetOutputCursor]).
+  void advanceEpoch() {
+    _epoch++;
+  }
+
   /// Bind the editor that owns the current document and undo/redo history.
   /// Queued requests are flushed when a document is available.
   void bindSceneEditor(SceneEditController? editor) {
+    // A different, previously bound editor means the scene tab was recreated
+    // for another project (the tab is keyed by project path, so the new
+    // tab's initState binds before the old tab's dispose unbinds). Requests
+    // queued for the old project must not flush into the new one.
+    if (editor != null &&
+        _sceneEditor != null &&
+        !identical(_sceneEditor, editor)) {
+      _epoch++;
+    }
     _sceneEditor = editor;
     if (flushToolRequests()) notifyListeners();
   }
@@ -361,7 +395,10 @@ class SceneBridgeController extends ChangeNotifier {
 
   /// Execute queued tool requests against the bound editor. Requests remain
   /// queued when no editor/document is available, so loading a scene cannot
-  /// cause a malformed or stale command to be applied accidentally.
+  /// cause a malformed or stale command to be applied accidentally. Once a
+  /// document is bound every queued request is consumed: requests from an
+  /// older epoch are dropped with a structured `stale_epoch` error instead
+  /// of mutating the scene that just bound (never silently).
   bool flushToolRequests() {
     final editor = _sceneEditor;
     if (editor == null ||
@@ -371,20 +408,46 @@ class SceneBridgeController extends ChangeNotifier {
     }
     final requests = List<SceneBridgeToolRequest>.of(_pendingToolRequests);
     _pendingToolRequests.clear();
+    var applied = 0;
+    var dropped = 0;
     for (final request in requests) {
       late final Map<String, Object?> response;
-      try {
-        response = editor.executeTool(request.toolName, request.args);
-      } catch (e) {
-        response = SceneToolRegistry.errorResponse(e);
+      if (request.epoch != _epoch) {
+        // Queued under a previous project/scene epoch — never execute it
+        // against the document that bound later.
+        response = SceneToolRegistry.errorResponse(
+          SceneCommandError(
+            'stale_epoch',
+            'dropped: queued in epoch ${request.epoch}, '
+                'current epoch is $_epoch',
+          ),
+        );
+        dropped++;
+      } else {
+        try {
+          response = editor.executeTool(request.toolName, request.args);
+          applied++;
+        } catch (e) {
+          response = SceneToolRegistry.errorResponse(e);
+          applied++;
+        }
       }
       _pendingToolResults.add(SceneBridgeToolResult(request, response));
     }
-    return true;
+    if (dropped > 0) {
+      // Bounded diagnostic: one line per flush, regardless of queue length.
+      debugPrint(
+        'SceneBridge: dropped $dropped stale tool request(s) at epoch $_epoch',
+      );
+    }
+    return applied > 0 || dropped > 0;
   }
 
   /// Start of a new run: drop any partial line and any queued commands.
   void resetOutputCursor() {
+    // A new run is a new epoch: anything still queued belongs to output the
+    // caller has explicitly discarded.
+    _epoch++;
     _carry.clear();
     _pending.clear();
     _pendingToolRequests.clear();
@@ -430,7 +493,11 @@ class SceneBridgeController extends ChangeNotifier {
         changed = true;
       }
       if (tool != null) {
-        _pendingToolRequests.add(tool);
+        // Tag with the current epoch so a later scene/project bind drops
+        // (never applies) requests that were produced for another scene.
+        _pendingToolRequests.add(
+          SceneBridgeToolRequest(tool.toolName, tool.args, epoch: _epoch),
+        );
         changed = true;
       }
       if (error != null) {
