@@ -63,9 +63,22 @@ jobs:
           rc=$?
           tail -80 test.log
           if [ $rc -ne 0 ]; then
-            echo "::error title=flutter test failed::$(grep -E 'failed|Error|overflowed|RenderFlex|RenderParagraph|BoxConstraints|Exception|tried to lay out|Incorrect|Horizontal viewport|Vertical viewport' test.log | head -25 | tr '\n' '|' | cut -c1-3500)"
+            {
+              echo "===== OVERFLOW CONTEXT ====="
+              grep -n -A 60 "overflowed by" test.log | head -160
+              echo "===== END ====="
+            } > overflow.txt 2>&1
+            echo "::error title=flutter test failed::$(grep -E 'overflowed by|RenderFlex|The following|RenderParagraph|BundleIssueList|_IssueRow|Chip|Expanded|Text\(' test.log | head -40 | tr '\n' '|' | cut -c1-3500)"
           fi
           exit $rc
+
+      - name: upload overflow log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: overflow-log
+          path: studio/overflow.txt
+          if-no-files-found: ignore
 
       - name: python projection golden
         run: python3 test/python/test_projection_golden.py -v
