@@ -68,7 +68,7 @@ jobs:
               grep -n -A 60 "overflowed by" test.log | head -160
               echo "===== END ====="
             } > overflow.txt 2>&1
-            echo "::error title=flutter test failed::$(grep -E 'overflowed by|RenderFlex|The following|RenderParagraph|BundleIssueList|_IssueRow|Chip|Expanded|Text\(' test.log | head -40 | tr '\n' '|' | cut -c1-3500)"
+            echo "::error title=flutter test failed::$(grep -nE 'overflowed by|creator:|size: Size|constraints: BoxConstraints|BundleIssueList|_IssueRow|Chip\(|Expanded\(|Text\(' test.log | head -50 | tr '\n' '|' | cut -c1-3500)"
           fi
           exit $rc
 
