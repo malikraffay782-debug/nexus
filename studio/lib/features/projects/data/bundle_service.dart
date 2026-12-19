@@ -257,7 +257,7 @@ class MethodChannelBundleService implements BundleService {
 
   BundleOperationResult _ioError(String message) => BundleOperationResult(
         ok: false,
-        issues: const [
+        issues: [
           BundleImportIssue(
             code: BundleImportIssueCode.ioError,
             path: '',

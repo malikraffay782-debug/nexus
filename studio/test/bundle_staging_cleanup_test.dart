@@ -1,7 +1,13 @@
 import 'dart:io';
 
+import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/projects/data/bundle_staging_cleanup.dart';
-import 'package:test/test.dart';
+
+// Directory has no cross-platform setLastModified, so on the (Linux) CI runner
+// we use `touch -d` to backdate a directory's modification time.
+Future<void> _backdate(String path, DateTime when) async {
+  await Process.run('touch', ['-d', when.toIso8601String(), path]);
+}
 
 void main() {
   late Directory root;
@@ -18,9 +24,7 @@ void main() {
 
   Future<Directory> makeDir(String name, Duration age) async {
     final dir = await Directory.fromUri(root.uri.resolve(name)).create();
-    await dir.setLastModified(
-      DateTime(2024, 6, 1, 12, 0, 0).subtract(age),
-    );
+    await _backdate(dir.path, fixedNow.subtract(age));
     return dir;
   }
 
@@ -29,7 +33,7 @@ void main() {
     return file.writeAsString('x');
   }
 
-  const fixedNow = DateTime(2024, 6, 1, 12, 0, 0);
+  final fixedNow = DateTime(2024, 6, 1, 12, 0, 0);
 
   test('deletes an old .import-staging- directory', () async {
     await makeDir('.import-staging-old', const Duration(minutes: 10));

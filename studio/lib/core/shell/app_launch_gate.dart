@@ -37,9 +37,9 @@ class _AppLaunchGateState extends ConsumerState<AppLaunchGate> {
         .read(projectRepositoryProvider)
         .rootPath()
         .then((root) => cleanup.cleanup(root))
-        .catchError((_) {
-      // Best-effort: never surface or block on cleanup failures.
-    });
+        .catchError((_) => const OrphanStagingCleanupResult(
+              errors: ['staging cleanup failed'],
+            ));
   }
 
   @override

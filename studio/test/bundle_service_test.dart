@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/projects/data/bundle_service.dart';
+import 'package:nexus_studio/features/projects/domain/bundle_importer.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
