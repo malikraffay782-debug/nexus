@@ -242,6 +242,22 @@ class SceneToolRegistry {
         },
       },
     },
+    <String, Object?>{
+      'name': 'set_scene_lighting',
+      'description':
+          'Set the scene key-light direction (lightX/lightY/lightZ, finite) and ambient term (0..1).',
+      'inputSchema': <String, Object?>{
+        'type': 'object',
+        'additionalProperties': false,
+        'required': <String>['lightX', 'lightY', 'lightZ', 'ambient'],
+        'properties': <String, Object?>{
+          'lightX': _numberSchema,
+          'lightY': _numberSchema,
+          'lightZ': _numberSchema,
+          'ambient': <String, Object?>{'type': 'number', 'minimum': 0, 'maximum': 1},
+        },
+      },
+    },
   ];
 
   /// Alias intended for adapters that call the definitions simply `tools`.
@@ -258,6 +274,7 @@ class SceneToolRegistry {
     'set_node_role': 'setNodeRole',
     'set_parent': 'setParent',
     'set_node_property': 'setNodeProperty',
+    'set_scene_lighting': 'setSceneLighting',
   };
 
   /// Map either the public snake_case tool name or the existing camelCase

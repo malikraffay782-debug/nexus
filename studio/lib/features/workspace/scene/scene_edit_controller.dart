@@ -244,6 +244,51 @@ class SceneEditController extends ChangeNotifier {
     updateSelectedNode((n) => n.copyWith(color: argb));
   }
 
+  /// Set the scene key-light direction and ambient via the undoable
+  /// [SetSceneLighting] command. Invalid input (non-finite components or
+  /// ambient outside 0..1) is rejected with zero mutation — matching the
+  /// command's reject-not-clamp contract. Lighting is scene-level, so no node
+  /// selection is required.
+  void setSceneLighting(double lightX, double lightY, double lightZ, double ambient) {
+    final doc = _doc;
+    if (doc == null) return;
+    if (!lightX.isFinite ||
+        !lightY.isFinite ||
+        !lightZ.isFinite ||
+        !ambient.isFinite ||
+        ambient < 0 ||
+        ambient > 1) {
+      return;
+    }
+    executeCommand(SetSceneLighting(lightX, lightY, lightZ, ambient));
+  }
+
+  /// Apply a hex colour to the selected node. Accepts `#RRGGBB`, `#AARRGGBB`,
+  /// or the bare forms; invalid input is a no-op (structured error, no mutation)
+  /// so a typo never crashes the editor.
+  void setNodeColorHex(String hex) {
+    final parsed = _parseHexColor(hex);
+    if (parsed == null) return;
+    setNodeColor(parsed);
+  }
+
+  static int? _parseHexColor(String hex) {
+    var s = hex.trim();
+    if (s.isEmpty) return null;
+    if (s.startsWith('#')) s = s.substring(1);
+    if (s.length == 6) {
+      final v = int.tryParse(s, radix: 16);
+      if (v == null) return null;
+      return 0xFF000000 | v;
+    }
+    if (s.length == 8) {
+      final v = int.tryParse(s, radix: 16);
+      if (v == null) return null;
+      return v & 0xFFFFFFFF;
+    }
+    return null;
+  }
+
   void toggleGrid() {
     final doc = _doc;
     if (doc == null) return;

@@ -70,6 +70,8 @@ class ScenePhoneInspector extends StatelessWidget {
     required this.onNudgeSize,
     required this.onRotateDelta,
     required this.onUpdate,
+    required this.doc,
+    required this.onSetLighting,
   });
 
   final ColorScheme scheme;
@@ -80,6 +82,13 @@ class ScenePhoneInspector extends StatelessWidget {
   final VoidCallback onDelete;
   final ValueChanged<String> onSetType;
   final ValueChanged<int> onSetColor;
+
+  /// Scene document, needed for scene-level lighting controls.
+  final SceneDoc doc;
+
+  /// Set the scene key-light direction + ambient (scene-level, not per-node).
+  final void Function(double lightX, double lightY, double lightZ, double ambient)
+      onSetLighting;
 
   /// Mesh id from [SceneMeshes] (empty string = none). Sprites only.
   final ValueChanged<String> onSetMesh;
@@ -106,65 +115,79 @@ class ScenePhoneInspector extends StatelessWidget {
           height: inspectorH,
           child: Padding(
             padding: EdgeInsets.fromLTRB(12, screenH < 420 ? 4 : 8, 8, 6),
-            child: Column(
-              children: [
-                Row(
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        n.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      '${n.x.round()},${n.y.round()} · ${n.w.round()}×${n.h.round()}',
-                      style: TextStyle(fontSize: 12, color: scheme.outline),
-                    ),
-                    if (n.type != SceneNodeTypes.camera) ...[
-                      const SizedBox(width: 4),
-                      FilledButton.tonal(
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 40),
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          tapTargetSize: MaterialTapTargetSize.padded,
-                        ),
-                        onPressed: n.hasPoints
-                            ? () {
-                                FocusScope.of(context).unfocus();
-                                onBeginPointsEdit();
-                              }
-                            : () {
-                                FocusScope.of(context).unfocus();
-                                onEnablePoints();
-                              },
-                        child: Text(
-                          n.hasPoints ? 'Points' : 'Edit points',
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                      ),
-                      if (n.hasPoints)
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(0, 40),
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            n.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                          onPressed: onClearPoints,
-                          child: const Text('Rect',
-                              style: TextStyle(fontSize: 13)),
                         ),
-                    ],
-                    IconButton(
-                      tooltip: 'Delete',
-                      icon: Icon(Icons.delete_outline,
-                          size: 22, color: scheme.error),
-                      constraints:
-                          const BoxConstraints(minWidth: 44, minHeight: 44),
-                      onPressed: onDelete,
+                        const SizedBox(width: 6),
+                        Text(
+                          '${n.x.round()},${n.y.round()} · ${n.w.round()}×${n.h.round()}',
+                          style: TextStyle(fontSize: 12, color: scheme.outline),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        if (n.type != SceneNodeTypes.camera) ...[
+                          FilledButton.tonal(
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 40),
+                              padding: const EdgeInsets.symmetric(horizontal: 12),
+                              tapTargetSize: MaterialTapTargetSize.padded,
+                            ),
+                            onPressed: n.hasPoints
+                                ? () {
+                                    FocusScope.of(context).unfocus();
+                                    onBeginPointsEdit();
+                                  }
+                                : () {
+                                    FocusScope.of(context).unfocus();
+                                    onEnablePoints();
+                                  },
+                            child: Text(
+                              n.hasPoints ? 'Points' : 'Edit points',
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ),
+                          if (n.hasPoints)
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(0, 40),
+                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                              ),
+                              onPressed: onClearPoints,
+                              child: const Text('Rect',
+                                  style: TextStyle(fontSize: 13)),
+                            ),
+                        ],
+                        IconButton(
+                          tooltip: 'Delete',
+                          icon: Icon(Icons.delete_outline,
+                              size: 22, color: scheme.error),
+                          constraints:
+                              const BoxConstraints(minWidth: 44, minHeight: 44),
+                          onPressed: onDelete,
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -173,50 +196,47 @@ class ScenePhoneInspector extends StatelessWidget {
                   height: 44,
                   child: Row(
                     children: [
-                      for (final t in SceneNodeTypes.all)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: ChoiceChip(
-                            label:
-                                Text(t, style: const TextStyle(fontSize: 12)),
-                            selected: n.type == t,
-                            onSelected: (_) => onSetType(t),
-                          ),
-                        ),
-                      const SizedBox(width: 4),
                       Expanded(
-                        child: ListView.separated(
+                        child: ListView(
                           scrollDirection: Axis.horizontal,
-                          itemCount: ScenePalette.colors.length,
-                          separatorBuilder: (_, __) => const SizedBox(width: 8),
-                          itemBuilder: (context, i) {
-                            final c = ScenePalette.colors[i];
-                            final sel = n.color == c;
-                            return GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => onSetColor(c),
-                              child: SizedBox(
-                                width: 36,
-                                height: 36,
-                                child: Center(
-                                  child: Container(
-                                    width: 26,
-                                    height: 26,
-                                    decoration: BoxDecoration(
-                                      color: Color(c),
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: sel
-                                            ? scheme.onSurface
-                                            : scheme.outlineVariant,
-                                        width: sel ? 2.4 : 1,
+                          children: [
+                            for (final t in SceneNodeTypes.all)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: ChoiceChip(
+                                  label:
+                                      Text(t, style: const TextStyle(fontSize: 12)),
+                                  selected: n.type == t,
+                                  onSelected: (_) => onSetType(t),
+                                ),
+                              ),
+                            const SizedBox(width: 4),
+                            for (final c in ScenePalette.colors)
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => onSetColor(c),
+                                child: SizedBox(
+                                  width: 36,
+                                  height: 36,
+                                  child: Center(
+                                    child: Container(
+                                      width: 26,
+                                      height: 26,
+                                      decoration: BoxDecoration(
+                                        color: Color(c),
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: n.color == c
+                                              ? scheme.onSurface
+                                              : scheme.outlineVariant,
+                                          width: n.color == c ? 2.4 : 1,
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
-                            );
-                          },
+                          ],
                         ),
                       ),
                       IconButton(
@@ -392,8 +412,58 @@ class ScenePhoneInspector extends StatelessWidget {
                     ],
                   ),
                 ),
+                // Lighting (scene-level key light + ambient).
+                SizedBox(
+                  height: 40,
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      const Text('Light', style: TextStyle(fontSize: 12)),
+                      IconButton(
+                        icon: const Icon(Icons.remove, size: 18),
+                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                        padding: EdgeInsets.zero,
+                        onPressed: () => onSetLighting(
+                            doc.lightX - 0.05, doc.lightY, doc.lightZ, doc.ambient),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.add, size: 18),
+                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                        padding: EdgeInsets.zero,
+                        onPressed: () => onSetLighting(
+                            doc.lightX + 0.05, doc.lightY, doc.lightZ, doc.ambient),
+                      ),
+                      const Text('Amb', style: TextStyle(fontSize: 12)),
+                      Text('${(doc.ambient * 100).round()}%',
+                          style: const TextStyle(fontSize: 12)),
+                      IconButton(
+                        icon: const Icon(Icons.remove, size: 18),
+                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                        padding: EdgeInsets.zero,
+                        onPressed: () => onSetLighting(
+                            doc.lightX,
+                            doc.lightY,
+                            doc.lightZ,
+                            (doc.ambient - 0.05).clamp(0.0, 1.0)),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.add, size: 18),
+                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                        padding: EdgeInsets.zero,
+                        onPressed: () => onSetLighting(
+                            doc.lightX,
+                            doc.lightY,
+                            doc.lightZ,
+                            (doc.ambient + 0.05).clamp(0.0, 1.0)),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
+          ),
           ),
         ),
       ),

@@ -27,6 +27,9 @@ class SceneNodeProperties extends StatelessWidget {
     required this.onUpdate,
     required this.onPreferSprite,
     this.onPreferMesh,
+    required this.doc,
+    required this.onSetLighting,
+    required this.onSetColorHex,
   });
 
   final ColorScheme scheme;
@@ -54,6 +57,16 @@ class SceneNodeProperties extends StatelessWidget {
 
   /// Prefetch custom mesh JSON when user picks a non-built-in id.
   final ValueChanged<String>? onPreferMesh;
+
+  /// Scene document, needed for the scene-level lighting controls.
+  final SceneDoc doc;
+
+  /// Set the scene key-light direction + ambient (scene-level, not per-node).
+  final void Function(double lightX, double lightY, double lightZ, double ambient)
+      onSetLighting;
+
+  /// Apply a validated hex colour to the selected node.
+  final ValueChanged<String> onSetColorHex;
 
   @override
   Widget build(BuildContext context) {
@@ -84,6 +97,31 @@ class SceneNodeProperties extends StatelessWidget {
       );
     }
 
+    Widget lightAxis(
+        String label, double value, ValueChanged<double> onChanged) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label, style: TextStyle(fontSize: 11, color: scheme.outline)),
+          IconButton(
+            icon: const Icon(Icons.remove, size: 16),
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            onPressed: () => onChanged((value - 0.05).clamp(-4.0, 4.0)),
+          ),
+          Text(value.toStringAsFixed(2), style: const TextStyle(fontSize: 12)),
+          IconButton(
+            icon: const Icon(Icons.add, size: 16),
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            onPressed: () => onChanged((value + 0.05).clamp(-4.0, 4.0)),
+          ),
+        ],
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(6, 1, 4, 1),
       child: Column(
@@ -106,20 +144,19 @@ class SceneNodeProperties extends StatelessWidget {
             },
           ),
           const SizedBox(height: 2),
-          Row(
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 4,
+            runSpacing: 4,
             children: [
               for (final t in SceneNodeTypes.all)
-                Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: ChoiceChip(
-                    label: Text(t, style: const TextStyle(fontSize: 11)),
-                    selected: node.type == t,
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    onSelected: (_) => onSetType(t),
-                  ),
+                ChoiceChip(
+                  label: Text(t, style: const TextStyle(fontSize: 11)),
+                  selected: node.type == t,
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  onSelected: (_) => onSetType(t),
                 ),
-              const Spacer(),
               IconButton(
                 tooltip: 'Remove node',
                 icon: Icon(Icons.delete_outline, size: 18, color: scheme.error),
@@ -171,13 +208,15 @@ class SceneNodeProperties extends StatelessWidget {
           if (node.type != SceneNodeTypes.camera)
             Padding(
               padding: const EdgeInsets.only(bottom: 0),
-              child: Row(
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 6,
+                runSpacing: 4,
                 children: [
                   Text(
                     node.hasPoints ? 'Points' : 'Rect',
                     style: TextStyle(fontSize: 11, color: scheme.outline),
                   ),
-                  const SizedBox(width: 6),
                   if (!node.hasPoints)
                     TextButton(
                       style: TextButton.styleFrom(
@@ -213,7 +252,6 @@ class SceneNodeProperties extends StatelessWidget {
                           const BoxConstraints(minWidth: 30, minHeight: 30),
                       onPressed: node.points!.length > 3 ? onRemovePoint : null,
                     ),
-                    const Spacer(),
                     TextButton(
                       style: TextButton.styleFrom(
                         visualDensity: VisualDensity.compact,
@@ -331,7 +369,6 @@ class SceneNodeProperties extends StatelessWidget {
                 () => onUpdate((n) => n.copyWith(rz: n.rz - 15)),
                 () => onUpdate((n) => n.copyWith(rz: n.rz + 15)),
               ),
-              const Expanded(child: SizedBox.shrink()),
             ],
           ),
           if (node.isCamera)
@@ -394,6 +431,75 @@ class SceneNodeProperties extends StatelessWidget {
                   ),
                 );
               },
+            ),
+          ),
+          // Color hex (validated upstream; invalid input is ignored).
+          SizedBox(
+            height: 30,
+            child: TextFormField(
+              key: ValueKey('colorHex-${node.id}-${node.color}'),
+              initialValue:
+                  '#${node.color.toRadixString(16).padLeft(8, '0').toUpperCase()}',
+              style: const TextStyle(fontSize: 11),
+              decoration: InputDecoration(
+                isDense: true,
+                labelText: 'Hex',
+                border: const OutlineInputBorder(),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              ),
+              onFieldSubmitted: onSetColorHex,
+            ),
+          ),
+          // Lighting (scene-level key light + ambient).
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    Text('Light',
+                        style: TextStyle(fontSize: 11, color: scheme.outline)),
+                    lightAxis('X', doc.lightX,
+                        (v) => onSetLighting(v, doc.lightY, doc.lightZ, doc.ambient)),
+                    lightAxis('Y', doc.lightY,
+                        (v) => onSetLighting(doc.lightX, v, doc.lightZ, doc.ambient)),
+                    lightAxis('Z', doc.lightZ,
+                        (v) => onSetLighting(doc.lightX, doc.lightY, v, doc.ambient)),
+                  ],
+                ),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    Text('Amb',
+                        style: TextStyle(fontSize: 11, color: scheme.outline)),
+                    IconButton(
+                      icon: const Icon(Icons.remove, size: 16),
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                      onPressed: () => onSetLighting(doc.lightX, doc.lightY, doc.lightZ,
+                          (doc.ambient - 0.05).clamp(0.0, 1.0)),
+                    ),
+                    Text('${(doc.ambient * 100).round()}%',
+                        style: const TextStyle(fontSize: 12)),
+                    IconButton(
+                      icon: const Icon(Icons.add, size: 16),
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                      onPressed: () => onSetLighting(doc.lightX, doc.lightY, doc.lightZ,
+                          (doc.ambient + 0.05).clamp(0.0, 1.0)),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
           // Mesh link — built-ins + assets/meshes/*.json customs

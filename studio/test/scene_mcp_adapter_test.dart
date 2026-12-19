@@ -84,7 +84,7 @@ void main() {
       expect(list!['jsonrpc'], '2.0');
       expect(list['id'], 5);
       final tools = ((list['result'] as Map)['tools']) as List;
-      expect(tools.length, 9);
+      expect(tools.length, 10);
       final names =
           tools.map((tool) => (tool as Map)['name']).toList(growable: false);
       expect(
@@ -583,7 +583,7 @@ void main() {
   });
 
   group('end-to-end game building', () {
-    test('all eight registry tools build and edit a scene in order', () {
+    test('all nine registry tools build, edit, and light a scene in order', () {
       var changes = 0;
       final adapter = SceneMcpAdapter(
         document: sampleDoc(),
@@ -672,8 +672,20 @@ void main() {
       expect(adapter.document!.nodes.length, 2);
       expect(adapter.document!.toJson(), initialJson);
 
+      // 9. set_scene_lighting (scene-level; applies without node selection).
+      call('set_scene_lighting', <String, Object?>{
+        'lightX': 0.1,
+        'lightY': 0.2,
+        'lightZ': 0.3,
+        'ambient': 0.9,
+      });
+      expect(adapter.document!.lightX, 0.1);
+      expect(adapter.document!.lightY, 0.2);
+      expect(adapter.document!.lightZ, 0.3);
+      expect(adapter.document!.ambient, 0.9);
+
       // Exactly one state commit per successful mutating call.
-      expect(changes, 8);
+      expect(changes, 9);
     });
   });
 
@@ -703,7 +715,7 @@ void main() {
 
       final third = jsonDecode(output[2]) as Map;
       expect(third['id'], 2);
-      expect((((third['result'] as Map)['tools']) as List).length, 9);
+      expect((((third['result'] as Map)['tools']) as List).length, 10);
 
       // Every emitted line is single-line valid JSON.
       for (final line in output) {

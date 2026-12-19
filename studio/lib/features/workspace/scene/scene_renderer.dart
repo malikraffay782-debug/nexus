@@ -8,6 +8,7 @@ import 'scene_model.dart';
 import 'scene_play_state.dart';
 import 'scene_pose.dart';
 import 'scene_project.dart';
+import 'scene_shade.dart';
 import 'scene_sprite_cache.dart';
 
 /// Graphical 2D stage painter — sprites / cameras / polys.
@@ -391,7 +392,13 @@ class SceneStagePainter extends CustomPainter {
       }
     }
 
-    final fill = Color(n.color).withValues(alpha: selected ? 0.95 : 0.85);
+    final fill = Color(SceneShade.shadeColor(
+      n.color,
+      doc.lightX,
+      doc.lightY,
+      doc.lightZ,
+      doc.ambient,
+    )).withValues(alpha: selected ? 0.95 : 0.85);
     final stroke = selected ? Colors.white : fill;
 
     // Play/NDC: project mesh wires in stage space (box = 8-corner volume;
