@@ -4,7 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_gl_sync_scheduler.dart';
 
 void main() {
-  test('coalesces in-flight changes and runs the latest state afterward', () async {
+  test('coalesces in-flight changes and runs the latest state afterward',
+      () async {
     final scheduler = SceneGlSyncScheduler();
     final entered = Completer<void>();
     final release = Completer<void>();

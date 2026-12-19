@@ -44,15 +44,25 @@ class SceneShade {
   /// Brightness multiplier in [0, 1.15] for a flat surface facing +Z. Mirrors
   /// the shader: `shade = ambient*hemi + (1-ambient)*diffuse`, with a fixed
   /// hemisphere term and the diffuse term taken from the light direction's Z.
-  static double _shade(double lightX, double lightY, double lightZ, double ambient) {
+  /// A zero/near-zero or non-finite direction length falls back to the
+  /// normalized default direction (0.45, 0.75, 0.50), matching the shader's
+  /// `setLight` fallback instead of implying a straight-on +Z light.
+  static double _shade(
+      double lightX, double lightY, double lightZ, double ambient) {
     final amb = ambient.isFinite ? ambient.clamp(0.0, 1.0) : 0.32;
     final lx = lightX.isFinite ? lightX : 0.45;
     final ly = lightY.isFinite ? lightY : 0.75;
     final lz = lightZ.isFinite ? lightZ : 0.5;
     final len = math.sqrt(lx * lx + ly * ly + lz * lz);
-    final nz = len > 1e-9 ? lz / len : 1.0;
+    const dx = 0.45;
+    const dy = 0.75;
+    const dz = 0.5;
+    final nz = len > 1e-6 && len.isFinite
+        ? lz / len
+        : dz / math.sqrt(dx * dx + dy * dy + dz * dz);
     final diffuse = nz > 0 ? nz : 0.0;
-    const hemi = 0.885; // mix(0.72, 1.05, 0.5) — same as the shader hemisphere term
+    const hemi =
+        0.885; // mix(0.72, 1.05, 0.5) — same as the shader hemisphere term
     final shade = amb * hemi + (1.0 - amb) * diffuse;
     return shade.clamp(0.0, 1.15);
   }

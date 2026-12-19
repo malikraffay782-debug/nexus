@@ -53,6 +53,19 @@ void main() {
       final safe = SceneShade.shadeColor(color, double.nan, 0.75, 0.5, 5.0);
       expect((safe >> 24) & 0xFF, 0xFF);
     });
+
+    test('degenerate light direction falls back to the default direction', () {
+      const amb = 0.32;
+      final defaultDir = SceneShade.shadeColor(color, 0.45, 0.75, 0.5, amb);
+      final zero = SceneShade.shadeColor(color, 0, 0, 0, amb);
+      final tiny = SceneShade.shadeColor(color, 5e-7, 0, 0, amb);
+      final nan = SceneShade.shadeColor(color, double.nan, 0.75, 0.5, amb);
+      final aboveThreshold = SceneShade.shadeColor(color, 0.001, 0, 0, amb);
+      expect(zero, defaultDir);
+      expect(tiny, defaultDir);
+      expect(nan, defaultDir);
+      expect(aboveThreshold, isNot(defaultDir));
+    });
   });
 
   group('SetSceneLighting command', () {
@@ -129,7 +142,8 @@ void main() {
       c.bindDoc(const SceneDoc(
         name: 's',
         nodes: [
-          SceneNode(id: 'a', type: 'sprite', name: 'A', x: 0, y: 0, color: color),
+          SceneNode(
+              id: 'a', type: 'sprite', name: 'A', x: 0, y: 0, color: color),
         ],
       ));
       return c;
@@ -179,7 +193,8 @@ void main() {
           .setMockMethodCallHandler(channel, null);
     });
 
-    test('applying SetSceneLighting then syncing fires setLight with new lighting',
+    test(
+        'applying SetSceneLighting then syncing fires setLight with new lighting',
         () async {
       final doc = const SceneDoc(name: 's');
       final lit = SceneCommandExecutor.apply(
@@ -211,14 +226,21 @@ void main() {
           height: 1280,
           nodes: [
             SceneNode(
-                id: 'n1', type: SceneNodeTypes.sprite, name: 'Hero', x: 0, y: 0, color: color),
+                id: 'n1',
+                type: SceneNodeTypes.sprite,
+                name: 'Hero',
+                x: 0,
+                y: 0,
+                color: color),
           ],
         );
 
     SceneNode node() => const SceneNode(
           id: 'n1',
           type: SceneNodeTypes.sprite,
-          name: 'Hero', x: 0, y: 0,
+          name: 'Hero',
+          x: 0,
+          y: 0,
           color: color,
         );
 
@@ -273,7 +295,11 @@ void main() {
                     onAddPoint: () {},
                     onRemovePoint: () {},
                     onClearPoints: () {},
-                    onNudge: ({double dx = 0, double dy = 0, double dw = 0, double dh = 0}) {},
+                    onNudge: (
+                        {double dx = 0,
+                        double dy = 0,
+                        double dw = 0,
+                        double dh = 0}) {},
                     onNudgePoint: ({double dx = 0, double dy = 0}) {},
                     onUpdate: (_) {},
                     onPreferSprite: (_) {},

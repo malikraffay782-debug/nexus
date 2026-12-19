@@ -8,7 +8,8 @@ class BundleManifest {
     required this.entryPoint,
     required this.runtimeRequirements,
     required List<BundleFile> files,
-  }) : files = List.unmodifiable(List<BundleFile>.of(files)..sort(_compareBundleFiles));
+  }) : files = List.unmodifiable(
+            List<BundleFile>.of(files)..sort(_compareBundleFiles));
 
   final int formatVersion;
   final String projectId;
@@ -67,11 +68,13 @@ class BundleRuntimeRequirements {
       _nullableListEquals(packages, other.packages);
 
   @override
-  int get hashCode => Object.hash(language, packages == null ? null : Object.hashAll(packages!));
+  int get hashCode => Object.hash(
+      language, packages == null ? null : Object.hashAll(packages!));
 }
 
 class BundleFile {
-  const BundleFile({required this.path, required this.size, required this.sha256});
+  const BundleFile(
+      {required this.path, required this.size, required this.sha256});
 
   final String path;
   final int size;
@@ -113,7 +116,8 @@ enum BundleIssueCode {
 }
 
 class BundleIssue {
-  const BundleIssue({required this.code, required this.path, required this.message});
+  const BundleIssue(
+      {required this.code, required this.path, required this.message});
 
   final BundleIssueCode code;
   final String path;
@@ -139,7 +143,8 @@ class BundleValidationResult {
 }
 
 class BundleManifestParseResult extends BundleValidationResult {
-  BundleManifestParseResult({required this.manifest, required Iterable<BundleIssue> issues})
+  BundleManifestParseResult(
+      {required this.manifest, required Iterable<BundleIssue> issues})
       : super(issues);
 
   final BundleManifest? manifest;
@@ -170,7 +175,8 @@ class BundleValidator {
     BundleLimits limits = const BundleLimits(),
   }) {
     final issues = <BundleIssue>[];
-    if (!BundleManifest.supportedFormatVersions.contains(manifest.formatVersion)) {
+    if (!BundleManifest.supportedFormatVersions
+        .contains(manifest.formatVersion)) {
       issues.add(const BundleIssue(
         code: BundleIssueCode.unsupportedVersion,
         path: 'formatVersion',
@@ -183,7 +189,8 @@ class BundleValidator {
       issues.add(const BundleIssue(
         code: BundleIssueCode.invalidProjectId,
         path: 'projectId',
-        message: 'Project id must use lowercase letters, digits, hyphens, or underscores',
+        message:
+            'Project id must use lowercase letters, digits, hyphens, or underscores',
       ));
     }
     final language = manifest.runtimeRequirements.language;
@@ -363,11 +370,15 @@ BundleIssueCode? _validatePath(String path) {
     final segments = path.split('/');
     if (segments.contains('..')) return BundleIssueCode.pathTraversal;
   }
-  if (path.contains(r'\') || path.isEmpty || path.length > BundleLimits.maxPathLength) {
+  if (path.contains(r'\') ||
+      path.isEmpty ||
+      path.length > BundleLimits.maxPathLength) {
     return BundleIssueCode.invalidPath;
   }
-  if (path.trim() != path || path.endsWith('/')) return BundleIssueCode.invalidPath;
-  if (RegExp(r'[\x00-\x1f\x7f]').hasMatch(path)) return BundleIssueCode.invalidPath;
+  if (path.trim() != path || path.endsWith('/'))
+    return BundleIssueCode.invalidPath;
+  if (RegExp(r'[\x00-\x1f\x7f]').hasMatch(path))
+    return BundleIssueCode.invalidPath;
   final segments = path.split('/');
   if (segments.any((segment) => segment.isEmpty || segment == '.')) {
     return BundleIssueCode.invalidPath;
@@ -381,7 +392,8 @@ BundleIssueCode? _validatePath(String path) {
       return BundleIssueCode.invalidPath;
     }
     final deviceBase = segment.split('.').first.toUpperCase();
-    if (_reservedWindowsNames.contains(deviceBase)) return BundleIssueCode.invalidPath;
+    if (_reservedWindowsNames.contains(deviceBase))
+      return BundleIssueCode.invalidPath;
   }
   return null;
 }
@@ -535,7 +547,11 @@ BundleManifestParseResult _parseManifest(Map<String, Object?> raw) {
       ));
     }
 
-    if (version is int && projectId is String && entryPoint is String && language != null && filesRaw is List) {
+    if (version is int &&
+        projectId is String &&
+        entryPoint is String &&
+        language != null &&
+        filesRaw is List) {
       return BundleManifestParseResult(
         manifest: BundleManifest(
           formatVersion: version,
@@ -578,7 +594,9 @@ void _requireType(
     issues.add(BundleIssue(
       code: BundleIssueCode.malformedField,
       path: path,
-      message: raw.containsKey(key) ? 'Expected ${type.toString()}' : 'Required field is missing',
+      message: raw.containsKey(key)
+          ? 'Expected ${type.toString()}'
+          : 'Required field is missing',
     ));
   }
 }

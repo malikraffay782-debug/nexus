@@ -262,8 +262,8 @@ class WorkspaceOutputTab extends StatelessWidget {
                         fit: BoxFit.scaleDown,
                         child: Text(
                           'exit ${state.exitCode}',
-                          style:
-                              mono.copyWith(fontSize: 11, color: scheme.outline),
+                          style: mono.copyWith(
+                              fontSize: 11, color: scheme.outline),
                         ),
                       ),
                     ),
@@ -276,8 +276,8 @@ class WorkspaceOutputTab extends StatelessWidget {
                         fit: BoxFit.scaleDown,
                         child: Text(
                           '${dur.inMilliseconds} ms',
-                          style:
-                              mono.copyWith(fontSize: 11, color: scheme.outline),
+                          style: mono.copyWith(
+                              fontSize: 11, color: scheme.outline),
                         ),
                       ),
                     ),

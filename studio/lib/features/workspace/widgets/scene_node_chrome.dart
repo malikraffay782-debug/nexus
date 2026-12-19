@@ -21,8 +21,8 @@ Offset sceneDragDeltaToParentLocal(
   final stageDx = delta.dx / scaleX;
   final stageDy = delta.dy / scaleY;
   if (parentPose == null) return Offset(stageDx, stageDy);
-  final determinant = parentPose.r00 * parentPose.r11 -
-      parentPose.r01 * parentPose.r10;
+  final determinant =
+      parentPose.r00 * parentPose.r11 - parentPose.r01 * parentPose.r10;
   if (!determinant.isFinite || determinant.abs() < 1e-6) {
     return Offset(stageDx, stageDy);
   }
@@ -80,9 +80,8 @@ class SceneNodeChrome extends StatelessWidget {
   final SceneWorldPose? Function(SceneNode node)? parentPoseForNode;
 
   Offset _dragDeltaInParentAxes(SceneNode node, Offset delta) {
-    final parentPose = node.parentId.isEmpty
-        ? null
-        : parentPoseForNode?.call(node);
+    final parentPose =
+        node.parentId.isEmpty ? null : parentPoseForNode?.call(node);
     return sceneDragDeltaToParentLocal(
       delta,
       scaleX: scaleX,
@@ -90,6 +89,7 @@ class SceneNodeChrome extends StatelessWidget {
       parentPose: parentPose,
     );
   }
+
   final ValueChanged<String> onSelect;
   final void Function(String id, double x, double y) onMove;
   final void Function(

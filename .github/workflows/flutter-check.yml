@@ -13,6 +13,12 @@ on:
       - 'studio/**'
       - '.github/workflows/flutter-check.yml'
   workflow_dispatch:
+    inputs:
+      fmt_part:
+        description: '0-based part of the format-fix patch to emit on drift (8 annotation chunks per part)'
+        required: false
+        default: '0'
+        type: string
 
 concurrency:
   group: flutter-check-${{ github.ref }}
@@ -48,11 +54,47 @@ jobs:
       - name: analyze
         run: |
           set +e
-          flutter analyze --no-fatal-infos > analyze.log 2>&1
+          flutter analyze --fatal-infos > analyze.log 2>&1
           rc=$?
           cat analyze.log
           if [ $rc -ne 0 ]; then
-            echo "::error title=flutter analyze failed::$(grep -E '^ *(error|warning) ' analyze.log | head -25 | sed 's/^ *//' | tr '\n' '|' | cut -c1-3500)"
+            echo "::error title=flutter analyze failed::$(grep -E '^ *(error|warning|info) ' analyze.log | head -25 | sed 's/^ *//' | tr '\n' '|' | cut -c1-3500)"
+          fi
+          exit $rc
+
+      # `dart format` drift fails the build. Because job logs are not always
+      # readable from tooling environments, a failing run additionally emits
+      # the exact fix as a gzip+base64 patch split across ::error annotations
+      # (parts in emission order; `base64 -d | gunzip` rebuilds the patch).
+      - name: dart format drift
+        run: |
+          set +e
+          dart format --output=none --set-exit-if-changed lib test > format.log 2>&1
+          rc=$?
+          cat format.log
+          if [ $rc -ne 0 ]; then
+            echo "::error title=dart format drift::$(grep -E '\.dart$' format.log | head -25 | tr '\n' '|' | cut -c1-3500)"
+            dart format lib test > /dev/null 2>&1
+            git diff -U0 -- lib test | gzip -9 | base64 -w0 > /tmp/fix.b64
+            git checkout -- lib test
+            if [ -s /tmp/fix.b64 ]; then
+              split -b 2400 /tmp/fix.b64 /tmp/fmt_
+              # GitHub keeps at most 10 error annotations per step; the drift
+              # title takes one slot, so 8 chunks are emitted per part and
+              # larger patches are fetched with repeated workflow_dispatch
+              # runs using the fmt_part input (the gzip stream is
+              # deterministic, so parts always line up).
+              part=$(printf '%s' "${{ inputs.fmt_part }}" | tr -dc '0-9')
+              part=${part:-0}
+              start=$((part * 8))
+              i=0
+              for f in /tmp/fmt_*; do
+                if [ "$i" -ge "$start" ] && [ "$i" -lt "$((start + 8))" ]; then
+                  echo "::error title=fmtpatch part=$i::$(cat "$f")"
+                fi
+                i=$((i + 1))
+              done
+            fi
           fi
           exit $rc
 

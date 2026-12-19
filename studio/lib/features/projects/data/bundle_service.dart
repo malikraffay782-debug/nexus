@@ -127,8 +127,7 @@ class MethodChannelBundleService implements BundleService {
     Map<String, Object?> arguments,
   ) async {
     try {
-      final response =
-          await _channel.invokeMethod<Object?>(method, arguments);
+      final response = await _channel.invokeMethod<Object?>(method, arguments);
       return _parseResponse(response);
     } on PlatformException {
       return _ioError('Platform error during bundle operation');

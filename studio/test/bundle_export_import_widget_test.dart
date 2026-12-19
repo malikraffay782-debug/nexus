@@ -92,8 +92,7 @@ Widget _host({
     overrides: [
       bundleServiceProvider.overrideWithValue(bundle),
       projectsProvider.overrideWith(() => projects),
-      projectRepositoryProvider
-          .overrideWithValue(FakeProjectRepository(root)),
+      projectRepositoryProvider.overrideWithValue(FakeProjectRepository(root)),
       projectsRootPathProvider.overrideWith((ref) async => root),
     ],
     child: MaterialApp(
@@ -168,7 +167,8 @@ void main() {
     expect(find.text('and 10 more issues'), findsOneWidget);
   });
 
-  testWidgets('import success shows summary and refreshes list', (tester) async {
+  testWidgets('import success shows summary and refreshes list',
+      (tester) async {
     final bundle = FakeBundleService(
       importResult: const BundleOperationResult(
         ok: true,
@@ -196,10 +196,9 @@ void main() {
     expect(bundle.importCalls, 1);
     expect(projects.refreshed, isTrue);
     expect(find.text('Bundle imported'), findsOneWidget);
-    expect(find.text('No packages were installed automatically.'),
-        findsOneWidget);
     expect(
-        find.text('No code was run automatically.'), findsOneWidget);
+        find.text('No packages were installed automatically.'), findsOneWidget);
+    expect(find.text('No code was run automatically.'), findsOneWidget);
     expect(find.text('Project: imported1'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

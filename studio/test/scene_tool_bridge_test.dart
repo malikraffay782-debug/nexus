@@ -66,7 +66,8 @@ void main() {
     expect(edit.doc!.nodes.last.x, 70);
   });
 
-  test('malformed JSON is structured and does not drop the next valid line', () {
+  test('malformed JSON is structured and does not drop the next valid line',
+      () {
     final edit = SceneEditController()..bindDoc(bridgeSample());
     final bridge = SceneBridgeController(editor: edit);
     addTearDown(() {
@@ -99,8 +100,7 @@ void main() {
       bridge.dispose();
       edit.dispose();
     });
-    const json =
-        '{"tool":"move_node","args":{"id":"child","x":90,"y":100}}';
+    const json = '{"tool":"move_node","args":{"id":"child","x":90,"y":100}}';
 
     bridge.ingestOutput('@nexus:cmd ${json.substring(0, 24)}');
     expect(bridge.drainToolResults(), isEmpty);
@@ -154,7 +154,8 @@ void main() {
     expect(event.tool?.args['x'], 70);
   });
 
-  test('legacy space-separated commands keep their original parser behavior', () {
+  test('legacy space-separated commands keep their original parser behavior',
+      () {
     final commands = SceneBridgeParser.parseLines(
       '@nexus:gravity 680\n'
       '@nexus:steer 0.5 -0.25 1\n'
@@ -168,7 +169,9 @@ void main() {
     expect(commands[3].intValue, 3);
   });
 
-  test('requests queued for a previous project are dropped when the next editor binds', () {
+  test(
+      'requests queued for a previous project are dropped when the next editor binds',
+      () {
     final editorA = SceneEditController();
     final bridge = SceneBridgeController(editor: editorA);
     final editorB = SceneEditController();
@@ -211,7 +214,9 @@ void main() {
     expect(bridge.epoch, before + 2);
   });
 
-  test('same-epoch requests still flush: split-chunk line queued pre-bind, fresh line after', () {
+  test(
+      'same-epoch requests still flush: split-chunk line queued pre-bind, fresh line after',
+      () {
     final edit = SceneEditController();
     final bridge = SceneBridgeController(editor: edit);
     addTearDown(() {
@@ -249,7 +254,8 @@ void main() {
     expect(edit.undoCount, 2);
   });
 
-  testWidgets('project switch drops queued requests; same-epoch requests for the new project still apply',
+  testWidgets(
+      'project switch drops queued requests; same-epoch requests for the new project still apply',
       (tester) async {
     final dirA = Directory.systemTemp.createTempSync('nexus_bridge_proj_a_');
     final dirB = Directory.systemTemp.createTempSync('nexus_bridge_proj_b_');
@@ -269,7 +275,8 @@ void main() {
     final docB = SceneDoc(name: 'main', nodes: const [
       SceneNode(id: 'only_in_b', type: 'sprite', name: 'B node', x: 5, y: 6),
     ]);
-    File('${dirB.path}/scenes/main.json').writeAsStringSync(docB.encodePretty());
+    File('${dirB.path}/scenes/main.json')
+        .writeAsStringSync(docB.encodePretty());
 
     // The tab's chrome targets phones: match the app's real ~360×800
     // logical surface (see workspace_scene_tab_gpu_play_test).

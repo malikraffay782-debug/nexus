@@ -12,8 +12,7 @@ class SceneToolRegistry {
   static const Map<String, Object?> _numberSchema = <String, Object?>{
     'type': 'number',
   };
-  static const Map<String, Object?> _positiveNumberSchema =
-      <String, Object?>{
+  static const Map<String, Object?> _positiveNumberSchema = <String, Object?>{
     'type': 'number',
     'exclusiveMinimum': 0,
   };
@@ -69,8 +68,7 @@ class SceneToolRegistry {
       'far',
     ],
   };
-  static const Map<String, Object?> _propertyValueSchema =
-      <String, Object?>{
+  static const Map<String, Object?> _propertyValueSchema = <String, Object?>{
     'anyOf': <Map<String, Object?>>[
       <String, Object?>{'type': 'string'},
       <String, Object?>{'type': 'integer'},
@@ -170,8 +168,7 @@ class SceneToolRegistry {
     },
     <String, Object?>{
       'name': 'resize_node',
-      'description':
-          'Set a node origin and positive finite width/height.',
+      'description': 'Set a node origin and positive finite width/height.',
       'inputSchema': <String, Object?>{
         'type': 'object',
         'additionalProperties': false,
@@ -254,7 +251,11 @@ class SceneToolRegistry {
           'lightX': _numberSchema,
           'lightY': _numberSchema,
           'lightZ': _numberSchema,
-          'ambient': <String, Object?>{'type': 'number', 'minimum': 0, 'maximum': 1},
+          'ambient': <String, Object?>{
+            'type': 'number',
+            'minimum': 0,
+            'maximum': 1
+          },
         },
       },
     },
@@ -299,8 +300,7 @@ class SceneToolRegistry {
   /// Decode and validate a tool call without applying it to a document.
   /// [execute] is the non-throwing public entrypoint; this method is useful
   /// to adapters that want to inspect the typed [SceneCommand] first.
-  static SceneCommand decode(
-      String toolName, Map<String, Object?> args) {
+  static SceneCommand decode(String toolName, Map<String, Object?> args) {
     final commandType = _commandTypes[toolName];
     final schema = _schemaFor(toolName);
     if (commandType == null || schema == null) {
@@ -314,8 +314,7 @@ class SceneToolRegistry {
       _validateAddedNode(args['node']);
     } else if (toolName == 'set_node_property') {
       _validatePropertyValue(args['property'], args['value']);
-    } else if (toolName == 'set_parent' &&
-        args['id'] == args['parentId']) {
+    } else if (toolName == 'set_parent' && args['id'] == args['parentId']) {
       throw const _ToolValidationException(
         'parent_cycle',
         'node cannot parent itself',
@@ -509,8 +508,7 @@ class SceneToolRegistry {
         }
         break;
       case 'fov':
-        if (value is num &&
-            (value.toDouble() < 1 || value.toDouble() > 179)) {
+        if (value is num && (value.toDouble() < 1 || value.toDouble() > 179)) {
           throw const _ToolValidationException(
             'invalid_arguments',
             'fov must be between 1 and 179 degrees',

@@ -25,7 +25,8 @@ void main() {
   late Directory tempRoot;
 
   setUp(() async {
-    tempRoot = await Directory.systemTemp.createTemp('nexus_bundle_import_test_');
+    tempRoot =
+        await Directory.systemTemp.createTemp('nexus_bundle_import_test_');
   });
 
   tearDown(() async {
@@ -42,7 +43,8 @@ void main() {
         .toList();
   }
 
-  test('imports valid bundle atomically with no leftover staging dir', () async {
+  test('imports valid bundle atomically with no leftover staging dir',
+      () async {
     final content = utf8.encode('print("hello")\n');
     final digest = Sha256Sink.hex(content);
     final manifest = _makeManifestJson(
@@ -156,7 +158,8 @@ void main() {
       result.issues.map((i) => i.code),
       contains(BundleImportIssueCode.sha256Mismatch),
     );
-    expect(await Directory(p.join(tempRoot.path, 'bad_hash')).exists(), isFalse);
+    expect(
+        await Directory(p.join(tempRoot.path, 'bad_hash')).exists(), isFalse);
     expect(leftoverStagingDirs(), isEmpty);
   });
 

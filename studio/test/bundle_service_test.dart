@@ -230,8 +230,7 @@ void main() {
           await const MethodChannelBundleService().exportBundle(exportRequest);
       expect(result.ok, isFalse);
       expect(result.issues.single.code, BundleImportIssueCode.ioError);
-      expect(result.issues.single.message,
-          contains('not available'));
+      expect(result.issues.single.message, contains('not available'));
     });
 
     test('PlatformException becomes ioError', () async {

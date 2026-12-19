@@ -50,8 +50,8 @@ void main() {
     );
   });
 
-  test('keeps a fresh .import-staging- directory within the threshold', ()
-      async {
+  test('keeps a fresh .import-staging- directory within the threshold',
+      () async {
     await makeDir('.import-staging-fresh', const Duration(seconds: 30));
 
     final result = await OrphanStagingCleanup(
@@ -65,8 +65,7 @@ void main() {
     );
   });
 
-  test('never deletes real projects, lookalikes, files, or symlinks', ()
-      async {
+  test('never deletes real projects, lookalikes, files, or symlinks', () async {
     await makeDir('real-project', const Duration(minutes: 10));
     await makeDir('.import-staging', const Duration(minutes: 10));
     await makeDir('import-staging-x', const Duration(minutes: 10));
@@ -145,7 +144,8 @@ void main() {
   test('does not throw on an unreadable root', () async {
     final result = await OrphanStagingCleanup(
       now: () => fixedNow,
-    ).cleanup('/nonexistent/path/that/does/not/exist/${DateTime.now().microsecondsSinceEpoch}');
+    ).cleanup(
+        '/nonexistent/path/that/does/not/exist/${DateTime.now().microsecondsSinceEpoch}');
 
     expect(result.deleted, 0);
     expect(result.failed, 0);

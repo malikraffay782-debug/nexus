@@ -26,8 +26,8 @@ void main() {
       'bound MCP set_scene_lighting keeps gameplayRole and undo/redo restores '
       'state and GPU light', () async {
     final calls = <MethodCall>[];
-    TestDefaultBinaryMessengerBinding
-        .instance.defaultBinaryMessenger.setMockMethodCallHandler(
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
       channel,
       (call) async {
         calls.add(call);
@@ -105,13 +105,12 @@ void main() {
     await sync();
     expect(lights().last, litLight);
 
-    final rejected =
-        adapter.handle(lightingCall(<String, Object?>{
-          'lightX': 0.9,
-          'lightY': 0.1,
-          'lightZ': 0.8,
-          'ambient': 1.5,
-        }))!;
+    final rejected = adapter.handle(lightingCall(<String, Object?>{
+      'lightX': 0.9,
+      'lightY': 0.1,
+      'lightZ': 0.8,
+      'ambient': 1.5,
+    }))!;
     final rejectedError = rejected['error']! as Map;
     expect((rejectedError['data'] as Map)['code'], 'invalid_arguments');
     expect(edit.doc!.ambient, 0.05);
@@ -146,8 +145,8 @@ void main() {
 
     gl.dispose();
     edit.dispose();
-    TestDefaultBinaryMessengerBinding
-        .instance.defaultBinaryMessenger.setMockMethodCallHandler(
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
       channel,
       null,
     );

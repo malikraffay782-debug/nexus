@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_model.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_pose.dart';
 import 'package:nexus_studio/features/workspace/widgets/scene_node_chrome.dart';
@@ -26,7 +25,8 @@ void main() {
       h: 20,
       parentId: 'parent',
     );
-    final pose = ScenePose.resolve(parent, byId: ScenePose.index([parent, child]));
+    final pose =
+        ScenePose.resolve(parent, byId: ScenePose.index([parent, child]));
 
     // A stage-down 10px gesture is +X in the parent's local frame at +90°.
     expect(

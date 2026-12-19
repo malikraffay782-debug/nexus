@@ -817,7 +817,8 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
                 child: TextButton.icon(
                   onPressed: () => setState(() => _consoleOpen = !_consoleOpen),
                   icon: const Icon(Icons.terminal),
-                  label: Text(_consoleOpen ? 'Close MCP console' : 'MCP console'),
+                  label:
+                      Text(_consoleOpen ? 'Close MCP console' : 'MCP console'),
                 ),
               ),
             if (_error != null)
@@ -829,55 +830,58 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
               child: _doc == null
                   ? _emptyScenes(scheme)
                   : _consoleOpen
-                      ? SceneMcpConsole(controller: _edit, diagnostics: widget.diagnostics)
-                  : LayoutBuilder(
-                      builder: (context, constraints) {
-                        // Side-by-side only when both axes have room; else stack.
-                        final wide = constraints.maxWidth >= 560 &&
-                            constraints.maxHeight >= 300;
-                        // Pad only while a vertex is active — Done hides it without dropping points.
-                        final pointsPad = _edit.pointsEditNode != null &&
-                            _edit.editPointIndex != null;
-                        final selected = _edit.selectedNodeId != null;
-                        if (wide) {
-                          return Row(
-                            children: [
-                              SizedBox(
-                                width: 200,
-                                child: _nodeSidebar(scheme),
-                              ),
-                              const VerticalDivider(width: 1),
-                              Expanded(
-                                child: Column(
-                                  children: [
-                                    Expanded(
-                                        child: RepaintBoundary(
-                                            child: _stage(scheme))),
-                                    if (pointsPad)
-                                      RepaintBoundary(
-                                          child: _pointsControlPad(scheme)),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          );
-                        }
-                        // Phone / portrait: stage is king. Tools live in a fixed
-                        // bottom dock (video-editor style) — never a tall top panel.
-                        return Column(
-                          children: [
-                            _phoneNodesBar(scheme),
-                            const Divider(height: 1),
-                            Expanded(
-                                child: RepaintBoundary(child: _stage(scheme))),
-                            if (pointsPad)
-                              RepaintBoundary(child: _pointsControlPad(scheme))
-                            else if (selected)
-                              _phoneInspector(scheme),
-                          ],
-                        );
-                      },
-                    ),
+                      ? SceneMcpConsole(
+                          controller: _edit, diagnostics: widget.diagnostics)
+                      : LayoutBuilder(
+                          builder: (context, constraints) {
+                            // Side-by-side only when both axes have room; else stack.
+                            final wide = constraints.maxWidth >= 560 &&
+                                constraints.maxHeight >= 300;
+                            // Pad only while a vertex is active — Done hides it without dropping points.
+                            final pointsPad = _edit.pointsEditNode != null &&
+                                _edit.editPointIndex != null;
+                            final selected = _edit.selectedNodeId != null;
+                            if (wide) {
+                              return Row(
+                                children: [
+                                  SizedBox(
+                                    width: 200,
+                                    child: _nodeSidebar(scheme),
+                                  ),
+                                  const VerticalDivider(width: 1),
+                                  Expanded(
+                                    child: Column(
+                                      children: [
+                                        Expanded(
+                                            child: RepaintBoundary(
+                                                child: _stage(scheme))),
+                                        if (pointsPad)
+                                          RepaintBoundary(
+                                              child: _pointsControlPad(scheme)),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              );
+                            }
+                            // Phone / portrait: stage is king. Tools live in a fixed
+                            // bottom dock (video-editor style) — never a tall top panel.
+                            return Column(
+                              children: [
+                                _phoneNodesBar(scheme),
+                                const Divider(height: 1),
+                                Expanded(
+                                    child:
+                                        RepaintBoundary(child: _stage(scheme))),
+                                if (pointsPad)
+                                  RepaintBoundary(
+                                      child: _pointsControlPad(scheme))
+                                else if (selected)
+                                  _phoneInspector(scheme),
+                              ],
+                            );
+                          },
+                        ),
             ),
           ],
         );

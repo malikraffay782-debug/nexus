@@ -49,7 +49,8 @@ void main() {
       expect(schema['required'], isA<List>());
       expect(schema['properties'], isA<Map>());
     }
-    expect(() => jsonEncode(SceneToolRegistry.toolDefinitions), returnsNormally);
+    expect(
+        () => jsonEncode(SceneToolRegistry.toolDefinitions), returnsNormally);
   });
 
   test('all eight tools execute and return exact JSON inverses', () {
@@ -87,7 +88,11 @@ void main() {
       ('set_parent', <String, Object?>{'id': 'child', 'parentId': ''}),
       (
         'set_node_property',
-        <String, Object?>{'id': 'child', 'property': 'name', 'value': 'Renamed'},
+        <String, Object?>{
+          'id': 'child',
+          'property': 'name',
+          'value': 'Renamed'
+        },
       ),
       (
         'set_scene_lighting',
@@ -114,13 +119,16 @@ void main() {
       final inverse = SceneCommand.fromJson(
         Map<String, Object?>.from(response['inverse'] as Map),
       );
-      final restored = SceneCommandExecutor.execute(responseDoc(response), inverse);
+      final restored =
+          SceneCommandExecutor.execute(responseDoc(response), inverse);
       expect(restored.succeeded, isTrue, reason: '${call.$1} inverse');
       expect(restored.doc!.toJson(), before, reason: call.$1);
     }
   });
 
-  test('unknown tools, extra/missing fields, and non-finite values fail cleanly', () {
+  test(
+      'unknown tools, extra/missing fields, and non-finite values fail cleanly',
+      () {
     final original = registrySample();
     final before = original.toJson();
     final failures = <Map<String, Object?>>[
@@ -135,7 +143,11 @@ void main() {
         <String, Object?>{'id': 'child', 'x': 1},
         original,
       ),
-      for (final value in <double>[double.nan, double.infinity, double.negativeInfinity])
+      for (final value in <double>[
+        double.nan,
+        double.infinity,
+        double.negativeInfinity
+      ])
         SceneToolRegistry.execute(
           'move_node',
           <String, Object?>{'id': 'child', 'x': value, 'y': 2},
@@ -191,7 +203,8 @@ void main() {
     expect(original.toJson(), before);
   });
 
-  test('set_scene_lighting rejects non-finite light and out-of-range ambient', () {
+  test('set_scene_lighting rejects non-finite light and out-of-range ambient',
+      () {
     final original = registrySample();
     final before = original.toJson();
     final bad = <Map<String, Object?>>[

@@ -62,7 +62,8 @@ class SceneNodeProperties extends StatelessWidget {
   final SceneDoc doc;
 
   /// Set the scene key-light direction + ambient (scene-level, not per-node).
-  final void Function(double lightX, double lightY, double lightZ, double ambient)
+  final void Function(
+          double lightX, double lightY, double lightZ, double ambient)
       onSetLighting;
 
   /// Apply a validated hex colour to the selected node.
@@ -464,12 +465,21 @@ class SceneNodeProperties extends StatelessWidget {
                   children: [
                     Text('Light',
                         style: TextStyle(fontSize: 11, color: scheme.outline)),
-                    lightAxis('X', doc.lightX,
-                        (v) => onSetLighting(v, doc.lightY, doc.lightZ, doc.ambient)),
-                    lightAxis('Y', doc.lightY,
-                        (v) => onSetLighting(doc.lightX, v, doc.lightZ, doc.ambient)),
-                    lightAxis('Z', doc.lightZ,
-                        (v) => onSetLighting(doc.lightX, doc.lightY, v, doc.ambient)),
+                    lightAxis(
+                        'X',
+                        doc.lightX,
+                        (v) => onSetLighting(
+                            v, doc.lightY, doc.lightZ, doc.ambient)),
+                    lightAxis(
+                        'Y',
+                        doc.lightY,
+                        (v) => onSetLighting(
+                            doc.lightX, v, doc.lightZ, doc.ambient)),
+                    lightAxis(
+                        'Z',
+                        doc.lightZ,
+                        (v) => onSetLighting(
+                            doc.lightX, doc.lightY, v, doc.ambient)),
                   ],
                 ),
                 Wrap(
@@ -483,9 +493,10 @@ class SceneNodeProperties extends StatelessWidget {
                       icon: const Icon(Icons.remove, size: 16),
                       visualDensity: VisualDensity.compact,
                       padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                      onPressed: () => onSetLighting(doc.lightX, doc.lightY, doc.lightZ,
-                          (doc.ambient - 0.05).clamp(0.0, 1.0)),
+                      constraints:
+                          const BoxConstraints(minWidth: 28, minHeight: 28),
+                      onPressed: () => onSetLighting(doc.lightX, doc.lightY,
+                          doc.lightZ, (doc.ambient - 0.05).clamp(0.0, 1.0)),
                     ),
                     Text('${(doc.ambient * 100).round()}%',
                         style: const TextStyle(fontSize: 12)),
@@ -493,9 +504,10 @@ class SceneNodeProperties extends StatelessWidget {
                       icon: const Icon(Icons.add, size: 16),
                       visualDensity: VisualDensity.compact,
                       padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                      onPressed: () => onSetLighting(doc.lightX, doc.lightY, doc.lightZ,
-                          (doc.ambient + 0.05).clamp(0.0, 1.0)),
+                      constraints:
+                          const BoxConstraints(minWidth: 28, minHeight: 28),
+                      onPressed: () => onSetLighting(doc.lightX, doc.lightY,
+                          doc.lightZ, (doc.ambient + 0.05).clamp(0.0, 1.0)),
                     ),
                   ],
                 ),
