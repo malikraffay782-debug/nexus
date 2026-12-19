@@ -118,63 +118,76 @@ class ScenePhoneInspector extends StatelessWidget {
             child: SingleChildScrollView(
               child: Column(
                 children: [
-                Row(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        n.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      '${n.x.round()},${n.y.round()} · ${n.w.round()}×${n.h.round()}',
-                      style: TextStyle(fontSize: 12, color: scheme.outline),
-                    ),
-                    if (n.type != SceneNodeTypes.camera) ...[
-                      const SizedBox(width: 4),
-                      FilledButton.tonal(
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 40),
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          tapTargetSize: MaterialTapTargetSize.padded,
-                        ),
-                        onPressed: n.hasPoints
-                            ? () {
-                                FocusScope.of(context).unfocus();
-                                onBeginPointsEdit();
-                              }
-                            : () {
-                                FocusScope.of(context).unfocus();
-                                onEnablePoints();
-                              },
-                        child: Text(
-                          n.hasPoints ? 'Points' : 'Edit points',
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                      ),
-                      if (n.hasPoints)
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(0, 40),
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            n.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                          onPressed: onClearPoints,
-                          child: const Text('Rect',
-                              style: TextStyle(fontSize: 13)),
                         ),
-                    ],
-                    IconButton(
-                      tooltip: 'Delete',
-                      icon: Icon(Icons.delete_outline,
-                          size: 22, color: scheme.error),
-                      constraints:
-                          const BoxConstraints(minWidth: 44, minHeight: 44),
-                      onPressed: onDelete,
+                        const SizedBox(width: 6),
+                        Text(
+                          '${n.x.round()},${n.y.round()} · ${n.w.round()}×${n.h.round()}',
+                          style: TextStyle(fontSize: 12, color: scheme.outline),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        if (n.type != SceneNodeTypes.camera) ...[
+                          FilledButton.tonal(
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 40),
+                              padding: const EdgeInsets.symmetric(horizontal: 12),
+                              tapTargetSize: MaterialTapTargetSize.padded,
+                            ),
+                            onPressed: n.hasPoints
+                                ? () {
+                                    FocusScope.of(context).unfocus();
+                                    onBeginPointsEdit();
+                                  }
+                                : () {
+                                    FocusScope.of(context).unfocus();
+                                    onEnablePoints();
+                                  },
+                            child: Text(
+                              n.hasPoints ? 'Points' : 'Edit points',
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ),
+                          if (n.hasPoints)
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(0, 40),
+                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                              ),
+                              onPressed: onClearPoints,
+                              child: const Text('Rect',
+                                  style: TextStyle(fontSize: 13)),
+                            ),
+                        ],
+                        IconButton(
+                          tooltip: 'Delete',
+                          icon: Icon(Icons.delete_outline,
+                              size: 22, color: scheme.error),
+                          constraints:
+                              const BoxConstraints(minWidth: 44, minHeight: 44),
+                          onPressed: onDelete,
+                        ),
+                      ],
                     ),
                   ],
                 ),

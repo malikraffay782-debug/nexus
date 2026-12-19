@@ -146,20 +146,19 @@ class SceneNodeProperties extends StatelessWidget {
             },
           ),
           const SizedBox(height: 2),
-          Row(
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 4,
+            runSpacing: 4,
             children: [
               for (final t in SceneNodeTypes.all)
-                Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: ChoiceChip(
-                    label: Text(t, style: const TextStyle(fontSize: 11)),
-                    selected: node.type == t,
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    onSelected: (_) => onSetType(t),
-                  ),
+                ChoiceChip(
+                  label: Text(t, style: const TextStyle(fontSize: 11)),
+                  selected: node.type == t,
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  onSelected: (_) => onSetType(t),
                 ),
-              const Spacer(),
               IconButton(
                 tooltip: 'Remove node',
                 icon: Icon(Icons.delete_outline, size: 18, color: scheme.error),
@@ -211,13 +210,15 @@ class SceneNodeProperties extends StatelessWidget {
           if (node.type != SceneNodeTypes.camera)
             Padding(
               padding: const EdgeInsets.only(bottom: 0),
-              child: Row(
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 6,
+                runSpacing: 4,
                 children: [
                   Text(
                     node.hasPoints ? 'Points' : 'Rect',
                     style: TextStyle(fontSize: 11, color: scheme.outline),
                   ),
-                  const SizedBox(width: 6),
                   if (!node.hasPoints)
                     TextButton(
                       style: TextButton.styleFrom(
@@ -253,7 +254,6 @@ class SceneNodeProperties extends StatelessWidget {
                           const BoxConstraints(minWidth: 30, minHeight: 30),
                       onPressed: node.points!.length > 3 ? onRemovePoint : null,
                     ),
-                    const Spacer(),
                     TextButton(
                       style: TextButton.styleFrom(
                         visualDensity: VisualDensity.compact,
@@ -473,11 +473,13 @@ class SceneNodeProperties extends StatelessWidget {
                         (v) => onSetLighting(doc.lightX, doc.lightY, v, doc.ambient)),
                   ],
                 ),
-                Row(
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 4,
                   children: [
                     Text('Amb',
                         style: TextStyle(fontSize: 11, color: scheme.outline)),
-                    const SizedBox(width: 6),
                     IconButton(
                       icon: const Icon(Icons.remove, size: 16),
                       visualDensity: VisualDensity.compact,
