@@ -398,6 +398,12 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       h = 0x1fffffff & (h * 31 + n.mesh.hashCode);
       h = 0x1fffffff & (h * 31 + n.sprite.hashCode);
     }
+    // Scene-level key light + ambient: lighting-only edits must re-sync so the
+    // GPU preview receives setLight (the CPU painter shades from the same fields).
+    h = 0x1fffffff & (h * 31 + doc.lightX.hashCode);
+    h = 0x1fffffff & (h * 31 + doc.lightY.hashCode);
+    h = 0x1fffffff & (h * 31 + doc.lightZ.hashCode);
+    h = 0x1fffffff & (h * 31 + doc.ambient.hashCode);
     return h;
   }
 
@@ -968,6 +974,8 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       onDelete: _edit.removeSelectedNode,
       onSetType: _edit.setNodeType,
       onSetColor: _edit.setNodeColor,
+      doc: doc,
+      onSetLighting: _edit.setSceneLighting,
       customMeshIds: _assetMeshes,
       onSetMesh: (id) {
         _edit.updateSelectedNode((n) => n.copyWith(mesh: id));
@@ -1082,6 +1090,9 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       onRename: _edit.renameSelected,
       onSetType: _edit.setNodeType,
       onSetColor: _edit.setNodeColor,
+      doc: doc,
+      onSetLighting: _edit.setSceneLighting,
+      onSetColorHex: _edit.setNodeColorHex,
       onDelete: _edit.removeSelectedNode,
       onEnablePoints: _edit.enablePointsOnSelected,
       onAddPoint: _edit.addPointOnSelected,

@@ -27,6 +27,9 @@ class SceneNodeProperties extends StatelessWidget {
     required this.onUpdate,
     required this.onPreferSprite,
     this.onPreferMesh,
+    required this.doc,
+    required this.onSetLighting,
+    required this.onSetColorHex,
   });
 
   final ColorScheme scheme;
@@ -55,6 +58,16 @@ class SceneNodeProperties extends StatelessWidget {
   /// Prefetch custom mesh JSON when user picks a non-built-in id.
   final ValueChanged<String>? onPreferMesh;
 
+  /// Scene document, needed for the scene-level lighting controls.
+  final SceneDoc doc;
+
+  /// Set the scene key-light direction + ambient (scene-level, not per-node).
+  final void Function(double lightX, double lightY, double lightZ, double ambient)
+      onSetLighting;
+
+  /// Apply a validated hex colour to the selected node.
+  final ValueChanged<String> onSetColorHex;
+
   @override
   Widget build(BuildContext context) {
     Widget stepper(
@@ -78,6 +91,33 @@ class SceneNodeProperties extends StatelessWidget {
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
               onPressed: onPlus,
+            ),
+          ],
+        ),
+      );
+    }
+
+    Widget lightAxis(
+        String label, double value, ValueChanged<double> onChanged) {
+      return Expanded(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: TextStyle(fontSize: 11, color: scheme.outline)),
+            IconButton(
+              icon: const Icon(Icons.remove, size: 16),
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              onPressed: () => onChanged((value - 0.05).clamp(-4.0, 4.0)),
+            ),
+            Text(value.toStringAsFixed(2), style: const TextStyle(fontSize: 12)),
+            IconButton(
+              icon: const Icon(Icons.add, size: 16),
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              onPressed: () => onChanged((value + 0.05).clamp(-4.0, 4.0)),
             ),
           ],
         ),
@@ -394,6 +434,71 @@ class SceneNodeProperties extends StatelessWidget {
                   ),
                 );
               },
+            ),
+          ),
+          // Color hex (validated upstream; invalid input is ignored).
+          SizedBox(
+            height: 30,
+            child: TextField(
+              key: ValueKey('colorHex-${node.id}-${node.color}'),
+              initialValue:
+                  '#${node.color.toRadixString(16).padLeft(8, '0').toUpperCase()}',
+              style: const TextStyle(fontSize: 11),
+              decoration: InputDecoration(
+                isDense: true,
+                labelText: 'Hex',
+                border: const OutlineInputBorder(),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              ),
+              onSubmitted: onSetColorHex,
+            ),
+          ),
+          // Lighting (scene-level key light + ambient).
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Text('Light',
+                        style: TextStyle(fontSize: 11, color: scheme.outline)),
+                    const SizedBox(width: 6),
+                    lightAxis('X', doc.lightX,
+                        (v) => onSetLighting(v, doc.lightY, doc.lightZ, doc.ambient)),
+                    lightAxis('Y', doc.lightY,
+                        (v) => onSetLighting(doc.lightX, v, doc.lightZ, doc.ambient)),
+                    lightAxis('Z', doc.lightZ,
+                        (v) => onSetLighting(doc.lightX, doc.lightY, v, doc.ambient)),
+                  ],
+                ),
+                Row(
+                  children: [
+                    Text('Amb',
+                        style: TextStyle(fontSize: 11, color: scheme.outline)),
+                    const SizedBox(width: 6),
+                    IconButton(
+                      icon: const Icon(Icons.remove, size: 16),
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                      onPressed: () => onSetLighting(doc.lightX, doc.lightY, doc.lightZ,
+                          (doc.ambient - 0.05).clamp(0.0, 1.0)),
+                    ),
+                    Text('${(doc.ambient * 100).round()}%',
+                        style: const TextStyle(fontSize: 12)),
+                    IconButton(
+                      icon: const Icon(Icons.add, size: 16),
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                      onPressed: () => onSetLighting(doc.lightX, doc.lightY, doc.lightZ,
+                          (doc.ambient + 0.05).clamp(0.0, 1.0)),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
           // Mesh link — built-ins + assets/meshes/*.json customs

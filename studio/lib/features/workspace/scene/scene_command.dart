@@ -45,6 +45,14 @@ sealed class SceneCommand {
         final id = _string(json, 'id');
         final property = _string(json, 'property');
         return SetNodeProperty(id, property, _propertyValue(property, json['value']));
+      case 'setSceneLighting':
+        _keys(json, {'type', 'lightX', 'lightY', 'lightZ', 'ambient'});
+        final lx = _number(json, 'lightX');
+        final ly = _number(json, 'lightY');
+        final lz = _number(json, 'lightZ');
+        final amb = _number(json, 'ambient');
+        if (amb < 0 || amb > 1) throw const FormatException('ambient must be between 0 and 1');
+        return SetSceneLighting(lx, ly, lz, amb);
       default:
         throw FormatException('unknown scene command type: $type');
     }
@@ -113,6 +121,19 @@ class SetNodeProperty extends SceneCommand {
   Map<String, Object?> toJson() => {'type': 'setNodeProperty', 'id': id, 'property': property, 'value': value};
 }
 
+class SetSceneLighting extends SceneCommand {
+  const SetSceneLighting(this.lightX, this.lightY, this.lightZ, this.ambient);
+  final double lightX, lightY, lightZ, ambient;
+  @override
+  Map<String, Object?> toJson() => {
+        'type': 'setSceneLighting',
+        'lightX': lightX,
+        'lightY': lightY,
+        'lightZ': lightZ,
+        'ambient': ambient,
+      };
+}
+
 class SceneCommandError {
   const SceneCommandError(this.code, this.message);
   final String code;
@@ -139,7 +160,22 @@ class SceneCommandExecutor {
       _validateDoc(input);
       final nodes = List<SceneNode>.of(input.nodes);
       SceneCommand inverse;
-      if (command is AddNode) {
+      if (command is SetSceneLighting) {
+        if (command.ambient < 0 || command.ambient > 1) {
+          _fail('ambient_range', 'ambient must be between 0 and 1');
+        }
+        final next = input.copyWith(
+          lightX: command.lightX,
+          lightY: command.lightY,
+          lightZ: command.lightZ,
+          ambient: command.ambient,
+        );
+        _validateDoc(next);
+        return SceneCommandResult.success(
+          next,
+          SetSceneLighting(input.lightX, input.lightY, input.lightZ, input.ambient),
+        );
+      } else if (command is AddNode) {
         if (command.index < 0 || command.index > nodes.length) _fail('index', 'node index out of range');
         if (nodes.any((n) => n.id == command.node.id)) _fail('duplicate_id', 'node id already exists');
         nodes.insert(command.index, command.node);

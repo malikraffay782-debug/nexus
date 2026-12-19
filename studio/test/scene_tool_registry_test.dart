@@ -38,6 +38,7 @@ void main() {
         'set_node_role',
         'set_parent',
         'set_node_property',
+        'set_scene_lighting',
       ],
     );
     for (final definition in SceneToolRegistry.toolDefinitions) {
@@ -87,6 +88,15 @@ void main() {
       (
         'set_node_property',
         <String, Object?>{'id': 'child', 'property': 'name', 'value': 'Renamed'},
+      ),
+      (
+        'set_scene_lighting',
+        <String, Object?>{
+          'lightX': 0.2,
+          'lightY': 0.5,
+          'lightZ': -0.1,
+          'ambient': 0.6,
+        },
       ),
     ];
 
@@ -178,6 +188,59 @@ void main() {
       original,
     );
     expect(nested['ok'], isFalse);
+    expect(original.toJson(), before);
+  });
+
+  test('set_scene_lighting rejects non-finite light and out-of-range ambient', () {
+    final original = registrySample();
+    final before = original.toJson();
+    final bad = <Map<String, Object?>>[
+      SceneToolRegistry.execute(
+        'set_scene_lighting',
+        <String, Object?>{
+          'lightX': double.nan,
+          'lightY': 0.5,
+          'lightZ': 0.2,
+          'ambient': 0.6,
+        },
+        original,
+      ),
+      SceneToolRegistry.execute(
+        'set_scene_lighting',
+        <String, Object?>{
+          'lightX': 0.2,
+          'lightY': double.infinity,
+          'lightZ': 0.2,
+          'ambient': 0.6,
+        },
+        original,
+      ),
+      SceneToolRegistry.execute(
+        'set_scene_lighting',
+        <String, Object?>{
+          'lightX': 0.2,
+          'lightY': 0.5,
+          'lightZ': 0.2,
+          'ambient': 1.5,
+        },
+        original,
+      ),
+      SceneToolRegistry.execute(
+        'set_scene_lighting',
+        <String, Object?>{
+          'lightX': 0.2,
+          'lightY': 0.5,
+          'lightZ': 0.2,
+          'ambient': -0.1,
+        },
+        original,
+      ),
+    ];
+    for (final response in bad) {
+      expect(response['ok'], isFalse, reason: response.toString());
+      expect(response['error'], isA<Map>());
+      expect(response.containsKey('doc'), isFalse);
+    }
     expect(original.toJson(), before);
   });
 }

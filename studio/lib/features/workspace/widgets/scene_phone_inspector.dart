@@ -70,6 +70,8 @@ class ScenePhoneInspector extends StatelessWidget {
     required this.onNudgeSize,
     required this.onRotateDelta,
     required this.onUpdate,
+    required this.doc,
+    required this.onSetLighting,
   });
 
   final ColorScheme scheme;
@@ -80,6 +82,13 @@ class ScenePhoneInspector extends StatelessWidget {
   final VoidCallback onDelete;
   final ValueChanged<String> onSetType;
   final ValueChanged<int> onSetColor;
+
+  /// Scene document, needed for scene-level lighting controls.
+  final SceneDoc doc;
+
+  /// Set the scene key-light direction + ambient (scene-level, not per-node).
+  final void Function(double lightX, double lightY, double lightZ, double ambient)
+      onSetLighting;
 
   /// Mesh id from [SceneMeshes] (empty string = none). Sprites only.
   final ValueChanged<String> onSetMesh;
@@ -106,8 +115,9 @@ class ScenePhoneInspector extends StatelessWidget {
           height: inspectorH,
           child: Padding(
             padding: EdgeInsets.fromLTRB(12, screenH < 420 ? 4 : 8, 8, 6),
-            child: Column(
-              children: [
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
                 Row(
                   children: [
                     Expanded(
@@ -392,8 +402,55 @@ class ScenePhoneInspector extends StatelessWidget {
                     ],
                   ),
                 ),
+                // Lighting (scene-level key light + ambient).
+                SizedBox(
+                  height: 40,
+                  child: Row(
+                    children: [
+                      const Text('Light', style: TextStyle(fontSize: 12)),
+                      IconButton(
+                        icon: const Icon(Icons.remove, size: 18),
+                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                        padding: EdgeInsets.zero,
+                        onPressed: () => onSetLighting(
+                            doc.lightX - 0.05, doc.lightY, doc.lightZ, doc.ambient),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.add, size: 18),
+                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                        padding: EdgeInsets.zero,
+                        onPressed: () => onSetLighting(
+                            doc.lightX + 0.05, doc.lightY, doc.lightZ, doc.ambient),
+                      ),
+                      const Text('Amb', style: TextStyle(fontSize: 12)),
+                      Text('\${(doc.ambient * 100).round()}%',
+                          style: const TextStyle(fontSize: 12)),
+                      IconButton(
+                        icon: const Icon(Icons.remove, size: 18),
+                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                        padding: EdgeInsets.zero,
+                        onPressed: () => onSetLighting(
+                            doc.lightX,
+                            doc.lightY,
+                            doc.lightZ,
+                            (doc.ambient - 0.05).clamp(0.0, 1.0)),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.add, size: 18),
+                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                        padding: EdgeInsets.zero,
+                        onPressed: () => onSetLighting(
+                            doc.lightX,
+                            doc.lightY,
+                            doc.lightZ,
+                            (doc.ambient + 0.05).clamp(0.0, 1.0)),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
+          ),
           ),
         ),
       ),

@@ -5,6 +5,10 @@ import 'package:nexus_studio/features/workspace/scene/scene_model.dart';
 
 SceneDoc sample() => const SceneDoc(
       name: 'commands',
+      lightX: -0.3,
+      lightY: 0.9,
+      lightZ: 0.2,
+      ambient: 0.7,
       nodes: [
         SceneNode(id: 'parent', type: 'sprite', name: 'Parent', x: 10, y: 20),
         SceneNode(
@@ -29,6 +33,7 @@ void main() {
     const SetNodeRole('child', SceneGameplayRole.player),
     const SetParent('child', ''),
     const SetNodeProperty('child', 'name', 'Renamed'),
+    const SetSceneLighting(0.2, 0.5, -0.1, 0.6),
   ];
 
   test('every command has a strict JSON round-trip', () {
