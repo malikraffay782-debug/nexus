@@ -3,13 +3,16 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../scene/scene_code_bridge.dart';
 import '../scene/scene_edit_controller.dart';
+import 'bridge_diagnostics.dart';
 import '../scene/scene_mcp_adapter.dart';
 
 /// An active-only local console. No transport or work survives its disposal.
 class SceneMcpConsole extends StatefulWidget {
-  const SceneMcpConsole({super.key, required this.controller});
+  const SceneMcpConsole({super.key, required this.controller, this.diagnostics});
   final SceneEditController controller;
+  final BridgeDiagnosticsStore? diagnostics;
 
   @override
   State<SceneMcpConsole> createState() => _SceneMcpConsoleState();
@@ -67,10 +70,59 @@ class _SceneMcpConsoleState extends State<SceneMcpConsole> {
       return;
     }
     final response = _adapter.handleRaw(request);
+    if (response != null && _isToolCall(request)) {
+      _recordDiagnostic(request, response);
+    }
     _append(
       'Request: ${_bound(request)}\n'
       'Response: ${_bound(response ?? '(notification: no response)')}',
     );
+  }
+
+  bool _isToolCall(String request) {
+    try {
+      final decoded = jsonDecode(request);
+      return decoded is Map && decoded['method'] == 'tools/call';
+    } on FormatException {
+      return false;
+    }
+  }
+
+  void _recordDiagnostic(String request, String response) {
+    final store = widget.diagnostics;
+    if (store == null) return;
+    String? tool;
+    try {
+      final decodedRequest = jsonDecode(request);
+      if (decodedRequest is Map) {
+        final params = decodedRequest['params'];
+        if (params is Map && params['name'] is String) tool = params['name'] as String;
+      }
+      final decodedResponse = jsonDecode(response);
+      if (decodedResponse is! Map) return;
+      final rpcError = decodedResponse['error'];
+      final result = decodedResponse['result'];
+      final structuredError = result is Map && result['structuredContent'] is Map
+          ? (result['structuredContent'] as Map)['error']
+          : null;
+      final errorCode = rpcError is Map
+          ? (rpcError['data'] is Map ? (rpcError['data'] as Map)['code'] : rpcError['code'])
+          : (structuredError is Map ? structuredError['code'] : null);
+      final message = rpcError is Map
+          ? (rpcError['data'] is Map ? (rpcError['data'] as Map)['message'] : rpcError['message'])
+          : (structuredError is Map ? structuredError['message'] : null);
+      final payload = <String, Object?>{
+        'ok': rpcError == null && !(result is Map && result['isError'] == true),
+        if (rpcError != null || (result is Map && result['isError'] == true))
+          'error': <String, Object?>{
+            'code': errorCode ?? (result is Map ? result['code'] : null) ?? 'error',
+            'message': message ?? (result is Map ? result['message'] : null) ?? 'MCP call failed',
+          },
+      };
+      store.record(SceneBridgeToolResult(null, payload, source: 'MCP', toolLabel: tool));
+    } on FormatException {
+      // Invalid JSON cannot be a valid tools/call request; keep transcript only.
+    }
   }
 
   /// Truncate oversized payloads so a single exchange stays well under the

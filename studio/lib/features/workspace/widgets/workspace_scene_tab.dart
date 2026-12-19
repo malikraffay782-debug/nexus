@@ -18,6 +18,7 @@ import '../scene/scene_play_state.dart';
 import '../scene/scene_project.dart';
 import '../scene/scene_service.dart';
 import '../scene/scene_sprite_cache.dart';
+import 'bridge_diagnostics.dart';
 import 'scene_file_strip.dart';
 import 'scene_mcp_console.dart';
 import 'scene_phone_inspector.dart';
@@ -36,6 +37,7 @@ class WorkspaceSceneTab extends StatefulWidget {
     required this.projectPath,
     this.onDirtyChanged,
     this.bridge,
+    this.diagnostics,
     this.initialRenderMode = 'gpu',
   });
 
@@ -44,6 +46,7 @@ class WorkspaceSceneTab extends StatefulWidget {
   /// Notifies parent when scene dirty flag flips (leave-guard / PopScope).
   final ValueChanged<bool>? onDirtyChanged;
   final SceneBridgeController? bridge;
+  final BridgeDiagnosticsStore? diagnostics;
   final String initialRenderMode;
 
   @override
@@ -820,7 +823,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
               child: _doc == null
                   ? _emptyScenes(scheme)
                   : _consoleOpen
-                      ? SceneMcpConsole(controller: _edit)
+                      ? SceneMcpConsole(controller: _edit, diagnostics: widget.diagnostics)
                   : LayoutBuilder(
                       builder: (context, constraints) {
                         // Side-by-side only when both axes have room; else stack.

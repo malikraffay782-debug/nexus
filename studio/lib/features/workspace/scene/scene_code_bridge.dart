@@ -57,10 +57,12 @@ class SceneBridgeToolRequest {
 /// The structured result of a JSON tool line. Legacy bridge commands do not
 /// pass through this queue and retain their original `drain()` behavior.
 class SceneBridgeToolResult {
-  const SceneBridgeToolResult(this.request, this.response);
+  const SceneBridgeToolResult(this.request, this.response, {this.source = 'Python', this.toolLabel});
 
   final SceneBridgeToolRequest? request;
   final Map<String, Object?> response;
+  final String source;
+  final String? toolLabel;
 
   bool get ok => response['ok'] == true;
 
@@ -71,8 +73,8 @@ class SceneBridgeToolResult {
   String get codeLabel {
     if (ok) return 'ok';
     final error = response['error'];
-    if (error is Map && error['code'] is String) {
-      return error['code'] as String;
+    if (error is Map && error['code'] != null) {
+      return error['code'].toString();
     }
     return 'error';
   }
@@ -80,12 +82,12 @@ class SceneBridgeToolResult {
   /// Concise message for structured diagnostics: the tool name on success,
   /// and the tool-scoped structured error message on failure.
   String get message {
-    if (ok) return request?.toolName ?? 'ok';
+    if (ok) return toolLabel ?? request?.toolName ?? 'ok';
     final error = response['error'];
     final body = (error is Map && error['message'] is String)
         ? error['message'] as String
         : codeLabel;
-    final tool = request?.toolName;
+    final tool = toolLabel ?? request?.toolName;
     if (tool == null || tool.isEmpty) return body;
     return '$tool: $body';
   }

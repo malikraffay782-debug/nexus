@@ -78,6 +78,14 @@ class BridgeDiagnosticsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Add a locally-produced structured diagnostic to the same bounded history.
+  void record(SceneBridgeToolResult entry) {
+    _entries.add(entry);
+    final overflow = _entries.length - maxEntries;
+    if (overflow > 0) _entries.removeRange(0, overflow);
+    notifyListeners();
+  }
+
   /// Drop every retained entry (run reset, user Clear, project switch).
   void clear() {
     if (_entries.isEmpty) return;
@@ -228,7 +236,7 @@ class _BridgeDiagnosticsSectionState extends State<BridgeDiagnosticsSection> {
               ),
             ),
             child: Text(
-              entry.codeLabel,
+              '${entry.source == 'Python' ? '' : '${entry.source} '}${entry.codeLabel}',
               maxLines: 1,
               style: TextStyle(
                 color: ok ? _okFg : _errFg,
