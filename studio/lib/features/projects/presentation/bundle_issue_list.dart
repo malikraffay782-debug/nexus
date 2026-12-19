@@ -6,20 +6,35 @@ import 'package:nexus_studio/features/projects/domain/bundle_importer.dart';
 /// message. Long values wrap and ellipsize; the list is capped at [maxShown]
 /// with an "and N more" tail line.
 
-/// Inserts zero-width break opportunities into runs longer than [maxRun]
-/// characters so that very long unbreakable tokens (e.g. a 200-character path
-/// segment) can wrap instead of overflowing the available width at large text
-/// scales. Zero-width spaces are invisible and do not change the displayed text.
-String _breakLongRuns(String value, {int maxRun = 8}) {
-  if (value.length <= maxRun) return value;
+/// Inserts zero-width break opportunities into overly long *unbreakable*
+/// runs so the text can wrap instead of overflowing the available width at large
+/// text scales. Only runs longer than [threshold] characters are touched, so
+/// ordinary short messages (which contain spaces between short words) keep their
+/// exact string and remain findable via `find.text`. The inserted characters are
+/// zero-width spaces, which are invisible and do not change the displayed text.
+String _breakLongRuns(String value, {int threshold = 16, int chunk = 8}) {
+  if (value.length <= threshold) return value;
   final buffer = StringBuffer();
-  var count = 0;
+  var runLength = 0;
+  var chunkCount = 0;
   for (final rune in value.runes) {
-    buffer.writeCharCode(rune);
-    if (++count >= maxRun) {
-      buffer.write('\u200B');
-      count = 0;
+    final ch = String.fromCharCode(rune);
+    final isBreak = ch == ' ' || ch == '\n' || ch == '\t' || ch == '\r';
+    if (isBreak) {
+      buffer.write(ch);
+      runLength = 0;
+      chunkCount = 0;
+      continue;
     }
+    runLength += 1;
+    if (runLength > threshold) {
+      chunkCount += 1;
+      if (chunkCount > chunk) {
+        buffer.write('\u200B');
+        chunkCount = 0;
+      }
+    }
+    buffer.write(ch);
   }
   return buffer.toString();
 }
