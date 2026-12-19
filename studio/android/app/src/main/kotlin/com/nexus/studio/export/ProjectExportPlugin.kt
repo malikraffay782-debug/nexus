@@ -60,7 +60,70 @@ class ProjectExportPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
-        if (call.method != "exportAndShare") return result.notImplemented()
+        when (call.method) {
+            "exportBundle" -> handleExportBundle(call, result)
+            "importBundle" -> handleImportBundle(call, result)
+            "exportAndShare" -> handleExportAndShare(call, result)
+            else -> result.notImplemented()
+        }
+    }
+
+    private fun handleExportBundle(call: MethodCall, result: MethodChannel.Result) {
+        val projectPath = call.argument<String>("projectPath")
+        val outputPath = call.argument<String>("outputPath")
+        val projectId = call.argument<String>("projectId")
+        val entryPoint = call.argument<String>("entryPoint")
+        val language = call.argument<String>("language")
+        val packages = call.argument<List<String>>("packages")
+        if (projectPath.isNullOrEmpty() || outputPath.isNullOrEmpty() ||
+            projectId.isNullOrEmpty() || entryPoint.isNullOrEmpty() || language.isNullOrEmpty()
+        ) {
+            return result.error("BAD_ARGS", "Missing required exportBundle arguments", null)
+        }
+        Thread(Runnable {
+            val res = com.nexus.studio.export.bundle.BundleExporter.exportBundle(
+                projectDir = File(projectPath),
+                outputZip = File(outputPath),
+                projectId = projectId,
+                entryPoint = entryPoint,
+                runtimeRequirements = com.nexus.studio.export.bundle.BundleRuntimeRequirements(
+                    language = language,
+                    packages = packages,
+                ),
+            )
+            main.post { result.success(bundleResultMap(res)) }
+        }, "bundle-export").start()
+    }
+
+    private fun handleImportBundle(call: MethodCall, result: MethodChannel.Result) {
+        val zipPath = call.argument<String>("zipPath")
+        val projectsRoot = call.argument<String>("projectsRoot")
+        if (zipPath.isNullOrEmpty() || projectsRoot.isNullOrEmpty()) {
+            return result.error("BAD_ARGS", "zipPath and projectsRoot are required", null)
+        }
+        Thread(Runnable {
+            val res = com.nexus.studio.export.bundle.BundleImporter.importZip(
+                zipFile = File(zipPath),
+                projectsRoot = File(projectsRoot),
+            )
+            main.post { result.success(bundleResultMap(res)) }
+        }, "bundle-import").start()
+    }
+
+    private fun bundleResultMap(res: com.nexus.studio.export.bundle.BundleResult): Map<String, Any?> = mapOf(
+        "ok" to res.ok,
+        "issues" to res.issues.map {
+            mapOf(
+                "code" to it.code.name,
+                "path" to it.path,
+                "message" to it.message,
+            )
+        },
+        "outputPath" to res.outputPath,
+        "skippedSymlinks" to res.skippedSymlinks,
+    )
+
+    private fun handleExportAndShare(call: MethodCall, result: MethodChannel.Result) {
         val projectPath = call.argument<String>("projectPath")
         val fileName = call.argument<String>("fileName")
         if (projectPath.isNullOrEmpty() || fileName == null || !FILE_NAME.matches(fileName)) {
