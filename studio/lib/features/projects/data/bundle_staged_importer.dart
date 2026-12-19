@@ -450,8 +450,9 @@ class BundleStagedImporter {
             sink.add(chunk);
             entryBytes += chunk.length;
             totalBytes += chunk.length;
-            if (_onWriteChunk != null) {
-              await _onWriteChunk(pending.entry.path, entryBytes);
+            final onWriteChunk = _onWriteChunk;
+            if (onWriteChunk != null) {
+              await onWriteChunk(pending.entry.path, entryBytes);
             }
           }
           await sink.flush();
