@@ -127,35 +127,43 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(360, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    Future<void> show(Widget child) => tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              languageInstallControllerProvider.overrideWithValue(controller)
-            ],
-            child: MaterialApp(
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: TextScaler.linear(2)),
-                child: child!,
-              ),
-              home: child,
+    final showLanguages = ValueNotifier(true);
+    addTearDown(showLanguages.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          languageInstallControllerProvider.overrideWithValue(controller),
+        ],
+        child: MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(360, 800),
+              textScaler: TextScaler.linear(2),
+            ),
+            child: ValueListenableBuilder<bool>(
+              valueListenable: showLanguages,
+              builder: (context, visible, _) => visible
+                  ? const LanguageManagerScreen()
+                  : const Scaffold(body: Text('Editor')),
             ),
           ),
-        );
-
-    await show(const LanguageManagerScreen());
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(runtime.calls, isEmpty);
-    await tester.tap(find.widgetWithText(FilledButton, 'Install').first);
+    final install = find.text('Install').first;
+    await tester.ensureVisible(install);
+    await tester.tap(install);
     await tester.pump();
     expect(find.text('Installing…'), findsOneWidget);
-    await show(const Scaffold(body: Text('Editor')));
+    showLanguages.value = false;
     await tester.pump();
     expect(find.byType(LanguageManagerScreen), findsNothing);
     expect(
         controller.stateOf(LanguageId.python), LanguageInstallState.installing);
     expect(runtime.result.isCompleted, isFalse);
-    await show(const LanguageManagerScreen());
+    showLanguages.value = true;
     await tester.pump();
     expect(find.text('Installing…'), findsOneWidget);
     expect(runtime.calls, [LanguageInstaller.python]);
@@ -166,8 +174,15 @@ void main() {
             'The package could not be verified. Check runtime status and try again.'));
     await tester.pumpAndSettle();
     expect(find.text('Failed'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, 'Retry'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('JavaScript (Node.js)'), 260);
+    expect(find.text('Retry'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('JavaScript (Node.js)'),
+      260,
+      scrollable: find.descendant(
+        of: find.byType(LanguageManagerScreen),
+        matching: find.byType(Scrollable),
+      ),
+    );
     expect(find.text('Option — installer not available yet'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
