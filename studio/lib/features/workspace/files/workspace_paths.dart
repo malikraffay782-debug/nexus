@@ -47,7 +47,10 @@ class WorkspacePaths {
 
   /// Must stay in sync with [WorkspaceFileService] walk depth.
   static const int maxDepth = 8;
-  static final RegExp _badChars = RegExp(r'[\\/:*?"<>|\x00-\x1f]');
+  /// Characters that make any name invalid (see [validateName]).
+  /// Public so sanitizers can strip the same set instead of keeping a
+  /// second copy of the character class in sync by hand.
+  static final RegExp unsafeChars = RegExp(r'[\\/:*?"<>|\x00-\x1f]');
 
   static String _trimTrailingSlashes(String s) {
     var r = s;
@@ -82,7 +85,7 @@ class WorkspacePaths {
     if (name.startsWith('.')) {
       throw const WorkspaceException('Name cannot start with "."');
     }
-    if (_badChars.hasMatch(name)) {
+    if (unsafeChars.hasMatch(name)) {
       throw const WorkspaceException('Name has invalid characters');
     }
     // Reserved by the atomic writers; listers hide anything containing it,
