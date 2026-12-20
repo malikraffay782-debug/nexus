@@ -132,7 +132,7 @@ internal object OfflinePythonScript {
           exit 1
         fi
         case "§status" in
-          *"VALIDSIG CC72CF8BA7DBFA0182877D045A897D96E57CF20C"*) ;;
+          *"VALIDSIG ${TermuxSignerKey.FINGERPRINT}"*) ;;
           *)
             echo "InRelease not signed by the pinned termux-autobuilds key" >&2
             exit 1
