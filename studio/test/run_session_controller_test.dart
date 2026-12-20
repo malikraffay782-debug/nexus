@@ -335,4 +335,30 @@ void main() {
     expect(gateway.stopCalls, greaterThanOrEqualTo(1),
         reason: 'dispose must stop a busy run (native proot child)');
   });
+
+  test('run after dispose never touches the gateway', () async {
+    controller.dispose();
+    await controller.run('proj1');
+    expect(gateway.readinessCalls, 0);
+    expect(gateway.runCalls, 0);
+  });
+
+  test('stop after dispose never touches the gateway', () async {
+    gateway.holdRun = Completer<void>();
+    gateway.runResult =
+        const SessionRunResult(exitCode: 0, stdout: 'ok', stderr: '');
+
+    final f = controller.run('proj1');
+    await waitUntil(() => gateway.runCalls >= 1);
+    controller.dispose();
+    final stopsAtDispose = gateway.stopCalls;
+    expect(stopsAtDispose, greaterThanOrEqualTo(1));
+
+    // Without the disposed guard this issues a duplicate native stop.
+    await controller.stop();
+    expect(gateway.stopCalls, stopsAtDispose);
+
+    if (!gateway.holdRun!.isCompleted) gateway.holdRun!.complete();
+    await f.timeout(const Duration(seconds: 2));
+  });
 }

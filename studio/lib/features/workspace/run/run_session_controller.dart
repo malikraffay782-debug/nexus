@@ -22,7 +22,7 @@ class RunSessionController extends ChangeNotifier {
       {int timeoutSec = 60,
       String language = 'python',
       String? entryPoint}) async {
-    if (_launching || _state.phase.isBusy) return;
+    if (_disposed || _launching || _state.phase.isBusy) return;
     final gen = ++_generation;
     _launching = true;
     _stopRequested = false;
@@ -82,7 +82,7 @@ class RunSessionController extends ChangeNotifier {
   }
 
   Future<void> stop() async {
-    if (_stopRequested) return;
+    if (_disposed || _stopRequested) return;
     final phase = _state.phase;
 
     if (phase == RunPhase.checking) {
