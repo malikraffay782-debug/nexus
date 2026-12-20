@@ -165,6 +165,51 @@ void main() {
       expect(n.far, greaterThan(n.near));
     });
 
+    test('camera near/far reject +Infinity from corrupt JSON', () {
+      // JSON `1e400` decodes to +Infinity: it passes the `> 0` / `> near`
+      // range checks, so without the finite guard the camera frame would
+      // get near=Infinity, cull every node (clipW < Infinity is always
+      // true) and let perspective() compute (Inf+Inf)/(Inf-Inf) = NaN.
+      final n = SceneNode.fromJson({
+        'id': 'c1',
+        'type': 'camera',
+        'name': 'Cam',
+        'x': 0,
+        'y': 0,
+        'w': 48,
+        'h': 48,
+        'near': double.parse('1e400'),
+        'far': double.parse('1e400'),
+      });
+      expect(n.near.isFinite, isTrue);
+      expect(n.far.isFinite, isTrue);
+      expect(n.near, SceneNode.defaultNear);
+      expect(n.far, SceneNode.defaultFar);
+      expect(n.far, greaterThan(n.near));
+      // Round-trip must not write the poison back out to disk.
+      final again = SceneNode.fromJson(n.toJson());
+      expect(again.near.isFinite, isTrue);
+      expect(again.far.isFinite, isTrue);
+    });
+
+    test('camera far +Infinity repaired against a valid near', () {
+      final n = SceneNode.fromJson({
+        'id': 'c2',
+        'type': 'camera',
+        'name': 'Cam',
+        'x': 0,
+        'y': 0,
+        'w': 48,
+        'h': 48,
+        'near': 5,
+        'far': double.parse('1e400'),
+      });
+      expect(n.near, 5);
+      expect(n.far.isFinite, isTrue);
+      expect(n.far, SceneNode.defaultFar);
+      expect(n.far, greaterThan(n.near));
+    });
+
     test('non-finite x/y/z/w/h fall back to authored defaults on load', () {
       final n = SceneNode.fromJson({
         'id': 'bad',

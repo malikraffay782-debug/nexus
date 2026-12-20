@@ -351,5 +351,35 @@ void main() {
       );
       expect(frame, isNull);
     });
+
+    test('loaded +Infinity lens cannot blank the projection', () {
+      // Regression: near/far = +Infinity used to pass the load-time range
+      // checks, so this frame got near=Infinity (every node then fails
+      // `clipW < cam.near` and all previews render blank) and
+      // perspective() produced Inf-Inf = NaN in the view-projection.
+      final node = SceneNode.fromJson({
+        'id': 'c1',
+        'type': SceneNodeTypes.camera,
+        'name': 'Cam',
+        'x': 0,
+        'y': 0,
+        'w': 48,
+        'h': 48,
+        'near': double.parse('1e400'),
+        'far': double.parse('1e400'),
+      });
+      final frame = SceneCamFrame.fromNodes(
+        [node],
+        stageW: stageW,
+        stageH: stageH,
+      );
+      expect(frame, isNotNull);
+      final f = frame!;
+      expect(f.near.isFinite, isTrue);
+      expect(f.far.isFinite, isTrue);
+      expect(f.far, greaterThan(f.near));
+      final vp = f.viewProjectionMatrix();
+      expect(vp.m.every((v) => v.isFinite), isTrue);
+    });
   });
 }

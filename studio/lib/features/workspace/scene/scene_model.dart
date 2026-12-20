@@ -443,10 +443,13 @@ class SceneNode {
     final rz = normalizeDegrees((json['rz'] as num?)?.toDouble() ?? 0);
     // Clamp near/far so invariant always holds: near > 0 and far > near.
     // Hand-edited or corrupt JSON must not produce invalid cameras.
+    // +Infinity (JSON 1e400) passes them but poisons perspective() with NaN.
     var near = (json['near'] as num?)?.toDouble() ?? defaultNear;
     var far = (json['far'] as num?)?.toDouble() ?? defaultFar;
-    if (!(near > 0)) near = defaultNear;
-    if (!(far > near)) far = near < defaultFar ? defaultFar : near + 1.0;
+    if (!near.isFinite || !(near > 0)) near = defaultNear;
+    if (!far.isFinite || !(far > near)) {
+      far = near < defaultFar ? defaultFar : near + 1.0;
+    }
     final mesh = SceneMeshes.normalize(json['mesh'] as String?);
     final sprite = SceneSprites.normalize(json['sprite'] as String?);
     final gameplayRole = SceneGameplayRole.fromJson(json['gameplayRole']);
