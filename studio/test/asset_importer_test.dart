@@ -79,7 +79,7 @@ void main() {
       final real = Directory(p.join(tmp.path, 'real'))..createSync();
       Link(p.join(assetsDir, 'link')).createSync(real.path);
       await expectLater(
-        imp.importImage(name: 'link/hero.png', bytes: const [1]),
+        imp.importImage(name: 'assets/link/hero.png', bytes: const [1]),
         throwsA(isA<WorkspaceException>()),
       );
       expect(tmpLeftovers(assetsDir), isEmpty);
@@ -222,7 +222,7 @@ void main() {
   group('parent folder', () {
     test('rejects a missing nested parent folder', () async {
       await expectLater(
-        imp.importImage(name: 'sub/hero.png', bytes: const [1]),
+        imp.importImage(name: 'assets/sub/hero.png', bytes: const [1]),
         throwsA(
           isA<WorkspaceException>().having(
             (e) => e.message,
