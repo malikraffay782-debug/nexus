@@ -2,7 +2,6 @@ package com.nexus.runtime
 
 import android.content.Context
 import java.io.File
-import java.util.zip.GZIPInputStream
 
 /** Optional C++17 toolchain installer (clang++), downloaded outside proot. */
 class CppInstaller(
@@ -42,7 +41,7 @@ class CppInstaller(
         val log = StringBuilder()
         try {
             log.appendLine("Downloading Termux package index for C++17 (Android HTTP)...")
-            val indexText = downloadPackagesIndex()
+            val indexText = downloadPackagesIndex(log)
             log.appendLine("Index size=${indexText.length}")
 
             val index = DebianPackagesIndex.parse(indexText)
@@ -161,14 +160,59 @@ class CppInstaller(
         }
     }
 
-    private fun downloadPackagesIndex(): String {
-        return SecureHttp.request(
+    private fun guestVerify(command: String, timeout: Long): RepoIndexAuth.RunnerResult {
+        val r = runLocked(command, timeout)
+        return RepoIndexAuth.RunnerResult(r.exitCode, r.stdout, r.stderr, r.timedOut)
+    }
+
+    private fun downloadPackagesIndex(log: StringBuilder): String {
+        // Authenticated chain (port of scripts/fetch-packages.sh): verify
+        // InRelease in the guest against the pinned keyring, then require
+        // the index bytes to match the signed size + SHA256. Trust failures
+        // throw RepoTrustException and abort — there is only one mirror
+        // here, so nothing can silently fall back to unverified bytes.
+        val inReleaseUrl = "$BASE/${RepoIndexAuth.INRELEASE_REL}"
+        log.appendLine("Fetching verified InRelease: $inReleaseUrl")
+        val inReleaseBytes = SecureHttp.request(
+            inReleaseUrl,
+            CONNECT_TIMEOUT_MS,
+            INDEX_READ_TIMEOUT_MS
+        ) { conn -> conn.inputStream.readBytes() }
+
+        val staging = File(context.filesDir, "nexus-runtime/tmp/repo-InRelease-cpp")
+        val trust = RepoIndexAuth.verifyInReleaseWithGuest(
+            ::guestVerify,
+            staging,
+            inReleaseBytes,
+            log
+        )
+        if (trust != null) throw RepoTrustException(trust)
+
+        val inRelease = String(inReleaseBytes, Charsets.UTF_8)
+        val entry = RepoIndexAuth.signedIndexEntry(inRelease, RepoIndexAuth.INDEX_PATH)
+            ?: throw RepoTrustException(
+                "${RepoIndexAuth.INDEX_PATH} not uniquely listed in the verified InRelease"
+            )
+
+        log.appendLine("Fetching authenticated index: $PACKAGES_GZ")
+        val gz = SecureHttp.request(
             PACKAGES_GZ,
             CONNECT_TIMEOUT_MS,
             INDEX_READ_TIMEOUT_MS
-        ) { conn ->
-            GZIPInputStream(conn.inputStream).bufferedReader().use { it.readText() }
+        ) { conn -> conn.inputStream.readBytes() }
+        if (gz.size.toLong() != entry.size) {
+            throw RepoTrustException(
+                "Packages.gz size ${gz.size} != signed ${entry.size} — index not covered by verified InRelease"
+            )
         }
+        val actual = RepoIndexAuth.sha256Hex(gz)
+        if (actual != entry.sha256) {
+            throw RepoTrustException(
+                "Packages.gz SHA256 $actual != signed ${entry.sha256} — index not covered by verified InRelease"
+            )
+        }
+        log.appendLine("Index authenticated against pinned InRelease")
+        return RepoIndexAuth.decompressGzip(gz)
     }
 
     private fun downloadToFile(url: String, out: File, expectedSha256: String) {
