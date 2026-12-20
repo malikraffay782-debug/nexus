@@ -401,7 +401,15 @@ class SceneNode {
     if (rawColor is int) {
       color = rawColor;
     } else if (rawColor is num) {
-      color = rawColor.toInt();
+      // Same rule as SceneDoc._intOr: NaN/±Infinity (1e999) and
+      // out-of-int64-range doubles make toInt() throw and would fail
+      // the whole scene load; fall back to the palette instead.
+      final c = rawColor.toDouble();
+      if (c.isFinite && c.abs() <= 9.2e18) {
+        color = c.toInt();
+      } else {
+        color = ScenePalette.forType(type);
+      }
     } else {
       color = ScenePalette.forType(type);
     }
