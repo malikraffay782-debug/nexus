@@ -38,6 +38,11 @@ This runtime is **not** a hardened sandbox for untrusted code.
   only releases the `Packages` index after its size and SHA256 match the
   entry inside the already-verified InRelease (an index path not covered by
   the signature is refused, not fetched-and-trusted)
+- The Kotlin host installers (`PythonInstaller`, `CppInstaller`,
+  `OfflinePythonScript`) authenticate `Packages.gz` the same way before
+  parsing it: guest `gpgv` against the pinned keyring + signed size/SHA256
+  equality, with trust failures aborting the install (`RepoTrustException`)
+  instead of falling back to another mirror
 
 ## What is intentionally open (for now)
 
@@ -126,7 +131,8 @@ Status of the items that close that boundary:
    fingerprint and key count are pinned by
    `scripts/tests/inrelease-verify.test.sh`, so silent key changes fail CI.
 2. ~~**Nothing fetches `InRelease`/`Release.gpg` yet.**~~ — **CLOSED for
-   the scripts flow.** `scripts/fetch-inrelease.sh` fetches through
+   the scripts flow and the Kotlin installers.**
+   *Scripts:* `scripts/fetch-inrelease.sh` fetches through
    `scripts/https_download.sh` and verifies with
    `scripts/verify-repo-signature.sh --keyring scripts/termux-signing-key.gpg`
    (no key override, no `--no-verify`); `scripts/fetch-packages.sh` then
@@ -134,11 +140,19 @@ Status of the items that close that boundary:
    (paths absent from the signed SHA256 section are refused), downloads
    the index over HTTPS, and compares size + SHA256 against the signed
    values before exposing the bytes atomically. Offline fixture tests for
-   both, plus opt-in `LIVE=1` end-to-end tests. **Still open:** the Kotlin
-   host installers (`PythonInstaller.kt`, `CppInstaller.kt`,
-   `OfflinePythonScript.kt`) do not consume these yet — they remain on the
-   HTTPS + SHA-256 chain until they adopt it (that change lives in
-   `core/native/`).
+   both, plus opt-in `LIVE=1` end-to-end tests.
+   *Kotlin installers:* `PythonInstaller.kt` and `CppInstaller.kt` now
+   run the same chain via `RepoIndexAuth.kt` — fetch `InRelease` over
+   HTTPS → verify it **in the guest with `gpgv --keyring`** against
+   `TermuxSignerKey.GUEST_KEYRING_PATH` (require GOODSIG + VALIDSIG of
+   the pinned fingerprint) → extract the signed size/SHA256 entry →
+   require the downloaded `Packages.gz` bytes to match both before any
+   stanza is parsed; `OfflinePythonScript.kt` does the equivalent in
+   guest shell. Trust failures raise `RepoTrustException` and abort —
+   only *network* failures fall through to the next mirror, so
+   verification can never be bypassed by fallback. **Still open:**
+   end-to-end observation of this chain on a device/proot (no APK
+   builds in this environment).
 3. ~~**Guest apt sources are not pinned with `signed-by=`.**~~ —
    **closed in code; on-device measurement still pending.**
    `AptSources.kt` now emits
@@ -178,8 +192,8 @@ Status of the items that close that boundary:
    `scripts/fetch-packages.sh`); ~~add `signed-by=` to the guest apt
    sources~~ — done (`AptSources.kt` pins
    `share/termux-keyring/termux-autobuilds.gpg`, tests enforce it);
-   remaining: adopt the authenticated index chain in the Kotlin host
-   installers (Python/Cpp/OfflinePython) and measure `pkg update`
-   verification on a device
+   ~~adopt the authenticated index chain in the Kotlin host installers~~
+   — done (`RepoIndexAuth.kt` + installers, tests enforce the chain);
+   remaining: measure `pkg update` and installer verification on a device
 
 Until those land, treat this as a **developer power tool**, not a multi-tenant sandbox.

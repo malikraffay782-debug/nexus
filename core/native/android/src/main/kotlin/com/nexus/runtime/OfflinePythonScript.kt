@@ -96,8 +96,59 @@ internal object OfflinePythonScript {
           fi
         }
 
-        # The index is transport-authenticated only. gzip validation is not a
-        # substitute for InRelease/Release.gpg verification (tracked separately).
+        # Authenticate repository metadata against the pinned signer key
+        # before trusting any index bytes. gpgv ships in the SHA-256-pinned
+        # bootstrap (single-key ring under share/termux-keyring/).
+        if ! https_download_part \
+          "§BASE/dists/stable/InRelease" "InRelease.part"; then
+          echo "InRelease download failed" >&2
+          exit 1
+        fi
+        if [ ! -s "InRelease.part" ]; then
+          rm -f -- "InRelease.part"
+          echo "empty InRelease; refusing unsigned metadata" >&2
+          exit 1
+        fi
+        mv -f -- "InRelease.part" InRelease
+        if ! command -v gpgv >/dev/null 2>&1; then
+          echo "gpgv unavailable; refusing to trust an unverified index" >&2
+          exit 1
+        fi
+        KEYRING="§PREFIX/share/termux-keyring/termux-autobuilds.gpg"
+        if [ ! -s "§KEYRING" ]; then
+          echo "pinned keyring missing: §KEYRING" >&2
+          exit 1
+        fi
+        hdir="§(mktemp -d)" || exit 1
+        set +e
+        status="§(GNUPGHOME="§hdir" gpgv --keyring "§KEYRING" \
+          --status-fd 1 InRelease 2>"§hdir/gpgv.err")"
+        gpgv_rc=§?
+        set -e
+        cat "§hdir/gpgv.err" >&2 || true
+        rm -rf -- "§hdir"
+        if [ "§gpgv_rc" -ne 0 ]; then
+          echo "InRelease verification failed (gpgv rc=§gpgv_rc)" >&2
+          exit 1
+        fi
+        case "§status" in
+          *"VALIDSIG CC72CF8BA7DBFA0182877D045A897D96E57CF20C"*) ;;
+          *)
+            echo "InRelease not signed by the pinned termux-autobuilds key" >&2
+            exit 1
+            ;;
+        esac
+        signed="§(awk 'NF==3 && §1 ~ /^[0-9a-f]{64}$/ && §2 ~ /^[0-9]+§/ && §3=="main/binary-aarch64/Packages.gz" { print §1, §2 }' InRelease)"
+        signed_n="§(printf '%s\n' "§signed" | grep -c . || true)"
+        if [ "§signed_n" != "1" ]; then
+          echo "index path not uniquely listed in verified InRelease" >&2
+          exit 1
+        fi
+        signed_sha="§{signed%% *}"
+        signed_size="§{signed##* }"
+
+        # The index is authenticated only after its exact bytes match the
+        # signed size and SHA256 from the verified InRelease above.
         INDEX_PART="Packages.gz.part"
         if ! https_download_part \
           "§BASE/dists/stable/main/binary-aarch64/Packages.gz" "§INDEX_PART"; then
@@ -109,6 +160,19 @@ internal object OfflinePythonScript {
           exit 1
         fi
         mv -f -- "§INDEX_PART" Packages.gz
+        got_size="§(wc -c < Packages.gz | awk '{ print §1 }')"
+        if [ "§got_size" != "§signed_size" ]; then
+          echo "Packages.gz size §got_size != signed §signed_size; index not covered by verified InRelease" >&2
+          exit 1
+        fi
+        if ! got_sha="§(sha256_of Packages.gz)"; then
+          echo "no sha256 tool; refusing unverified index" >&2
+          exit 1
+        fi
+        if [ "§got_sha" != "§signed_sha" ]; then
+          echo "Packages.gz SHA256 mismatch; index not covered by verified InRelease" >&2
+          exit 1
+        fi
         gzip -dc Packages.gz > Packages
 
         NEED="openssl3 openssl zlib python libandroid-posix-semaphore libandroid-support libbz2 libcrypt libexpat libffi liblzma libsqlite ncurses ncurses-ui-libs readline gdbm zstd"

@@ -2,7 +2,6 @@ package com.nexus.runtime
 
 import android.content.Context
 import java.io.File
-import java.util.zip.GZIPInputStream
 
 /**
  * Installs Termux Python by downloading .deb packages with the Android HTTP
@@ -213,6 +212,11 @@ for m in ('ssl','sqlite3','ctypes','zlib','bz2','lzma'):
         }
     }
 
+    private fun guestVerify(command: String, timeout: Long): RepoIndexAuth.RunnerResult {
+        val r = runLocked(command, timeout)
+        return RepoIndexAuth.RunnerResult(r.exitCode, r.stdout, r.stderr, r.timedOut)
+    }
+
     private fun downloadPackagesIndex(
         log: StringBuilder,
         deadMirrors: MutableSet<String>,
@@ -221,17 +225,58 @@ for m in ('ssl','sqlite3','ctypes','zlib','bz2','lzma'):
         var lastError: Exception? = null
         for (base in MIRRORS) {
             checkDeadline(deadlineMs, "fetching package index")
-            val url = "$base/$PACKAGES_REL"
             log.appendLine("Trying mirror: $base")
             try {
-                val text = SecureHttp.request(
-                    url,
+                // 1. Fetch the repository metadata over HTTPS.
+                val inReleaseBytes = SecureHttp.request(
+                    "$base/${RepoIndexAuth.INRELEASE_REL}",
                     CONNECT_TIMEOUT_MS,
                     INDEX_READ_TIMEOUT_MS
-                ) { conn ->
-                    GZIPInputStream(conn.inputStream).bufferedReader().use { it.readText() }
+                ) { conn -> conn.inputStream.readBytes() }
+                checkDeadline(deadlineMs, "verifying InRelease")
+
+                // 2. Verify the signature in the guest against the pinned
+                // keyring. A trust failure aborts the whole install — it is
+                // never treated as a dead mirror.
+                val staging = File(context.filesDir, "nexus-runtime/tmp/repo-InRelease")
+                val trust = RepoIndexAuth.verifyInReleaseWithGuest(
+                    ::guestVerify,
+                    staging,
+                    inReleaseBytes,
+                    log
+                )
+                if (trust != null) throw RepoTrustException(trust)
+
+                // 3. The index path must be covered by the verified signature.
+                val inRelease = String(inReleaseBytes, Charsets.UTF_8)
+                val entry = RepoIndexAuth.signedIndexEntry(inRelease, PACKAGES_REL)
+                    ?: throw RepoTrustException(
+                        "$PACKAGES_REL not uniquely listed in the verified InRelease"
+                    )
+
+                // 4. Download the index and require size + SHA256 equality
+                // with the signed values before a single stanza is parsed.
+                val gz = SecureHttp.request(
+                    "$base/$PACKAGES_REL",
+                    CONNECT_TIMEOUT_MS,
+                    INDEX_READ_TIMEOUT_MS
+                ) { conn -> conn.inputStream.readBytes() }
+                if (gz.size.toLong() != entry.size) {
+                    throw RepoTrustException(
+                        "Packages.gz size ${gz.size} != signed ${entry.size} — index not covered by verified InRelease"
+                    )
                 }
-                return base to text
+                val actual = RepoIndexAuth.sha256Hex(gz)
+                if (actual != entry.sha256) {
+                    throw RepoTrustException(
+                        "Packages.gz SHA256 $actual != signed ${entry.sha256} — index not covered by verified InRelease"
+                    )
+                }
+                log.appendLine("Index authenticated against pinned InRelease ($base)")
+                return base to RepoIndexAuth.decompressGzip(gz)
+            } catch (e: RepoTrustException) {
+                // Authentication failed: no mirror fallback, ever.
+                throw e
             } catch (e: Exception) {
                 deadMirrors.add(base)
                 lastError = e
