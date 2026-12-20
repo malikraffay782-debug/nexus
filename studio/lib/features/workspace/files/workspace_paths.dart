@@ -85,6 +85,11 @@ class WorkspacePaths {
     if (_badChars.hasMatch(name)) {
       throw const WorkspaceException('Name has invalid characters');
     }
+    // Reserved by the atomic writers; listers hide anything containing it,
+    // so accepting such a name would create files invisible to the UI.
+    if (name.contains('.nexus_tmp')) {
+      throw const WorkspaceException('Name cannot contain ".nexus_tmp"');
+    }
     return name;
   }
 

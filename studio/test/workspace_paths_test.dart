@@ -104,6 +104,16 @@ void main() {
           throwsA(isA<WorkspaceException>()));
       expect(WorkspacePaths.validateName('main.py'), 'main.py');
     });
+
+    test('rejects the reserved .nexus_tmp token', () {
+      expect(() => WorkspacePaths.validateName('notes.nexus_tmp'),
+          throwsA(isA<WorkspaceException>()));
+      expect(() => WorkspacePaths.validateName('x.nexus_tmp.json'),
+          throwsA(isA<WorkspaceException>()));
+      expect(() => paths.resolve('src/foo.nexus_tmp'),
+          throwsA(isA<WorkspaceException>()));
+      expect(WorkspacePaths.validateName('notes.tmp'), 'notes.tmp');
+    });
   });
 
   group('real filesystem containment & symlink rejection', () {
