@@ -64,11 +64,18 @@ class SceneGlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 val count = (call.argument<Any>("count") as? Number)?.toInt()
                     ?: return result.error("ARG", "Missing count", null)
                 val meshes = (call.argument<Any>("meshes") as? List<*>)
-                    ?.map { it as? String ?: "crate" }
                     ?: return result.error("ARG", "meshes must be a list of strings", null)
+                // Every Dart caller (SceneGlFramePacker -> syncScene) passes a
+                // typed List<String>; a non-string element means a corrupt or
+                // foreign channel message, so reject it instead of drawing a
+                // silently substituted crate for that mesh-table slot.
+                val meshNames = meshes.map {
+                    it as? String
+                        ?: return result.error("ARG", "meshes elements must be strings", null)
+                }
 
                 // No renderer yet (before "create") is not an error: nothing to draw into.
-                val accepted = renderer?.updateFrame(data, count, meshes) ?: true
+                val accepted = renderer?.updateFrame(data, count, meshNames) ?: true
                 if (!accepted) {
                     return result.error("FRAME", "Packed frame breaks the layout contract", null)
                 }
