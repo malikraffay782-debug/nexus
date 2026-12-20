@@ -45,6 +45,27 @@ class SceneGlRendererStabilityTest {
     }
 
     @Test
+    fun emptyAndMalformedShapesHaveExplicitRejections() {
+        // Zero-vertex / zero-index uploads must never reach glBufferData.
+        val noVertices = SceneGlRenderer.validateMeshUpload(FloatArray(0), shortArrayOf(0, 1, 2))
+        assertNotNull(noVertices)
+        assertTrue(noVertices!!.contains("empty"))
+
+        val noIndices = SceneGlRenderer.validateMeshUpload(FloatArray(9), ShortArray(0))
+        assertNotNull(noIndices)
+        assertTrue(noIndices!!.contains("empty"))
+
+        // 8 floats is not a whole xyz triple; 2 indices is not a whole triangle.
+        val oddVertices = SceneGlRenderer.validateMeshUpload(FloatArray(8), shortArrayOf(0, 1, 2))
+        assertNotNull(oddVertices)
+        assertTrue(oddVertices!!.contains("triples"))
+
+        val incomplete = SceneGlRenderer.validateMeshUpload(FloatArray(9), shortArrayOf(0, 1))
+        assertNotNull(incomplete)
+        assertTrue(incomplete!!.contains("complete triangles"))
+    }
+
+    @Test
     fun expandedMeshBudgetDoesNotMultiplyVertexCountAgain() {
         // A 36-index cube becomes 36 expanded vertices, not 108. The source
         // index budget remains 36 as well; both values are used by drawFrame.
