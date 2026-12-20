@@ -49,4 +49,32 @@ void main() {
     ]);
     ctrl.dispose();
   });
+
+  test('timedOut/stoppedByUser fail even when exitCode is 0', () async {
+    Future<void> expectFailure(CommandResult result, String error) async {
+      final ctrl = PackageInstallerController(
+        execFn: (cmd, {String? workingDir, int timeoutSec = 60}) async {
+          return result;
+        },
+      );
+      expect(await ctrl.installPackage('numpy'), isFalse);
+      expect(ctrl.error, error);
+      ctrl.dispose();
+    }
+
+    await expectFailure(
+      CommandResult(exitCode: 0, stdout: '', stderr: '', timedOut: true),
+      'Command timed out',
+    );
+    await expectFailure(
+      CommandResult(
+        exitCode: 0,
+        stdout: '',
+        stderr: '',
+        timedOut: false,
+        stoppedByUser: true,
+      ),
+      'Command stopped by user',
+    );
+  });
 }

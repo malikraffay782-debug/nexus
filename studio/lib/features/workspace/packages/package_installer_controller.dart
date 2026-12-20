@@ -98,11 +98,15 @@ class PackageInstallerController extends ChangeNotifier {
       if (res.stderr.isNotEmpty)
         buf.writeln('[stderr]\n${res.stderr.trimRight()}');
       _output = buf.toString();
-      if (res.exitCode != 0) {
-        _error = 'Command failed (exit ${res.exitCode})';
-        return false;
-      }
-      return true;
+      if (res.isSuccess) return true;
+      // timedOut/stoppedByUser can carry exitCode 0 (native stop race),
+      // so judge the full CommandResult contract, not just the exit code.
+      _error = res.timedOut
+          ? 'Command timed out'
+          : res.stoppedByUser
+              ? 'Command stopped by user'
+              : 'Command failed (exit ${res.exitCode})';
+      return false;
     } catch (e) {
       if (_disposed) return false;
       _error = e.toString();
