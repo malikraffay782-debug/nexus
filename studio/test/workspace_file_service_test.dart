@@ -39,6 +39,15 @@ void main() {
     });
   });
 
+  group('reserved .nexus_tmp names', () {
+    test('createFile refuses reserved .nexus_tmp names', () async {
+      await expectLater(svc.createFile('src', 'notes.nexus_tmp'),
+          throwsA(isA<WorkspaceException>()));
+      final path = p.join(tmp.path, 'src', 'notes.nexus_tmp');
+      expect(File(path).existsSync(), isFalse);
+    });
+  });
+
   group('names with digits and capitals', () {
     test('createFile and createRootFile accept them', () async {
       final rel = await svc.createFile('src', 'level1.py');
