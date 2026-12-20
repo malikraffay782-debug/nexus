@@ -22,6 +22,7 @@ class _LanguageManagerScreenState extends State<LanguageManagerScreen> {
   bool _installingPython = false;
   bool _installingCpp = false;
   bool _upgrading = false;
+  bool get _busy => _installingPython || _installingCpp || _upgrading;
   String? _statusNote;
 
   @override
@@ -47,7 +48,7 @@ class _LanguageManagerScreenState extends State<LanguageManagerScreen> {
   }
 
   Future<void> _installPython() async {
-    if (_installingPython) return;
+    if (_busy) return;
     setState(() {
       _installingPython = true;
       _statusNote = 'Installing Python…';
@@ -64,7 +65,7 @@ class _LanguageManagerScreenState extends State<LanguageManagerScreen> {
   }
 
   Future<void> _installCpp() async {
-    if (_installingCpp) return;
+    if (_busy) return;
     setState(() {
       _installingCpp = true;
       _statusNote = 'Downloading C++17 toolchain (clang)…';
@@ -81,7 +82,7 @@ class _LanguageManagerScreenState extends State<LanguageManagerScreen> {
   }
 
   Future<void> _upgradeAll() async {
-    if (_upgrading) return;
+    if (_busy) return;
     setState(() {
       _upgrading = true;
       _statusNote = 'Upgrading all packages…';
@@ -127,7 +128,7 @@ class _LanguageManagerScreenState extends State<LanguageManagerScreen> {
                 : 'Install after initializing the runtime',
             installed: _hasPython,
             busy: _installingPython,
-            enabled: _ready && !_hasPython && !_installingPython,
+            enabled: _ready && !_hasPython && !_busy,
             actionLabel: _hasPython ? 'Installed' : 'Install',
             onInstall: (_ready && !_hasPython) ? _installPython : null,
             scheme: scheme,
@@ -141,7 +142,7 @@ class _LanguageManagerScreenState extends State<LanguageManagerScreen> {
                 : 'Install after initializing the runtime',
             installed: _hasCpp,
             busy: _installingCpp,
-            enabled: _ready && !_hasCpp && !_installingCpp,
+            enabled: _ready && !_hasCpp && !_busy,
             actionLabel: _hasCpp ? 'Installed' : 'Install',
             onInstall: (_ready && !_hasCpp) ? _installCpp : null,
             scheme: scheme,
@@ -163,7 +164,7 @@ class _LanguageManagerScreenState extends State<LanguageManagerScreen> {
           const Divider(),
           Center(
             child: FilledButton.tonalIcon(
-              onPressed: _ready && !_upgrading ? _upgradeAll : null,
+              onPressed: _ready && !_busy ? _upgradeAll : null,
               icon: const Icon(Icons.system_update),
               label: const Text('Upgrade All Packages'),
             ),

@@ -97,8 +97,14 @@ class PackageInstallerController extends ChangeNotifier {
       if (res.stdout.isNotEmpty) buf.writeln(res.stdout.trimRight());
       if (res.stderr.isNotEmpty) buf.writeln('[stderr]\n${res.stderr.trimRight()}');
       _output = buf.toString();
-      if (res.exitCode != 0) {
-        _error = 'Command failed (exit ${res.exitCode})';
+      if (!res.isSuccess) {
+        if (res.timedOut) {
+          _error = 'Command timed out';
+        } else if (res.stoppedByUser) {
+          _error = 'Command stopped by user';
+        } else {
+          _error = 'Command failed (exit ${res.exitCode})';
+        }
         return false;
       }
       return true;
