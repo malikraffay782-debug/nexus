@@ -42,6 +42,23 @@ class SceneService {
     return names;
   }
 
+  /// Scene files (sorted) whose nodes reference [assetRel] — e.g. before
+  /// deleting or renaming `assets/hero.png`, call this to warn about
+  /// scenes that still use it. Read-only: it never writes anything.
+  /// Invalid paths return [] because [SceneSprites.normalize] rejects
+  /// them, so no decoded node can ever store one. Unreadable scene
+  /// files throw [WorkspaceException] — fail closed for safety checks.
+  Future<List<String>> findScenesUsingAsset(String assetRel) async {
+    final target = SceneSprites.normalize(assetRel);
+    if (target.isEmpty) return const [];
+    final hits = <String>[];
+    for (final name in await listScenes()) {
+      final doc = await load(name);
+      if (doc.nodes.any((n) => n.sprite == target)) hits.add(name);
+    }
+    return hits;
+  }
+
   Future<SceneDoc> load(String fileName) async {
     final rel = '$rootRel/${_validatedName(fileName)}';
     final abs = paths.resolve(rel);
