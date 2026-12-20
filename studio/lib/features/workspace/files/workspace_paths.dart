@@ -47,6 +47,7 @@ class WorkspacePaths {
 
   /// Must stay in sync with [WorkspaceFileService] walk depth.
   static const int maxDepth = 8;
+
   /// Characters that make any name invalid (see [validateName]).
   /// Public so sanitizers can strip the same set instead of keeping a
   /// second copy of the character class in sync by hand.
