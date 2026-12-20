@@ -216,6 +216,27 @@ void main() {
       expect(b.$1.isFinite && b.$2.isFinite, isTrue);
       expect(b.$3.isFinite && b.$4.isFinite, isTrue);
     });
+
+    test('non-finite or huge color falls back to the palette', () {
+      final sprite = SceneNode.fromJson({
+        'id': 's',
+        'type': 'sprite',
+        'color': double.infinity,
+      });
+      expect(sprite.color, ScenePalette.forType('sprite'));
+      final camera = SceneNode.fromJson({
+        'id': 'c',
+        'type': 'camera',
+        'color': -double.infinity,
+      });
+      expect(camera.color, ScenePalette.forType('camera'));
+      final huge = SceneNode.fromJson({
+        'id': 'h',
+        'type': 'sprite',
+        'color': 1e30,
+      });
+      expect(huge.color, ScenePalette.forType('sprite'));
+    });
   });
 
   group('SceneDoc JSON', () {
@@ -289,6 +310,12 @@ void main() {
       expect(loaded.ambient.isFinite, isTrue);
       expect(loaded.lightX.isFinite, isTrue);
     });
+
+    test('decode rejects truncated and non-object JSON', () {
+      expect(() => SceneDoc.decode('{'), throwsA(isA<FormatException>()));
+      expect(() => SceneDoc.decode('[]'), throwsA(isA<FormatException>()));
+      expect(() => SceneDoc.decode('x'), throwsA(isA<FormatException>()));
+    });
   });
 
   group('SceneMeshes', () {
@@ -308,6 +335,24 @@ void main() {
       expect(SceneSprites.normalize('/abs.png'), SceneSprites.none);
       expect(SceneSprites.normalize('src/x.png'), SceneSprites.none);
       expect(SceneSprites.normalize('assets/x.gif'), SceneSprites.none);
+    });
+
+    test('normalize rejects traversal, tmp and junk robustly', () {
+      // Backslashes become '/' before the traversal checks run.
+      expect(SceneSprites.normalize('assets\\hero.png'), 'assets/hero.png');
+      expect(SceneSprites.normalize('..\\..\\x.png'), SceneSprites.none);
+      // Extensions are matched case-insensitively.
+      expect(SceneSprites.normalize('assets/Hero.PNG'), 'assets/Hero.PNG');
+      // Empty and whitespace-only input.
+      expect(SceneSprites.normalize(null), SceneSprites.none);
+      expect(SceneSprites.normalize('   '), SceneSprites.none);
+      // Crash-leftover suffix and non-assets prefixes are refused.
+      expect(
+          SceneSprites.normalize('assets/x.png.nexus_tmp'), SceneSprites.none);
+      expect(SceneSprites.normalize('assets2/x.png'), SceneSprites.none);
+      // Length cap: over 180 chars total.
+      final long = 'assets/${'a' * 170}.png';
+      expect(SceneSprites.normalize(long), SceneSprites.none);
     });
   });
 
