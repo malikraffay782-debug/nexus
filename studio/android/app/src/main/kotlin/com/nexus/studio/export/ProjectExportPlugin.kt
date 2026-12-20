@@ -81,17 +81,24 @@ class ProjectExportPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
             return result.error("BAD_ARGS", "Missing required exportBundle arguments", null)
         }
         Thread(Runnable {
-            val res = com.nexus.studio.export.bundle.BundleExporter.exportBundle(
-                projectDir = File(projectPath),
-                outputZip = File(outputPath),
-                projectId = projectId,
-                entryPoint = entryPoint,
-                runtimeRequirements = com.nexus.studio.export.bundle.BundleRuntimeRequirements(
-                    language = language,
-                    packages = packages,
-                ),
-            )
-            main.post { result.success(bundleResultMap(res)) }
+            try {
+                val res = com.nexus.studio.export.bundle.BundleExporter.exportBundle(
+                    projectDir = File(projectPath),
+                    outputZip = File(outputPath),
+                    projectId = projectId,
+                    entryPoint = entryPoint,
+                    runtimeRequirements = com.nexus.studio.export.bundle.BundleRuntimeRequirements(
+                        language = language,
+                        packages = packages,
+                    ),
+                )
+                val reply = bundleResultMap(res)
+                main.post { result.success(reply) }
+            } catch (e: Throwable) {
+                // A Throwable (including Error) escaping the exporter must still
+                // complete the MethodChannel call; otherwise Dart hangs forever.
+                main.post { result.error("EXPORT_FAILED", e.message ?: "Export failed", null) }
+            }
         }, "bundle-export").start()
     }
 
@@ -102,11 +109,17 @@ class ProjectExportPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
             return result.error("BAD_ARGS", "zipPath and projectsRoot are required", null)
         }
         Thread(Runnable {
-            val res = com.nexus.studio.export.bundle.BundleImporter.importZip(
-                zipFile = File(zipPath),
-                projectsRoot = File(projectsRoot),
-            )
-            main.post { result.success(bundleResultMap(res)) }
+            try {
+                val res = com.nexus.studio.export.bundle.BundleImporter.importZip(
+                    zipFile = File(zipPath),
+                    projectsRoot = File(projectsRoot),
+                )
+                val reply = bundleResultMap(res)
+                main.post { result.success(reply) }
+            } catch (e: Throwable) {
+                // Same belt as export: never leave a MethodChannel call unanswered.
+                main.post { result.error("IMPORT_FAILED", e.message ?: "Import failed", null) }
+            }
         }, "bundle-import").start()
     }
 
