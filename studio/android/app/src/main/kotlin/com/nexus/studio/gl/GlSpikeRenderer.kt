@@ -74,15 +74,35 @@ class GlSpikeRenderer(
         paused = false
     }
 
-    /** Ask the render thread to stop and wait briefly for it to release EGL. */
-    fun shutdown() {
+    /**
+     * Ask the render thread to stop and wait, bounded, for it to exit.
+     *
+     * Returns true once the thread is dead so the caller can safely release
+     * the Surface — releasing it while the thread is still alive races a
+     * producer that may be inside eglSwapBuffers (the hazard SceneGlPlugin
+     * avoids by waiting for its completion latch). Both sleeps are
+     * interruptible, so only a wedged native EGL call can outlive this
+     * bound; unlike SceneGl's latch we never wait forever here, because the
+     * spike must not ANR the platform thread. Interrupts are remembered and
+     * restored, mirroring SceneGlRenderLifecycle.awaitCompletion.
+     */
+    fun shutdown(): Boolean {
         running = false
         paused = false
         interrupt()
-        try {
-            join(500)
-        } catch (e: InterruptedException) {
+        val deadline = System.currentTimeMillis() + SHUTDOWN_WAIT_MS
+        var interrupted = false
+        while (isAlive) {
+            val remaining = deadline - System.currentTimeMillis()
+            if (remaining <= 0) break
+            try {
+                join(remaining)
+            } catch (_: InterruptedException) {
+                interrupted = true
+            }
         }
+        if (interrupted) Thread.currentThread().interrupt()
+        return !isAlive
     }
 
     override fun run() {
@@ -286,6 +306,9 @@ class GlSpikeRenderer(
         const val TAG = "NexusGlSpike"
         const val FRAME_MS = 33L // ~30 fps cap
         const val STRIDE = 6 * 4
+
+        /** Bounded shutdown wait: healthy threads exit within one frame of interrupt(). */
+        const val SHUTDOWN_WAIT_MS = 500L
 
         val FACE_COLORS = arrayOf(
             floatArrayOf(0.90f, 0.30f, 0.30f),

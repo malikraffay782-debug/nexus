@@ -1,6 +1,7 @@
 package com.nexus.studio.gl
 
 import android.os.Debug
+import android.util.Log
 import android.view.Surface
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
@@ -49,7 +50,9 @@ class GlSpikePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 }
                 // Hard cap keeps GPU/RAM bounded on 2 GB phones.
                 val px = (call.argument<Number>("size")?.toInt() ?: 512).coerceIn(64, 1024)
-                disposeSpike()
+                if (!disposeSpike()) {
+                    return result.error("DISPOSING", "Previous GL spike is still exiting", null)
+                }
                 try {
                     val e = reg.createSurfaceTexture()
                     e.surfaceTexture().setDefaultBufferSize(px, px)
@@ -82,8 +85,11 @@ class GlSpikePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 )
             }
             "dispose" -> {
-                disposeSpike()
-                result.success(true)
+                if (disposeSpike()) {
+                    result.success(true)
+                } else {
+                    result.error("DISPOSING", "GL spike renderer has not exited", null)
+                }
             }
             "pause" -> {
                 renderer?.pauseLoop()
@@ -97,13 +103,25 @@ class GlSpikePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         }
     }
 
-    private fun disposeSpike() {
-        renderer?.shutdown()
+    /**
+     * Returns false when the render thread outlived the bounded shutdown
+     * wait: the Surface and texture entry are deliberately kept alive (the
+     * same never-release-early discipline as SceneGlPlugin.disposeCurrent),
+     * and a later dispose/create retries. On success every owned native
+     * handle is released in order.
+     */
+    private fun disposeSpike(): Boolean {
+        val current = renderer
+        if (current != null && !current.shutdown()) {
+            Log.e("NexusGlSpike", "render thread still alive after shutdown wait; keeping Surface alive")
+            return false
+        }
         renderer = null
         surface?.release()
         surface = null
         entry?.release()
         entry = null
         size = 0
+        return true
     }
 }
