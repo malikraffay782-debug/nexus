@@ -297,6 +297,9 @@ class SceneGlRenderer(
     }
 
     fun queueUnloadUnused(activeMeshIds: Set<String>) {
+        // Same guard as queueMeshUpload: after stop/failure the render thread
+        // never drains glTasks again, so enqueueing only retains the closure.
+        if (!running.get() || lifecycle.isTerminated) return
         glTasks.add(Runnable {
             val it = meshCache.entries.iterator()
             while (it.hasNext()) {
@@ -617,10 +620,16 @@ class SceneGlRenderer(
     fun queueTextureUpload(texId: String, width: Int, height: Int, rgba: ByteArray) {
         if (width !in 1..512 || height !in 1..512) return
         if (rgba.size != width * height * 4) return
+        // A dead render thread never drains glTasks: without this guard every
+        // post-failure upload retains its RGBA buffer (up to 1 MB) until the
+        // plugin disposes the renderer.
+        if (!running.get() || lifecycle.isTerminated) return
         glTasks.add(Runnable { uploadTextureInternal(texId, width, height, rgba) })
     }
 
     fun queueUnloadUnusedTextures(activeIds: Set<String>) {
+        // See queueTextureUpload: no drain means no work, only retention.
+        if (!running.get() || lifecycle.isTerminated) return
         glTasks.add(Runnable {
             val it = textureCache.entries.iterator()
             while (it.hasNext()) {
