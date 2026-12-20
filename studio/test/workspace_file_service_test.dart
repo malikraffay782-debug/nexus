@@ -57,4 +57,40 @@ void main() {
       expect(File(p.join(tmp.path, root)).existsSync(), isTrue);
     });
   });
+
+  group('importAssetBytes', () {
+    test('writes an image under assets/ via the importer', () async {
+      final rel = await svc.importAssetBytes(
+        name: 'hero.png',
+        bytes: const [1, 2, 3],
+      );
+      expect(rel, 'assets/hero.png');
+      expect(
+        File(p.join(tmp.path, 'assets', 'hero.png')).readAsBytesSync(),
+        const [1, 2, 3],
+      );
+    });
+
+    test('rejects a bad extension before touching disk', () async {
+      await expectLater(
+        svc.importAssetBytes(name: 'a.gif', bytes: const [1]),
+        throwsA(isA<WorkspaceException>()),
+      );
+      expect(File(p.join(tmp.path, 'assets', 'a.gif')).existsSync(), isFalse);
+    });
+
+    test('delegates overwrite protection to the importer', () async {
+      await svc.importAssetBytes(name: 'b.png', bytes: const [1]);
+      await expectLater(
+        svc.importAssetBytes(name: 'b.png', bytes: const [2]),
+        throwsA(
+          isA<WorkspaceException>().having(
+            (e) => e.message,
+            'message',
+            contains('already exists'),
+          ),
+        ),
+      );
+    });
+  });
 }

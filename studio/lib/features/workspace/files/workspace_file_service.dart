@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'asset_importer.dart';
 import 'workspace_paths.dart';
 
 class WorkspaceEntry {
@@ -249,6 +250,18 @@ class WorkspaceFileService {
       } catch (_) {}
       throw WorkspaceException('Save failed: ${e.message}');
     }
+  }
+
+  /// Imports image [bytes] under `assets/` through
+  /// [WorkspaceAssetImporter] — the same project root and containment
+  /// invariants, with all validation living in the importer.
+  Future<String> importAssetBytes({
+    required String name,
+    required List<int> bytes,
+    bool overwrite = false,
+  }) {
+    final imp = WorkspaceAssetImporter(paths.root);
+    return imp.importImage(name: name, bytes: bytes, overwrite: overwrite);
   }
 
   /// Creates an empty file in [parentRel]. Returns its relative path.

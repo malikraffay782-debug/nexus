@@ -235,4 +235,75 @@ void main() {
       expect(tmpLeftovers(assetsDir), isEmpty);
     });
   });
+
+  group('sanitizeAssetFileName', () {
+    test('strips unsafe chars and lower-cases the extension', () {
+      expect(
+        WorkspaceAssetImporter.sanitizeAssetFileName('My:Photo?.PNG'),
+        'MyPhoto.png',
+      );
+    });
+
+    test('keeps only the last path segment', () {
+      expect(
+        WorkspaceAssetImporter.sanitizeAssetFileName('C:\\art\\Hero.JPEG'),
+        'Hero.jpeg',
+      );
+    });
+
+    test('rejects empty, dot and .nexus_tmp names', () {
+      for (final raw in ['   ', '.hidden.png', 'x.nexus_tmp.png']) {
+        expect(
+          () => WorkspaceAssetImporter.sanitizeAssetFileName(raw),
+          throwsA(isA<WorkspaceException>()),
+        );
+      }
+    });
+
+    test('rejects missing or disallowed extensions', () {
+      for (final raw in ['hero', 'hero.', 'hero.gif']) {
+        expect(
+          () => WorkspaceAssetImporter.sanitizeAssetFileName(raw),
+          throwsA(isA<WorkspaceException>()),
+        );
+      }
+    });
+  });
+
+  group('nextAvailableAssetName', () {
+    test('returns the sanitized name when nothing collides', () {
+      expect(
+        WorkspaceAssetImporter.nextAvailableAssetName(
+          'Hero.PNG',
+          exists: (_) => false,
+        ),
+        'Hero.png',
+      );
+    });
+
+    test('appends _1, _2 while a target exists', () {
+      final taken = {'hero.png', 'hero_1.png'};
+      expect(
+        WorkspaceAssetImporter.nextAvailableAssetName(
+          'hero.png',
+          exists: taken.contains,
+        ),
+        'hero_2.png',
+      );
+    });
+
+    test('truncates the stem to stay within the name limit', () {
+      final long = 'x'.padRight(96, 'x') + '.png';
+      final got = WorkspaceAssetImporter.nextAvailableAssetName(
+        long,
+        exists: (n) => n == long,
+      );
+      expect(got, isNot(long));
+      expect(got, contains('_1'));
+      expect(got.length, lessThanOrEqualTo(WorkspacePaths.maxNameLength));
+      expect('assets/$got'.length, lessThanOrEqualTo(180));
+      expect(got.endsWith('.png'), isTrue);
+      expect(WorkspacePaths.isValidSegment(got), isTrue);
+    });
+  });
 }
