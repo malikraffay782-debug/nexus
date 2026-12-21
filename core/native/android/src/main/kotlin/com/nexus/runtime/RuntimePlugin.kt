@@ -411,16 +411,32 @@ class RuntimePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamHandl
                     return
                 }
                 Thread({
+                    // Completion contract mirrors onWorker: exactly one reply,
+                    // always — including Error-class failures (a plain `catch
+                    // (e: Exception)` would let the thread die silently and hang
+                    // the Dart future) and detach races (skipping the reply when
+                    // destroyed would hang futures still live during plugin
+                    // removal; reply NATIVE_DETACHED instead, like onWorker).
                     try {
                         val map = runtime.stopRun()
                         mainHandler.post {
-                            if (destroyed) return@post
-                            try { result.success(map) } catch (_: Throwable) {}
+                            try {
+                                if (destroyed) {
+                                    result.error("NATIVE_DETACHED", "stopRun: plugin is detached", null)
+                                } else {
+                                    result.success(map)
+                                }
+                            } catch (_: Throwable) {}
                         }
-                    } catch (e: Exception) {
+                    } catch (t: Throwable) {
                         mainHandler.post {
-                            if (destroyed) return@post
-                            try { result.error("stop_failed", e.message, null) } catch (_: Throwable) {}
+                            try {
+                                if (destroyed) {
+                                    result.error("NATIVE_DETACHED", "stopRun: plugin is detached", null)
+                                } else {
+                                    result.error("stop_failed", t.message, null)
+                                }
+                            } catch (_: Throwable) {}
                         }
                     }
                 }, "nexus-stop").apply { isDaemon = true; start() }
