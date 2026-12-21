@@ -59,6 +59,8 @@ class SceneService {
     return hits;
   }
 
+  /// Loads `scenes/[fileName]`. Every failure — missing, oversized,
+  /// non-UTF-8, or corrupt JSON — surfaces as [WorkspaceException].
   Future<SceneDoc> load(String fileName) async {
     final rel = '$rootRel/${_validatedName(fileName)}';
     final abs = paths.resolve(rel);
@@ -66,13 +68,13 @@ class SceneService {
     if (!await file.exists()) {
       throw const WorkspaceException('Scene file not found');
     }
-    final len = await file.length();
-    // Match editor budget; oversized scene JSON is rejected (2 GB safety).
-    if (len > 2 * 1024 * 1024) {
-      throw const WorkspaceException('Scene file is too large (max 2 MB)');
-    }
-    final text = await file.readAsString();
     try {
+      final len = await file.length();
+      // Match editor budget; oversized scene JSON is rejected (2 GB safety).
+      if (len > 2 * 1024 * 1024) {
+        throw const WorkspaceException('Scene file is too large (max 2 MB)');
+      }
+      final text = await file.readAsString();
       return SceneDoc.decode(text);
     } on FormatException catch (e) {
       throw WorkspaceException(
