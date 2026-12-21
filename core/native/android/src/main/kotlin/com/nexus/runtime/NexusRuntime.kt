@@ -61,9 +61,21 @@ class NexusRuntime private constructor(context: Context) {
         }
     }
 
+    /**
+     * Readiness is checked under [runtimeLock].read: [BootstrapManager.isReady]
+     * is not a pure read — it promotes the ready cache and may repair the Termux
+     * PREFIX layout. Called unlocked from worker pools (RuntimePlugin "isReady" /
+     * "probeStatus" run on the short pool while initialize/wipeRuntime hold the
+     * write lock on the long pool), that promotion could race a wipe/re-extract
+     * and leave a stale readyCached=true after the prefix was deleted. Read
+     * lock excludes write transitions; re-entrant from onProgress (write→read
+     * downgrade is legal) and uncontended during normal UI polling.
+     */
     val isReady: Boolean
         get() = try {
-            bootstrapManager.isReady
+            runtimeLock.read {
+                bootstrapManager.isReady
+            }
         } catch (_: Throwable) {
             false
         }
@@ -172,14 +184,23 @@ class NexusRuntime private constructor(context: Context) {
 
     /**
      * Single cheap probe for UI: ready + optional language tools, no process spawn.
+     * One [runtimeLock].read section so the three fields form a consistent
+     * snapshot (no ready=true / hasPython=false tear across a concurrent wipe).
      */
     fun probeStatus(): Map<String, Any> {
-        val ready = isReady
-        return mapOf(
-            "ready" to ready,
-            "hasPython" to if (ready) bootstrapManager.hasPythonBinary() else false,
-            "hasCpp" to if (ready) bootstrapManager.hasClangBinary() else false
-        )
+        return try {
+            runtimeLock.read {
+                val ready = bootstrapManager.isReady
+                mapOf(
+                    "ready" to ready,
+                    "hasPython" to if (ready) bootstrapManager.hasPythonBinary() else false,
+                    "hasCpp" to if (ready) bootstrapManager.hasClangBinary() else false
+                )
+            }
+        } catch (t: Throwable) {
+            RuntimeLogger.e("probeStatus failed", t)
+            mapOf("ready" to false, "hasPython" to false, "hasCpp" to false)
+        }
     }
 
     fun installCpp(): CppInstaller.Result {
