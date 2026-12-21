@@ -13,8 +13,8 @@ class FileActionResult {
 
 /// State for the file tree + code editor of one open project.
 class WorkspaceFilesController extends ChangeNotifier {
-  WorkspaceFilesController(String projectPath)
-      : service = WorkspaceFileService(projectPath) {
+  WorkspaceFilesController(String projectPath, {WorkspaceFileService? service})
+      : service = service ?? WorkspaceFileService(projectPath) {
     text.addListener(_onTextChanged);
   }
 
@@ -30,7 +30,7 @@ class WorkspaceFilesController extends ChangeNotifier {
   String _savedText = '';
   bool _dirty = false;
   bool _opening = false;
-  bool _saving = false;
+  Future<String?>? _inFlight;
   bool _disposed = false;
   int _openGen = 0;
 
@@ -39,7 +39,7 @@ class WorkspaceFilesController extends ChangeNotifier {
   String? get openPath => _openPath;
   bool get dirty => _dirty;
   bool get opening => _opening;
-  bool get saving => _saving;
+  bool get saving => _inFlight != null;
 
   bool isCollapsed(String relPath) => _collapsed.contains(relPath);
 
@@ -116,17 +116,40 @@ class WorkspaceFilesController extends ChangeNotifier {
   }
 
   /// Saves the open file. Returns an error message, or null on success.
+  /// Chains onto an in-flight save and re-writes when newer edits exist,
+  /// so the result always reflects a completed write of the current text.
   Future<String?> save() async {
     final path = _openPath;
-    if (path == null || _saving) return null;
-    _saving = true;
-    _notify();
+    if (path == null) return null;
+    while (true) {
+      final pending = _inFlight;
+      if (pending != null) {
+        final err = await pending;
+        if (err != null) return err;
+        if (_disposed || _openPath != path) return null;
+        if (!_dirty) return null;
+        continue;
+      }
+      final fut = _writeOnce(path);
+      _inFlight = fut;
+      _notify();
+      final err = await fut;
+      if (identical(_inFlight, fut)) {
+        _inFlight = null;
+        _notify();
+      }
+      if (err != null) return err;
+      if (_disposed || _openPath != path) return null;
+      if (!_dirty) return null;
+    }
+  }
+
+  Future<String?> _writeOnce(String path) async {
     final snapshot = text.text;
-    final savedForPath = path;
     try {
       await service.writeText(path, snapshot);
       if (_disposed) return null;
-      if (_openPath != savedForPath) return null;
+      if (_openPath != path) return null;
       _savedText = snapshot;
       _dirty = text.text != _savedText;
       return null;
@@ -134,9 +157,6 @@ class WorkspaceFilesController extends ChangeNotifier {
       return e.message;
     } catch (_) {
       return 'Save failed';
-    } finally {
-      _saving = false;
-      _notify();
     }
   }
 
