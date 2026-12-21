@@ -52,6 +52,21 @@ class NexusRuntime private constructor(context: Context) {
                 instance ?: NexusRuntime(context).also { instance = it }
             }
         }
+
+        /**
+         * Pre-filter for Dart-supplied entry points: rejects null/blank input,
+         * absolute paths and any ".."; only a conservative charset passes.
+         * Pure (no instance state) — held on the companion so ProjectMountTest
+         * can lock it; output still goes through [ProjectMount.resolve]'s
+         * strict validation downstream.
+         */
+        internal fun safeRelativeEntry(entryPoint: String?): String? {
+            if (entryPoint == null) return null
+            val e = entryPoint.trim()
+            if (e.isEmpty() || e.startsWith("/") || e.contains("..")) return null
+            val ok = e.all { it.isLetterOrDigit() || it == '_' || it == '-' || it == '.' || it == '/' }
+            return if (ok) e else null
+        }
     }
 
     fun initialize(onProgress: ((Int, String) -> Unit)? = null): Result<Unit> {
@@ -119,14 +134,6 @@ class NexusRuntime private constructor(context: Context) {
      * Run project src/main.py under proot with host project dir bound at /home/project.
      * [projectId] only — host path is resolved and validated in Kotlin.
      */
-    private fun safeRelativeEntry(entryPoint: String?): String? {
-        if (entryPoint == null) return null
-        val e = entryPoint.trim()
-        if (e.isEmpty() || e.startsWith("/") || e.contains("..")) return null
-        val ok = e.all { it.isLetterOrDigit() || it == '_' || it == '-' || it == '.' || it == '/' }
-        return if (ok) e else null
-    }
-
     fun runProject(
         projectId: String,
         timeoutSec: Long = 30,
