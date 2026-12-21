@@ -3,19 +3,14 @@ package com.nexus.runtime
 import android.content.Context
 import android.os.Build
 import android.system.Os
-import java.io.BufferedReader
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.StringReader
 import java.io.FileNotFoundException
-import java.io.FileOutputStream
 import java.io.InputStreamReader
 import java.nio.file.Paths
 import java.util.concurrent.locks.ReentrantLock
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.util.zip.ZipInputStream
 import kotlin.concurrent.withLock
 
 /**
@@ -326,81 +321,11 @@ class BootstrapManager(private val context: Context) {
         onProgress?.invoke(20, "Opening bootstrap...")
 
         val targetDir = prefixDir.canonicalFile
-        // Store: (rawTarget, linkAbsPath, linkParentAbs)
-        val symlinks = mutableListOf<Triple<String, String, File>>()
 
-        context.assets.open(assetName).use { input ->
-            ZipInputStream(input).use { zis ->
-                var entry = zis.nextEntry
-                var count = 0
-                while (entry != null) {
-                    val name = entry.name
-
-                    if (name == "SYMLINKS.txt" || name.endsWith("/SYMLINKS.txt")) {
-                        // Do NOT wrap ZipInputStream in Reader.use — that closes the zip stream.
-                        val baos = ByteArrayOutputStream()
-                        val buf = ByteArray(8192)
-                        while (true) {
-                            val n = zis.read(buf)
-                            if (n <= 0) break
-                            baos.write(buf, 0, n)
-                        }
-                        BufferedReader(StringReader(String(baos.toByteArray(), Charsets.UTF_8))).use { reader ->
-                            var line = reader.readLine()
-                            while (line != null) {
-                                val parts = line.split("←")
-                                if (parts.size == 2) {
-                                    val target = parts[0].trim()
-                                    val linkRel = parts[1].trim().removePrefix("./")
-
-                                    val linkAbsFile = File(targetDir, linkRel).canonicalFile
-                                    if (!linkAbsFile.toPath().startsWith(targetDir.toPath())) {
-                                        RuntimeLogger.w("Skipping unsafe symlink destination: $linkRel")
-                                    } else {
-                                        val parent = linkAbsFile.parentFile ?: targetDir
-                                        if (isResolvedTargetSafe(target, parent, targetDir)) {
-                                            symlinks.add(Triple(target, linkAbsFile.absolutePath, parent))
-                                        } else {
-                                            RuntimeLogger.w("Skipping symlink whose resolved target escapes prefix: $target (from $linkRel)")
-                                        }
-                                    }
-                                } else {
-                                    RuntimeLogger.w("Malformed SYMLINKS line: $line")
-                                }
-                                line = reader.readLine()
-                            }
-                        }
-                        zis.closeEntry()
-                        entry = zis.nextEntry
-                        continue
-                    }
-
-                    // Zip Slip protection
-                    val outFile = File(targetDir, name).canonicalFile
-                    if (!outFile.toPath().startsWith(targetDir.toPath())) {
-                        throw SecurityException("Zip Slip blocked: $name")
-                    }
-
-                    if (entry.isDirectory) {
-                        outFile.mkdirs()
-                    } else {
-                        outFile.parentFile?.mkdirs()
-                        FileOutputStream(outFile).use { fos -> zis.copyTo(fos) }
-                        if (name.startsWith("bin/") || name.startsWith("libexec/") || name.contains("/bin/")) {
-                            outFile.setExecutable(true, false)
-                        }
-                    }
-
-                    count++
-                    if (count % 25 == 0) {
-                        val pct = (20 + (count.coerceAtMost(800) * 60 / 800)).coerceAtMost(85)
-                        onProgress?.invoke(pct, "Extracting... ($count files)")
-                    }
-
-                    zis.closeEntry()
-                    entry = zis.nextEntry
-                }
-            }
+        // Zip-slip gate + SYMLINKS.txt validation live in the pure-JVM core
+        // so they can be unit tested without Android (BootstrapExtractionTest).
+        val symlinks = context.assets.open(assetName).use { input ->
+            BootstrapExtraction.extract(input, targetDir, onProgress)
         }
 
         onProgress?.invoke(88, "Creating ${symlinks.size} symlinks...")
@@ -438,33 +363,6 @@ class BootstrapManager(private val context: Context) {
         RuntimeLogger.i("Created $created / ${symlinks.size} symlinks")
         File(targetDir, "bin").setExecutable(true, false)
         onProgress?.invoke(95, "Symlinks ready")
-    }
-
-    /**
-     * Resolve [target] relative to [linkParent] and ensure the final
-     * canonical path stays inside [prefixDir].
-     *
-     * This blocks both absolute host paths and relative escapes like
-     * ../../../../system/bin/sh.
-     */
-    private fun isResolvedTargetSafe(target: String, linkParent: File, prefixDir: File): Boolean {
-        if (target.isBlank()) return false
-
-        return try {
-            val resolved = if (target.startsWith("/")) {
-                // Absolute target – almost never legitimate for Termux bootstrap
-                File(target).canonicalFile
-            } else {
-                // Relative target resolved against the directory that will contain the symlink
-                File(linkParent, target).canonicalFile
-            }
-
-            val prefixCanon = prefixDir.canonicalFile
-            resolved.toPath().startsWith(prefixCanon.toPath())
-        } catch (t: Throwable) {
-            RuntimeLogger.w("Failed to resolve symlink target '$target': ${t.message}")
-            false
-        }
     }
 
     private fun createRequiredDirs() {
