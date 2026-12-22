@@ -47,6 +47,32 @@ internal data class SceneGlMeshBudget(
 internal fun meshBudgetForExpandedDraw(indexCount: Int) =
     SceneGlMeshBudget(drawVertices = indexCount, sourceIndices = indexCount)
 
+/** Alpha classification for one packed node's rgba[3] (see [SceneGlRenderer.classifyAlpha]). */
+internal enum class AlphaClass { OPAQUE, TRANSPARENT, HIDDEN }
+
+/**
+ * One planned drawable node. [depth] is the NDC-z sort key and is only
+ * meaningful for transparent nodes.
+ */
+internal data class PlanNode(
+    val index: Int,
+    val drawVertices: Int,
+    val sourceIndices: Int,
+    val depth: Float = 0f,
+)
+
+/**
+ * Frame draw plan produced by [SceneGlRenderer.planDraw]: opaque nodes in
+ * frame order, transparent nodes back-to-front (far to near), with the shared
+ * frame budget already applied across both lists.
+ */
+internal data class DrawPlan(
+    val opaque: List<PlanNode>,
+    val transparent: List<PlanNode>,
+    val totalDrawVertices: Int,
+    val totalSourceIndices: Int,
+)
+
 class SceneGlRenderer(
     private val surface: Surface,
     private val width: Int,
@@ -216,6 +242,127 @@ class SceneGlRenderer(
                 if (!data[i].isFinite()) return false
             }
             return true
+        }
+
+        /**
+         * Classifies a packed node's alpha:
+         *  - >= 1, or non-finite (defensive — [frameContractValid] already
+         *    rejects NaN/Inf in the frame) => OPAQUE. Blend stays off for
+         *    these, so an over-range value can never reach the blend equation.
+         *  - <= 0 => HIDDEN: invisible, consumes no frame budget.
+         *  - otherwise (0 < a < 1, blend-safe by construction) => TRANSPARENT.
+         */
+        internal fun classifyAlpha(alpha: Float): AlphaClass = when {
+            !alpha.isFinite() || alpha >= 1f -> AlphaClass.OPAQUE
+            alpha <= 0f -> AlphaClass.HIDDEN
+            else -> AlphaClass.TRANSPARENT
+        }
+
+        /**
+         * View-depth of a node for transparent ordering: NDC z = clip.z / clip.w
+         * from the frame's view-projection (at [vpOffset]) and the model's
+         * translation column (the node's local origin). The packed frame carries
+         * only VP — Dart owns the camera — and NDC z is monotonic with
+         * view-space depth for standard perspective/ortho projections, so this
+         * is the back-to-front key without inverting VP.
+         *
+         * Returns +Infinity for a non-finite or at/behind-the-eye origin
+         * (clip.w <= 0): such nodes sort farthest and draw first, which is
+         * conservative when the origin sits behind the camera while geometry
+         * is still partially visible.
+         */
+        internal fun nodeViewDepth(
+            viewProjection: FloatArray,
+            vpOffset: Int,
+            model: FloatArray,
+            modelOffset: Int
+        ): Float {
+            val x = model[modelOffset + 12]
+            val y = model[modelOffset + 13]
+            val z = model[modelOffset + 14]
+            val clipW = viewProjection[vpOffset + 3] * x +
+                viewProjection[vpOffset + 7] * y +
+                viewProjection[vpOffset + 11] * z +
+                viewProjection[vpOffset + 15]
+            if (!clipW.isFinite() || clipW <= 0f) return Float.POSITIVE_INFINITY
+            val clipZ = viewProjection[vpOffset + 2] * x +
+                viewProjection[vpOffset + 6] * y +
+                viewProjection[vpOffset + 10] * z +
+                viewProjection[vpOffset + 14]
+            val depth = clipZ / clipW
+            return if (depth.isFinite()) depth else Float.POSITIVE_INFINITY
+        }
+
+        /**
+         * Pure draw planner (no GL state): resolves nodes against the packed
+         * frame with the same skip rules as before — an out-of-range
+         * mesh-table slot or an uncached mesh skips the node, never a
+         * substitute — classifies alpha, and applies the shared frame budget
+         * ([MAX_VERTS_PER_FRAME] / [MAX_INDICES_PER_FRAME]) as one running
+         * total: opaque nodes in frame order first, then transparent nodes
+         * back-to-front (farthest NDC z first; the sort is stable, so equal
+         * depths keep frame order). A budget overflow stops that list
+         * (first-fit prefix, matching the previous behaviour). Hidden nodes
+         * are excluded before budgeting.
+         *
+         * The caller draws [DrawPlan].opaque with depth-write ON / blend OFF
+         * and [DrawPlan].transparent with blend ON / depth-write OFF.
+         */
+        internal fun planDraw(
+            data: FloatArray,
+            count: Int,
+            meshes: List<String>,
+            meshStats: (String) -> SceneGlMeshBudget?
+        ): DrawPlan {
+            val opaque = mutableListOf<PlanNode>()
+            val transparent = mutableListOf<PlanNode>()
+            for (i in 0 until count) {
+                val o = VP_FLOATS + i * NODE_STRIDE
+                // Out-of-range table index = corrupt frame; skip the node, never
+                // silently substitute an unrelated builtin for it.
+                val meshId = meshes.getOrNull(data[o + MESH_OFFSET].toInt()) ?: continue
+                // A missing custom mesh is not a request to draw a substitute.
+                val stats = meshStats(meshId) ?: continue
+                when (classifyAlpha(data[o + COLOR_OFFSET + 3])) {
+                    AlphaClass.HIDDEN -> continue
+                    AlphaClass.OPAQUE -> opaque.add(
+                        PlanNode(i, stats.drawVertices, stats.sourceIndices)
+                    )
+                    AlphaClass.TRANSPARENT -> transparent.add(
+                        PlanNode(
+                            i,
+                            stats.drawVertices,
+                            stats.sourceIndices,
+                            depth = nodeViewDepth(data, 0, data, o)
+                        )
+                    )
+                }
+            }
+
+            var totalVerts = 0
+            var totalIdx = 0
+            val planOpaque = ArrayList<PlanNode>(opaque.size)
+            for (node in opaque) {
+                if (totalVerts + node.drawVertices > MAX_VERTS_PER_FRAME ||
+                    totalIdx + node.sourceIndices > MAX_INDICES_PER_FRAME
+                ) break
+                totalVerts += node.drawVertices
+                totalIdx += node.sourceIndices
+                planOpaque.add(node)
+            }
+
+            // Farthest first for painter's ordering; sortedByDescending is a
+            // stable TimSort, so equal depths keep frame order.
+            val planTransparent = ArrayList<PlanNode>(transparent.size)
+            for (node in transparent.sortedByDescending { it.depth }) {
+                if (totalVerts + node.drawVertices > MAX_VERTS_PER_FRAME ||
+                    totalIdx + node.sourceIndices > MAX_INDICES_PER_FRAME
+                ) break
+                totalVerts += node.drawVertices
+                totalIdx += node.sourceIndices
+                planTransparent.add(node)
+            }
+            return DrawPlan(planOpaque, planTransparent, totalVerts, totalIdx)
         }
     }
 
@@ -505,6 +652,11 @@ class SceneGlRenderer(
     }
 
     private fun drawFrame() {
+        // A previous frame's transparent pass must never leak depth-write-off
+        // into this frame's clear (glClear honours the depth write mask) or
+        // blend state into the opaque pass.
+        GLES20.glDepthMask(true)
+        GLES20.glDisable(GLES20.GL_BLEND)
         GLES20.glClearColor(0.11f, 0.14f, 0.21f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glUseProgram(program)
@@ -524,72 +676,34 @@ class SceneGlRenderer(
         val data = frame.data
         val nodeTextures = nodeTexturesRef.get()
 
-        var totalVerts = 0
-        var totalIdx = 0
-        var drawCount = 0
-        for (i in 0 until frame.count) {
-            val o = VP_FLOATS + i * NODE_STRIDE
-            // Out-of-range table index = corrupt frame. Skip the node; never
-            // silently substitute an unrelated builtin crate for it.
-            val meshId = frame.meshes.getOrNull(data[o + MESH_OFFSET].toInt()) ?: continue
-            val mesh = meshCache[meshId] ?: continue
-            // vertexCount is already the expanded glDrawArrays vertex count;
-            // indexCount is the source triangle-index count. Neither needs a
-            // second multiplication by three.
-            val meshVerts = mesh.vertexCount
-            val meshIndices = mesh.indexCount
-            if (totalVerts + meshVerts > MAX_VERTS_PER_FRAME || totalIdx + meshIndices > MAX_INDICES_PER_FRAME) break
-            totalVerts += meshVerts
-            totalIdx += meshIndices
-            drawCount++
+        // Resolve, classify and budget the whole frame in one pure pass
+        // (SceneGlRendererTransparencyTest locks the rules).
+        val plan = planDraw(data, frame.count, frame.meshes) { id ->
+            meshCache[id]?.let { SceneGlMeshBudget(it.vertexCount, it.indexCount) }
         }
 
-        // Pass 2 must draw the first `drawCount` *drawable* nodes, not the
-        // first `drawCount` indices: pass 1 `continue`s past nodes whose
-        // mesh is not cached yet, so an index-prefix loop would skip later
-        // valid nodes whenever an early node has no mesh (init/teardown
-        // race). `i` stays the frame node index so texture lookup is
-        // unaffected.
-        var drawn = 0
-        for (i in 0 until frame.count) {
-            if (drawn >= drawCount) break
-            val o = VP_FLOATS + i * NODE_STRIDE
-            // Same contract as pass 1: a missing or out-of-range mesh is a
-            // skip, not a request to draw an unrelated crate.
-            val meshId = frame.meshes.getOrNull(data[o + MESH_OFFSET].toInt()) ?: continue
-            // A missing custom mesh is not a request to draw an unrelated crate.
-            // The upload path reports rejection; skip until a valid VBO exists.
-            val mesh = meshCache[meshId] ?: continue
+        // Opaque pass: depth test on, depth write ON, blend OFF (state forced
+        // at frame start). Frame order — the depth test resolves visibility.
+        for (node in plan.opaque) {
+            drawNode(data, frame.meshes, nodeTextures, node.index)
+        }
 
-            val texKey = nodeTextures.getOrNull(i)
-            val texId = if (!texKey.isNullOrEmpty()) textureCache[texKey] else null
-            if (texId != null) {
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-                GLES20.glUniform1i(uTexLoc, 0)
-                GLES20.glUniform1f(uHasTexLoc, 1f)
-            } else {
-                GLES20.glUniform1f(uHasTexLoc, 0f)
+        // Transparent pass: back-to-front so nearer surfaces composite over
+        // farther ones; blend ON with depth write OFF so prior depth stays
+        // intact for later test-only comparisons. Geometry is still depth
+        // TESTED against the opaque depth buffer, so transparents behind
+        // opaque surfaces are correctly rejected.
+        if (plan.transparent.isNotEmpty()) {
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            GLES20.glDepthMask(false)
+            for (node in plan.transparent) {
+                drawNode(data, frame.meshes, nodeTextures, node.index)
             }
-
-            writeMvp(data, 0, data, o, mvpMatrix)
-            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-            writeNormalMatrix3(data, o, normalMatrix)
-            GLES20.glUniformMatrix3fv(uNormalMatrixLoc, 1, false, normalMatrix, 0)
-            GLES20.glUniform4f(
-                uColorLoc,
-                data[o + COLOR_OFFSET],
-                data[o + COLOR_OFFSET + 1],
-                data[o + COLOR_OFFSET + 2],
-                data[o + COLOR_OFFSET + 3]
-            )
-
-            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, mesh.vboId)
-            GLES20.glVertexAttribPointer(aPosLoc, 3, GLES20.GL_FLOAT, false, 32, 0)
-            GLES20.glVertexAttribPointer(aNormalLoc, 3, GLES20.GL_FLOAT, false, 32, 12)
-            GLES20.glVertexAttribPointer(aUvLoc, 2, GLES20.GL_FLOAT, false, 32, 24)
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, mesh.vertexCount)
-            drawn++
+            // Restore before the frame ends: the next frame's glClear needs
+            // depth writes, and the opaque pass must never inherit blend.
+            GLES20.glDepthMask(true)
+            GLES20.glDisable(GLES20.GL_BLEND)
         }
 
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
@@ -597,6 +711,51 @@ class SceneGlRenderer(
         GLES20.glDisableVertexAttribArray(aPosLoc)
         GLES20.glDisableVertexAttribArray(aNormalLoc)
         GLES20.glDisableVertexAttribArray(aUvLoc)
+    }
+
+    /**
+     * Draws one planned node. [SceneGlRenderer.planDraw] already resolved the
+     * mesh and alpha; both lookups are re-checked anyway (belt) so an
+     * evicted/never-uploaded VBO skips instead of substituting a builtin.
+     */
+    private fun drawNode(
+        data: FloatArray,
+        meshes: List<String>,
+        nodeTextures: List<String>,
+        nodeIndex: Int
+    ) {
+        val o = VP_FLOATS + nodeIndex * NODE_STRIDE
+        val meshId = meshes.getOrNull(data[o + MESH_OFFSET].toInt()) ?: return
+        val mesh = meshCache[meshId] ?: return
+
+        val texKey = nodeTextures.getOrNull(nodeIndex)
+        val texId = if (!texKey.isNullOrEmpty()) textureCache[texKey] else null
+        if (texId != null) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+            GLES20.glUniform1i(uTexLoc, 0)
+            GLES20.glUniform1f(uHasTexLoc, 1f)
+        } else {
+            GLES20.glUniform1f(uHasTexLoc, 0f)
+        }
+
+        writeMvp(data, 0, data, o, mvpMatrix)
+        GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+        writeNormalMatrix3(data, o, normalMatrix)
+        GLES20.glUniformMatrix3fv(uNormalMatrixLoc, 1, false, normalMatrix, 0)
+        GLES20.glUniform4f(
+            uColorLoc,
+            data[o + COLOR_OFFSET],
+            data[o + COLOR_OFFSET + 1],
+            data[o + COLOR_OFFSET + 2],
+            data[o + COLOR_OFFSET + 3]
+        )
+
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, mesh.vboId)
+        GLES20.glVertexAttribPointer(aPosLoc, 3, GLES20.GL_FLOAT, false, 32, 0)
+        GLES20.glVertexAttribPointer(aNormalLoc, 3, GLES20.GL_FLOAT, false, 32, 12)
+        GLES20.glVertexAttribPointer(aUvLoc, 2, GLES20.GL_FLOAT, false, 32, 24)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, mesh.vertexCount)
     }
 
     fun setLight(lx: Float, ly: Float, lz: Float, ambient: Float) {
