@@ -20,6 +20,7 @@ void main() {
       lastCall = call;
       if (call.method == 'exportBundle') return responseForExport;
       if (call.method == 'importBundle') return responseForImport;
+      if (call.method == 'inspectBundle') return responseForImport;
       throw MissingPluginException(call.method);
     });
   });
@@ -342,6 +343,60 @@ void main() {
       expect(result.projectId, isNull);
       expect(result.filesCount, isNull);
       expect(result.skippedSymlinks, 2);
+    });
+  });
+
+  group('inspectBundle', () {
+    test('dry run sends only zipPath and projectsRoot', () async {
+      responseForImport = <String, Object?>{'ok': true, 'issues': []};
+      await const MethodChannelBundleService().inspectBundle(importRequest);
+
+      expect(lastCall?.method, 'inspectBundle');
+      final args = lastCall!.arguments as Map<Object?, Object?>;
+      expect(args['zipPath'], '/b.zip');
+      expect(args['projectsRoot'], '/root');
+      // A dry run never acts on conflicts, so no policy is sent.
+      expect(args.containsKey('onConflict'), isFalse);
+    });
+
+    test('parses the manifest summary for the preview', () async {
+      responseForImport = <String, Object?>{
+        'ok': true,
+        'issues': <Object?>[],
+        'outputPath': null,
+        'conflict': null,
+        'manifest': <String, Object?>{
+          'formatVersion': 1,
+          'projectId': 'demo_app',
+          'entryPoint': 'src/main.py',
+          'language': 'python',
+          'packages': <Object?>['requests'],
+          'fileCount': 7,
+        },
+      };
+      final result =
+          await const MethodChannelBundleService().inspectBundle(importRequest);
+
+      expect(result.ok, isTrue);
+      expect(result.projectId, 'demo_app');
+      expect(result.entryPoint, 'src/main.py');
+      expect(result.language, 'python');
+      expect(result.packageCount, 1);
+      expect(result.filesCount, 7);
+      // Dry run publishes nothing.
+      expect(result.outputPath, isNull);
+      expect(result.conflict, isNull);
+    });
+
+    test('transport failure becomes a readable ioError, not a throw', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        throw PlatformException(code: 'INSPECT_FAILED', message: 'boom');
+      });
+      final result =
+          await const MethodChannelBundleService().inspectBundle(importRequest);
+      expect(result.ok, isFalse);
+      expect(result.issues.single.code, BundleImportIssueCode.ioError);
     });
   });
 }

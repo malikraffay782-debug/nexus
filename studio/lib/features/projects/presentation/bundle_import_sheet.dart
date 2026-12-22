@@ -32,10 +32,28 @@ class _BundleImportSheetState extends ConsumerState<BundleImportSheet> {
   bool _busy = false;
   BundleOperationResult? _result;
 
+  /// Dry-run preview shown inline on the form, cleared whenever the path
+  /// changes (it describes the file that was checked, not any .zip).
+  bool _previewing = false;
+  BundleOperationResult? _preview;
+
+  @override
+  void initState() {
+    super.initState();
+    _pathController.addListener(_onPathChanged);
+  }
+
   @override
   void dispose() {
+    _pathController.removeListener(_onPathChanged);
     _pathController.dispose();
     super.dispose();
+  }
+
+  void _onPathChanged() {
+    if (_preview != null && mounted) {
+      setState(() => _preview = null);
+    }
   }
 
   String? _validatePath(String? value) {
@@ -60,7 +78,10 @@ class _BundleImportSheetState extends ConsumerState<BundleImportSheet> {
     final formState = _formKey.currentState;
     if (formState != null && !formState.validate()) return;
 
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _preview = null;
+    });
     ref.read(bundleImportActiveProvider.notifier).state = true;
 
     final messenger = ScaffoldMessenger.of(context);
@@ -94,6 +115,50 @@ class _BundleImportSheetState extends ConsumerState<BundleImportSheet> {
     } finally {
       ref.read(bundleImportActiveProvider.notifier).state = false;
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Dry run: asks native to validate the bundle (manifest, paths, sizes,
+  /// SHA-256) without publishing anything, then shows a compact summary on
+  /// the form. Never navigates to the result view — nothing was imported.
+  Future<void> _previewBundle() async {
+    if (_busy || _previewing) return;
+    final path = _pathController.text.trim();
+    if (path.isEmpty) {
+      _formKey.currentState?.validate();
+      return;
+    }
+    final formState = _formKey.currentState;
+    if (formState != null && !formState.validate()) return;
+
+    setState(() {
+      _previewing = true;
+      _preview = null;
+    });
+    try {
+      final root = await ref.read(projectsRootPathProvider.future);
+      if (!mounted) return;
+      final result = await ref.read(bundleServiceProvider).inspectBundle(
+            ImportBundleRequest(zipPath: path, projectsRoot: root),
+          );
+      if (!mounted) return;
+      setState(() => _preview = result);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _preview = const BundleOperationResult(
+          ok: false,
+          issues: [
+            BundleImportIssue(
+              code: BundleImportIssueCode.ioError,
+              path: '',
+              message: 'Preview is unavailable right now',
+            ),
+          ],
+        );
+      });
+    } finally {
+      if (mounted) setState(() => _previewing = false);
     }
   }
 
@@ -146,10 +211,14 @@ class _BundleImportSheetState extends ConsumerState<BundleImportSheet> {
             ),
             validator: _validatePath,
           ),
+          if (_preview != null) ...[
+            const SizedBox(height: 12),
+            _PreviewSummary(result: _preview!),
+          ],
           const SizedBox(height: 16),
           FilledButton(
             key: const Key('bundle-import-action'),
-            onPressed: _busy ? null : _submit,
+            onPressed: _busy || _previewing ? null : _submit,
             child: _busy
                 ? const SizedBox(
                     width: 18,
@@ -157,6 +226,18 @@ class _BundleImportSheetState extends ConsumerState<BundleImportSheet> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Text('Import'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            key: const Key('bundle-import-preview'),
+            onPressed: _busy || _previewing ? null : _previewBundle,
+            child: _previewing
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text('Preview'),
           ),
         ],
       ),
@@ -295,6 +376,76 @@ class _BundleImportSheetState extends ConsumerState<BundleImportSheet> {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Compact dry-run summary shown under the path field: what the bundle
+/// claims to be, plus any validation issues — never a navigation target,
+/// because nothing has been imported yet.
+class _PreviewSummary extends StatelessWidget {
+  const _PreviewSummary({required this.result});
+
+  final BundleOperationResult result;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final rows = <Widget>[];
+
+    if (!result.ok) {
+      rows.add(
+        Text(
+          'Preview found problems',
+          style: TextStyle(
+            color: theme.colorScheme.error,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+    } else if (result.projectId == null &&
+        result.entryPoint == null &&
+        result.filesCount == null) {
+      // Valid but no manifest summary (very old native or unusual reply).
+      rows.add(const Text('The bundle passed validation.'));
+    } else {
+      rows.add(Text('Project: ${result.projectId ?? '—'}'));
+      rows.add(Text('Entry point: ${result.entryPoint ?? '—'}'));
+      rows.add(Text('Language: ${result.language ?? '—'}'));
+      rows.add(Text('Packages: ${result.packageCount ?? 0}'));
+      rows.add(Text('Files: ${result.filesCount ?? 0}'));
+    }
+
+    if (result.issues.isNotEmpty) {
+      rows.add(const SizedBox(height: 8));
+      rows.add(BundleIssueList(issues: result.issues));
+    }
+
+    if (result.ok) {
+      rows.add(const SizedBox(height: 8));
+      rows.add(
+        Text(
+          'Nothing has been imported yet.',
+          style: theme.textTheme.bodySmall,
+        ),
+      );
+    }
+
+    return Container(
+      width: double.maxFinite,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Preview', style: theme.textTheme.titleSmall),
+          const SizedBox(height: 4),
+          ...rows,
+        ],
+      ),
     );
   }
 }

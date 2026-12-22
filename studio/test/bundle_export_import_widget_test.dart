@@ -15,7 +15,7 @@ import 'package:nexus_studio/features/projects/presentation/bundle_import_sheet.
 import 'package:nexus_studio/features/projects/presentation/bundle_issue_list.dart';
 
 class FakeBundleService implements BundleService {
-  FakeBundleService({this.exportResult, this.importResult});
+  FakeBundleService({this.exportResult, this.importResult, this.inspectResult});
 
   final BundleOperationResult? exportResult;
   final BundleOperationResult? importResult;
@@ -23,8 +23,13 @@ class FakeBundleService implements BundleService {
   Completer<BundleOperationResult>? pendingImport;
   final List<ExportBundleRequest> exportArgs = [];
   final List<ImportBundleRequest> importArgs = [];
+  final List<ImportBundleRequest> inspectArgs = [];
   int exportCalls = 0;
   int importCalls = 0;
+  int inspectCalls = 0;
+
+  /// Returned by [inspectBundle]; defaults to a bare successful dry run.
+  BundleOperationResult? inspectResult;
 
   /// Consumed FIFO before [importResult] — lets a test fail the first
   /// attempt (destination conflict) and succeed on the retry.
@@ -53,6 +58,15 @@ class FakeBundleService implements BundleService {
     }
     return Future.value(
       importResult ?? const BundleOperationResult(ok: true, issues: []),
+    );
+  }
+
+  @override
+  Future<BundleOperationResult> inspectBundle(ImportBundleRequest request) {
+    inspectCalls++;
+    inspectArgs.add(request);
+    return Future.value(
+      inspectResult ?? const BundleOperationResult(ok: true, issues: []),
     );
   }
 }
@@ -509,6 +523,130 @@ void main() {
     expect(find.text('Existing project replaced'), findsOneWidget);
     expect(find.text('The previous project was replaced.'), findsOneWidget);
     expect(find.text('Project: demo_app'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('preview shows a compact summary without importing',
+      (tester) async {
+    final bundle = FakeBundleService(
+      inspectResult: const BundleOperationResult(
+        ok: true,
+        issues: [],
+        projectId: 'demo_app',
+        filesCount: 7,
+        entryPoint: 'src/main.py',
+        language: 'python',
+        packageCount: 1,
+      ),
+    );
+    final projects = FakeProjectsController();
+
+    await tester.pumpWidget(_host(
+      child: const BundleImportSheet(),
+      bundle: bundle,
+      projects: projects,
+      root: tempDir.path,
+    ));
+    await tester.enterText(
+      find.byType(TextFormField),
+      '${tempDir.path}/bundle.zip',
+    );
+    await tester.tap(find.byKey(const Key('bundle-import-preview')));
+    await tester.pumpAndSettle();
+
+    expect(bundle.inspectCalls, 1);
+    expect(bundle.inspectArgs.single.zipPath, '${tempDir.path}/bundle.zip');
+    expect(bundle.inspectArgs.single.projectsRoot, tempDir.path);
+    // Nothing was imported — the form is still up.
+    expect(bundle.importCalls, 0);
+    expect(projects.refreshed, isFalse);
+    expect(find.text('Project: demo_app'), findsOneWidget);
+    expect(find.text('Entry point: src/main.py'), findsOneWidget);
+    expect(find.text('Language: python'), findsOneWidget);
+    expect(find.text('Packages: 1'), findsOneWidget);
+    expect(find.text('Files: 7'), findsOneWidget);
+    expect(find.text('Nothing has been imported yet.'), findsOneWidget);
+    expect(find.text('Bundle imported'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('failed preview shows problems and import still works',
+      (tester) async {
+    final bundle = FakeBundleService(
+      inspectResult: const BundleOperationResult(
+        ok: false,
+        issues: [
+          BundleImportIssue(
+            code: BundleImportIssueCode.manifestMissing,
+            path: 'bundle.manifest.json',
+            message: 'Manifest is missing from the archive',
+          ),
+        ],
+      ),
+    );
+    final projects = FakeProjectsController();
+
+    await tester.pumpWidget(_host(
+      child: const BundleImportSheet(),
+      bundle: bundle,
+      projects: projects,
+      root: tempDir.path,
+    ));
+    await tester.enterText(
+      find.byType(TextFormField),
+      '${tempDir.path}/bundle.zip',
+    );
+    await tester.tap(find.byKey(const Key('bundle-import-preview')));
+    await tester.pumpAndSettle();
+
+    expect(bundle.inspectCalls, 1);
+    expect(find.text('Preview found problems'), findsOneWidget);
+    expect(find.text('Manifest is missing from the archive'), findsOneWidget);
+    // A failed preview never hijacks the import result view.
+    expect(find.text('Import failed'), findsNothing);
+    expect(find.text('Bundle imported'), findsNothing);
+
+    // The form is still fully usable: import succeeds after a bad preview.
+    await tester.tap(find.byKey(const Key('bundle-import-action')));
+    await tester.pumpAndSettle();
+    expect(bundle.importCalls, 1);
+    expect(find.text('Bundle imported'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('changing the path clears the stale preview', (tester) async {
+    final bundle = FakeBundleService(
+      inspectResult: const BundleOperationResult(
+        ok: true,
+        issues: [],
+        projectId: 'demo_app',
+        filesCount: 7,
+      ),
+    );
+    final projects = FakeProjectsController();
+
+    await tester.pumpWidget(_host(
+      child: const BundleImportSheet(),
+      bundle: bundle,
+      projects: projects,
+      root: tempDir.path,
+    ));
+    await tester.enterText(
+      find.byType(TextFormField),
+      '${tempDir.path}/bundle.zip',
+    );
+    await tester.tap(find.byKey(const Key('bundle-import-preview')));
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing has been imported yet.'), findsOneWidget);
+
+    await tester.enterText(
+      find.byType(TextFormField),
+      '${tempDir.path}/other.zip',
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Nothing has been imported yet.'), findsNothing);
+    expect(find.text('Project: demo_app'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }
