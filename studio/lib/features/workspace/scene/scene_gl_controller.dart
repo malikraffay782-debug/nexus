@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'scene_gl_frame.dart';
+import 'scene_gl_stats.dart';
 import 'scene_mesh_gpu.dart';
 import 'scene_model.dart';
 import 'scene_play_state.dart';
@@ -294,6 +295,20 @@ class SceneGlController extends ChangeNotifier {
       await Future<void>.delayed(every);
     }
     return null;
+  }
+
+  /// One-shot read of the additive draw stats from `status` (frustum culling
+  /// observability). Debug-only: returns null on any channel error or when
+  /// the native build predates the keys, and never throws — a missing stat
+  /// must not fail the preview.
+  Future<GlDrawStats?> drawStats() async {
+    if (_disposed || _textureId == null) return null;
+    try {
+      final st = await _channel.invokeMapMethod<String, Object?>('status');
+      return GlDrawStats.tryParse(st);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Short user-facing text for a failed native call.

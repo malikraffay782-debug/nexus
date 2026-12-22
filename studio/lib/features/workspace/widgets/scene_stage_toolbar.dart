@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../scene/scene_budget.dart';
+import '../scene/scene_gl_stats.dart';
 import '../scene/scene_model.dart';
 import '../scene/scene_project.dart';
 
@@ -26,6 +27,7 @@ class SceneStageToolbar extends StatelessWidget {
     required this.onSelectMode,
     required this.onToggleGrid,
     this.gpuEnabled = false,
+    this.gpuStats,
     this.canUndo = false,
     this.canRedo = false,
     this.onUndo,
@@ -46,6 +48,11 @@ class SceneStageToolbar extends StatelessWidget {
 
   /// Native GLES path is active (default off — 2 GB safe).
   final bool gpuEnabled;
+
+  /// Read-only draw-stats snapshot for the active GPU preview; appended to
+  /// the mode chip's tooltip only (no layout change). Null on CPU modes or
+  /// when the native build reports no stats.
+  final GlDrawStats? gpuStats;
 
   /// History availability comes from the edit controller. Optional defaults
   /// keep existing toolbar callers source-compatible; unavailable history is
@@ -106,6 +113,7 @@ class SceneStageToolbar extends StatelessWidget {
               color: scheme.error,
             ),
           );
+    final stats = gpuStats;
     final controls = <Widget>[
       IconButton(
         key: const ValueKey('scene-undo'),
@@ -133,7 +141,11 @@ class SceneStageToolbar extends StatelessWidget {
       // One tap target instead of three tiny icons: Soft / NDC / GPU.
       PopupMenuButton<SceneStageMode>(
         key: const ValueKey('scene-stage-mode'),
-        tooltip: 'Stage mode: ${labelOf(current)}',
+        // Read-only stats ride along in the existing tooltip: no extra
+        // widget, no layout change (goldens unaffected).
+        tooltip: stats == null
+            ? 'Stage mode: ${labelOf(current)}'
+            : 'Stage mode: ${labelOf(current)}\n${stats.summary()}',
         initialValue: current,
         padding: EdgeInsets.zero,
         position: PopupMenuPosition.under,

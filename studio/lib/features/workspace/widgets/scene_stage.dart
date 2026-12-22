@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../scene/scene_gl_stats.dart';
 import '../scene/scene_model.dart';
 import '../scene/scene_play_controller.dart';
 import '../scene/scene_project.dart';
@@ -42,6 +43,7 @@ class SceneStage extends StatelessWidget {
     required this.resolveNode,
     this.gpuEnabled = false,
     this.gpuTextureId,
+    this.gpuStats,
     this.onAddStarter,
     this.canUndo = false,
     this.canRedo = false,
@@ -70,6 +72,10 @@ class SceneStage extends StatelessWidget {
 
   /// When non-null and [gpuEnabled], the stage shows this native Texture.
   final int? gpuTextureId;
+
+  /// Read-only native draw stats for the active GPU preview; forwarded to
+  /// the toolbar tooltip only.
+  final GlDrawStats? gpuStats;
 
   /// Fills an empty stage with the starter scene (one-tap fix from the hint).
   final VoidCallback? onAddStarter;
@@ -108,6 +114,7 @@ class SceneStage extends StatelessWidget {
       onSelectMode: onSelectMode,
       onToggleGrid: onToggleGrid,
       gpuEnabled: gpuEnabled,
+      gpuStats: gpuStats,
       canUndo: canUndo,
       canRedo: canRedo,
       onUndo: onUndo,
