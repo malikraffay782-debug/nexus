@@ -244,4 +244,104 @@ void main() {
       expect(result.issues.single.code, BundleImportIssueCode.ioError);
     });
   });
+
+  group('importBundle conflict policy and manifest', () {
+    test('onConflict defaults to fail and is always sent', () async {
+      responseForImport = <String, Object?>{'ok': true, 'issues': []};
+      await const MethodChannelBundleService().importBundle(importRequest);
+      final args = lastCall!.arguments as Map<Object?, Object?>;
+      expect(args['onConflict'], 'fail');
+    });
+
+    test('custom onConflict policy is sent by wire name', () async {
+      responseForImport = <String, Object?>{'ok': true, 'issues': []};
+      const request = ImportBundleRequest(
+        zipPath: '/b.zip',
+        projectsRoot: '/root',
+        onConflict: BundleConflictPolicy.rename,
+      );
+      await const MethodChannelBundleService().importBundle(request);
+      final args = lastCall!.arguments as Map<Object?, Object?>;
+      expect(args['onConflict'], 'rename');
+      expect(
+          BundleConflictPolicy.tryParse('rename'), BundleConflictPolicy.rename);
+      expect(BundleConflictPolicy.tryParse('weird'), isNull);
+      expect(BundleConflictPolicy.tryParse(null), isNull);
+    });
+
+    test('parses conflict outcome and nested manifest summary', () async {
+      responseForImport = <String, Object?>{
+        'ok': true,
+        'issues': <Object?>[],
+        'outputPath': '/root/demo_app-1',
+        'conflict': 'rename',
+        'manifest': <String, Object?>{
+          'formatVersion': 1,
+          'projectId': 'demo_app-1',
+          'entryPoint': 'src/main.py',
+          'language': 'python',
+          'packages': <Object?>[],
+          'fileCount': 7,
+        },
+        'skippedSymlinks': <Object?>[],
+      };
+      final result =
+          await const MethodChannelBundleService().importBundle(importRequest);
+
+      expect(result.ok, isTrue);
+      expect(result.conflict, BundleConflictPolicy.rename);
+      expect(result.projectId, 'demo_app-1');
+      expect(result.filesCount, 7);
+      expect(result.outputPath, '/root/demo_app-1');
+    });
+
+    test('skip outcome parses without an output path', () async {
+      responseForImport = <String, Object?>{
+        'ok': true,
+        'issues': <Object?>[],
+        'outputPath': null,
+        'conflict': 'skip',
+        'manifest': <String, Object?>{'projectId': 'demo_app'},
+      };
+      final result =
+          await const MethodChannelBundleService().importBundle(importRequest);
+      expect(result.ok, isTrue);
+      expect(result.conflict, BundleConflictPolicy.skip);
+      expect(result.outputPath, isNull);
+      expect(result.projectId, 'demo_app');
+    });
+
+    test('unknown conflict string and wrong-typed manifest degrade safely',
+        () async {
+      responseForImport = <String, Object?>{
+        'ok': true,
+        'issues': <Object?>[],
+        'conflict': 'something-else',
+        'manifest': 'not-a-map',
+      };
+      final result =
+          await const MethodChannelBundleService().importBundle(importRequest);
+      expect(result.ok, isTrue);
+      expect(result.conflict, isNull);
+      expect(result.projectId, isNull);
+      expect(result.filesCount, isNull);
+    });
+
+    test('old native replies without the new keys still parse', () async {
+      // Pre-Phase-4 shape: only the four original keys.
+      responseForImport = <String, Object?>{
+        'ok': true,
+        'issues': <Object?>[],
+        'outputPath': '/root/demo_app',
+        'skippedSymlinks': <Object?>['a', 'b'],
+      };
+      final result =
+          await const MethodChannelBundleService().importBundle(importRequest);
+      expect(result.ok, isTrue);
+      expect(result.conflict, isNull);
+      expect(result.projectId, isNull);
+      expect(result.filesCount, isNull);
+      expect(result.skippedSymlinks, 2);
+    });
+  });
 }

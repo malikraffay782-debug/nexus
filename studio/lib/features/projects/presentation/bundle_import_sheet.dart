@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nexus_studio/features/projects/application/projects_providers.dart';
 import 'package:nexus_studio/features/projects/data/bundle_service.dart';
+import 'package:nexus_studio/features/projects/domain/bundle_importer.dart';
 import 'package:nexus_studio/features/projects/presentation/bundle_issue_list.dart';
 
 /// Opens a bottom sheet to import a runnable bundle from a local `.zip` path.
@@ -44,14 +45,20 @@ class _BundleImportSheetState extends ConsumerState<BundleImportSheet> {
     return null;
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit({
+    BundleConflictPolicy onConflict = BundleConflictPolicy.fail,
+  }) async {
     if (_busy) return;
     final path = _pathController.text.trim();
     if (path.isEmpty) {
       _formKey.currentState?.validate();
       return;
     }
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    // The result view unmounts the Form, so conflict-choice retries run with
+    // no form state: validate only when the form is actually mounted (the
+    // path itself is already non-empty and was validated on first submit).
+    final formState = _formKey.currentState;
+    if (formState != null && !formState.validate()) return;
 
     setState(() => _busy = true);
     ref.read(bundleImportActiveProvider.notifier).state = true;
@@ -61,7 +68,11 @@ class _BundleImportSheetState extends ConsumerState<BundleImportSheet> {
       final root = await ref.read(projectsRootPathProvider.future);
       if (!mounted) return;
 
-      final request = ImportBundleRequest(zipPath: path, projectsRoot: root);
+      final request = ImportBundleRequest(
+        zipPath: path,
+        projectsRoot: root,
+        onConflict: onConflict,
+      );
       final result =
           await ref.read(bundleServiceProvider).importBundle(request);
       if (!mounted) return;
@@ -106,6 +117,11 @@ class _BundleImportSheetState extends ConsumerState<BundleImportSheet> {
       ),
     );
   }
+
+  /// The one conflict the native importer reports as a plain failure — it
+  /// gets interactive retry choices instead of a dead end.
+  bool _hasDestinationConflict(BundleOperationResult result) => result.issues
+      .any((i) => i.code == BundleImportIssueCode.destinationExists);
 
   Widget _buildForm(ThemeData theme) {
     return Form(
@@ -162,35 +178,59 @@ class _BundleImportSheetState extends ConsumerState<BundleImportSheet> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Bundle imported', style: theme.textTheme.titleMedium),
+                Text(
+                  switch (result.conflict) {
+                    null => 'Bundle imported',
+                    BundleConflictPolicy.fail => 'Bundle imported',
+                    BundleConflictPolicy.skip => 'Existing project kept',
+                    BundleConflictPolicy.overwrite =>
+                      'Existing project replaced',
+                    BundleConflictPolicy.rename => 'Bundle imported as a copy',
+                  },
+                  style: theme.textTheme.titleMedium,
+                ),
                 const SizedBox(height: 6),
-                if (result.projectId != null)
+                if (result.conflict == BundleConflictPolicy.skip)
                   Text(
-                    'Project: ${result.projectId}',
+                    'Nothing was imported — the existing project was left '
+                    'untouched.',
                     softWrap: true,
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 2,
                     style: theme.textTheme.bodySmall,
-                  ),
-                if (result.skippedSymlinks > 0)
+                  )
+                else ...[
+                  if (result.projectId != null)
+                    Text(
+                      'Project: ${result.projectId}',
+                      softWrap: true,
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 2,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  if (result.conflict == BundleConflictPolicy.overwrite)
+                    Text(
+                      'The previous project was replaced.',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  if (result.skippedSymlinks > 0)
+                    Text(
+                      'Skipped ${result.skippedSymlinks} symlink(s).',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  const SizedBox(height: 6),
                   Text(
-                    'Skipped ${result.skippedSymlinks} symlink(s).',
+                    'No packages were installed automatically.',
                     style: theme.textTheme.bodySmall,
                   ),
-                const SizedBox(height: 6),
-                Text(
-                  'No packages were installed automatically.',
-                  style: theme.textTheme.bodySmall,
-                ),
-                Text(
-                  'No code was run automatically.',
-                  style: theme.textTheme.bodySmall,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'The projects list has been refreshed.',
-                  style: theme.textTheme.bodySmall,
-                ),
+                  Text(
+                    'No code was run automatically.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'The projects list has been refreshed.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
               ],
             ),
           )
@@ -198,6 +238,42 @@ class _BundleImportSheetState extends ConsumerState<BundleImportSheet> {
           Text('Import failed', style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
           BundleIssueList(issues: result.issues),
+          if (_hasDestinationConflict(result)) ...[
+            const SizedBox(height: 12),
+            Text(
+              'A project with this id already exists. Choose how to '
+              'continue:',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              key: const Key('bundle-conflict-keep'),
+              onPressed: _busy
+                  ? null
+                  : () => _submit(onConflict: BundleConflictPolicy.skip),
+              child: const Text('Keep existing'),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: OutlinedButton(
+                key: const Key('bundle-conflict-replace'),
+                onPressed: _busy
+                    ? null
+                    : () => _submit(onConflict: BundleConflictPolicy.overwrite),
+                child: const Text('Replace existing'),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: OutlinedButton(
+                key: const Key('bundle-conflict-copy'),
+                onPressed: _busy
+                    ? null
+                    : () => _submit(onConflict: BundleConflictPolicy.rename),
+                child: const Text('Import as a copy'),
+              ),
+            ),
+          ],
         ],
         const SizedBox(height: 16),
         FilledButton(
