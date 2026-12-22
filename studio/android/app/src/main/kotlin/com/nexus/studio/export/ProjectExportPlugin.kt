@@ -63,6 +63,7 @@ class ProjectExportPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
         when (call.method) {
             "exportBundle" -> handleExportBundle(call, result)
             "importBundle" -> handleImportBundle(call, result)
+            "inspectBundle" -> handleInspectBundle(call, result)
             "exportAndShare" -> handleExportAndShare(call, result)
             else -> result.notImplemented()
         }
@@ -108,11 +109,26 @@ class ProjectExportPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
         if (zipPath.isNullOrEmpty() || projectsRoot.isNullOrEmpty()) {
             return result.error("BAD_ARGS", "zipPath and projectsRoot are required", null)
         }
+        // Optional Phase-4 conflict policy; absent means "fail", which is the
+        // historical behaviour, so existing Dart callers are unaffected.
+        val policyRaw = call.argument<String>("onConflict") ?: "fail"
+        val policy = when (policyRaw) {
+            "fail" -> com.nexus.studio.export.bundle.BundleConflictPolicy.FAIL
+            "skip" -> com.nexus.studio.export.bundle.BundleConflictPolicy.SKIP
+            "overwrite" -> com.nexus.studio.export.bundle.BundleConflictPolicy.OVERWRITE
+            "rename" -> com.nexus.studio.export.bundle.BundleConflictPolicy.RENAME
+            else -> return result.error(
+                "BAD_ARGS",
+                "onConflict must be one of: fail, skip, overwrite, rename",
+                null
+            )
+        }
         Thread(Runnable {
             try {
                 val res = com.nexus.studio.export.bundle.BundleImporter.importZip(
                     zipFile = File(zipPath),
                     projectsRoot = File(projectsRoot),
+                    onConflict = policy,
                 )
                 val reply = bundleResultMap(res)
                 main.post { result.success(reply) }
@@ -121,6 +137,32 @@ class ProjectExportPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
                 main.post { result.error("IMPORT_FAILED", e.message ?: "Import failed", null) }
             }
         }, "bundle-import").start()
+    }
+
+    /**
+     * Phase 4: validates a bundle (manifest, paths, sizes, SHA-256) without
+     * publishing anything, so Dart can preview an import first. The reply uses
+     * the same map shape as importBundle.
+     */
+    private fun handleInspectBundle(call: MethodCall, result: MethodChannel.Result) {
+        val zipPath = call.argument<String>("zipPath")
+        val projectsRoot = call.argument<String>("projectsRoot")
+        if (zipPath.isNullOrEmpty() || projectsRoot.isNullOrEmpty()) {
+            return result.error("BAD_ARGS", "zipPath and projectsRoot are required", null)
+        }
+        Thread(Runnable {
+            try {
+                val res = com.nexus.studio.export.bundle.BundleImporter.importZip(
+                    zipFile = File(zipPath),
+                    projectsRoot = File(projectsRoot),
+                    dryRun = true,
+                )
+                val reply = bundleResultMap(res)
+                main.post { result.success(reply) }
+            } catch (e: Throwable) {
+                main.post { result.error("INSPECT_FAILED", e.message ?: "Inspect failed", null) }
+            }
+        }, "bundle-inspect").start()
     }
 
     private fun bundleResultMap(res: com.nexus.studio.export.bundle.BundleResult): Map<String, Any?> = mapOf(
@@ -134,6 +176,21 @@ class ProjectExportPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
         },
         "outputPath" to res.outputPath,
         "skippedSymlinks" to res.skippedSymlinks,
+        // Phase 4, additive: existing Dart readers of the keys above are
+        // unaffected; these two are null unless a conflict policy acted or a
+        // manifest was parsed. The manifest is a summary (the full per-file
+        // list can reach 10k entries and stays internal).
+        "conflict" to res.conflict,
+        "manifest" to res.manifest?.let { m ->
+            mapOf<String, Any?>(
+                "formatVersion" to m.formatVersion,
+                "projectId" to m.projectId,
+                "entryPoint" to m.entryPoint,
+                "language" to m.runtimeRequirements.language,
+                "packages" to (m.runtimeRequirements.packages ?: emptyList<String>()),
+                "fileCount" to m.files.size,
+            )
+        },
     )
 
     private fun handleExportAndShare(call: MethodCall, result: MethodChannel.Result) {
