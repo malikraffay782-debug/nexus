@@ -1,10 +1,15 @@
 package com.nexus.studio.gl
 
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.view.Surface
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.view.TextureRegistry
+import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 
 class SceneGlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
 
@@ -22,9 +27,14 @@ class SceneGlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private var entry: TextureRegistry.SurfaceTextureEntry? = null
     private var surface: Surface? = null
     private var renderer: SceneGlRenderer? = null
+    private var appContext: Context? = null
+    private var mainHandler: Handler? = null
+    private val captureSeq = AtomicLong()
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         textureRegistry = binding.textureRegistry
+        appContext = binding.applicationContext
+        mainHandler = Handler(Looper.getMainLooper())
         channel = MethodChannel(binding.binaryMessenger, CHANNEL).also {
             it.setMethodCallHandler(this)
         }
@@ -35,6 +45,8 @@ class SceneGlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         channel?.setMethodCallHandler(null)
         channel = null
         textureRegistry = null
+        appContext = null
+        mainHandler = null
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -146,6 +158,36 @@ class SceneGlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 val active = rawActive.mapNotNull { it as? String }.toSet()
                 renderer?.queueUnloadUnused(active)
                 result.success(null)
+            }
+            "captureFrame" -> {
+                // Replies only when the capture completes: the render thread
+                // draws one frame, reads it back, and encodes a PNG into the
+                // app cache; this handler posts that outcome back as exactly
+                // one success/error (never both, never a bare ack).
+                val current = renderer
+                    ?: return result.error("NO_GL", "Scene renderer is not available", null)
+                val context = appContext
+                    ?: return result.error("NO_CONTEXT", "Plugin not attached", null)
+                val handler = mainHandler
+                    ?: return result.error("NO_CONTEXT", "Plugin not attached", null)
+                val dir = File(context.cacheDir, "scene_captures")
+                val file = File(
+                    dir,
+                    "scene_${System.currentTimeMillis()}_${captureSeq.incrementAndGet()}.png"
+                )
+                val request = CaptureRequest(file) { path, error ->
+                    handler.post {
+                        if (path != null) {
+                            result.success(path)
+                        } else {
+                            result.error("CAPTURE", error ?: "Screenshot capture failed", null)
+                        }
+                    }
+                }
+                val rejection = current.queueCapture(request)
+                if (rejection != null) {
+                    return result.error("NO_GL", rejection, null)
+                }
             }
             "dispose" -> {
                 if (disposeCurrent()) {
