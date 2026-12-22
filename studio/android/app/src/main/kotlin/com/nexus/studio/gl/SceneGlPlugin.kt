@@ -157,11 +157,23 @@ class SceneGlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             "status" -> {
                 // EGL/shader setup runs on the render thread after "create"
                 // returns, so Dart polls this to learn whether it succeeded.
+                // Existing Dart polling reads only ready/error; everything
+                // below those two keys is additive observability (culling and
+                // draw stats) and changes no existing reply shape.
                 val r = renderer
+                val stats = r?.frameStats() ?: SceneGlFrameStats()
                 result.success(
                     mapOf<String, Any?>(
                         "ready" to (r?.ready ?: false),
-                        "error" to r?.lastError
+                        "error" to r?.lastError,
+                        "drawnOpaque" to stats.drawnOpaque,
+                        "drawnTransparent" to stats.drawnTransparent,
+                        "culled" to stats.culled,
+                        "drawVertices" to stats.drawVertices,
+                        "drawIndices" to stats.drawIndices,
+                        "frameNodes" to stats.frameNodes,
+                        "meshCache" to stats.meshCache,
+                        "textureCache" to stats.textureCache
                     )
                 )
             }

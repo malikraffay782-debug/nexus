@@ -31,7 +31,13 @@ private class GpuMesh(
     /** Expanded vertices passed to glDrawArrays (one per source index). */
     val vertexCount: Int,
     /** Source triangle indices retained for the frame index budget. */
-    val indexCount: Int
+    val indexCount: Int,
+    /**
+     * Local-space AABB (minx, miny, minz, maxx, maxy, maxz) computed at
+     * upload for frustum culling, or null when it could not be derived
+     * (fail-open: nodes without an AABB are never culled).
+     */
+    val aabb: FloatArray?
 )
 
 internal data class SceneGlMeshBudget(
@@ -64,13 +70,33 @@ internal data class PlanNode(
 /**
  * Frame draw plan produced by [SceneGlRenderer.planDraw]: opaque nodes in
  * frame order, transparent nodes back-to-front (far to near), with the shared
- * frame budget already applied across both lists.
+ * frame budget already applied across both lists. [culled] counts nodes the
+ * frustum test rejected before resolution/budgeting (0 when no cull
+ * predicate is supplied).
  */
 internal data class DrawPlan(
     val opaque: List<PlanNode>,
     val transparent: List<PlanNode>,
     val totalDrawVertices: Int,
     val totalSourceIndices: Int,
+    val culled: Int = 0,
+)
+
+/**
+ * Immutable render statistics published through the plugin's "status" reply
+ * (additive fields; the existing ready/error keys are untouched). Swapped
+ * wholesale on the render thread; readers on the platform thread just observe
+ * the previous or next snapshot.
+ */
+internal data class SceneGlFrameStats(
+    val drawnOpaque: Int = 0,
+    val drawnTransparent: Int = 0,
+    val culled: Int = 0,
+    val drawVertices: Int = 0,
+    val drawIndices: Int = 0,
+    val frameNodes: Int = 0,
+    val meshCache: Int = 0,
+    val textureCache: Int = 0,
 )
 
 class SceneGlRenderer(
@@ -96,6 +122,15 @@ class SceneGlRenderer(
         private const val COLOR_OFFSET = 16
         private const val MESH_OFFSET = 20
         private const val TARGET_FRAME_MS = 33L // ~30 fps cap
+
+        /** Frustum plane normals shorter than this are degenerate -> no culling. */
+        internal const val CULL_PLANE_EPSILON = 1e-6f
+        /**
+         * Conservative outward slack (world units) on the sphere-vs-plane
+         * test: plane-normalization float error must never turn a visible
+         * node into a culled one.
+         */
+        internal const val CULL_PLANE_SLACK = 1e-3f
 
         /** Returns a user-visible rejection reason, or null for a valid upload. */
         internal fun validateMeshUpload(vertices: FloatArray, indices: ShortArray): String? {
@@ -307,16 +342,28 @@ class SceneGlRenderer(
          *
          * The caller draws [DrawPlan].opaque with depth-write ON / blend OFF
          * and [DrawPlan].transparent with blend ON / depth-write OFF.
+         *
+         * [isVisible] is the frustum-cull hook, evaluated FIRST: a node it
+         * rejects is counted in [DrawPlan].culled and never resolves a mesh,
+         * classifies alpha, or consumes frame budget — so culling can only
+         * free budget for the nodes that remain. The default predicate keeps
+         * every node (no culling).
          */
         internal fun planDraw(
             data: FloatArray,
             count: Int,
             meshes: List<String>,
-            meshStats: (String) -> SceneGlMeshBudget?
+            meshStats: (String) -> SceneGlMeshBudget?,
+            isVisible: (Int) -> Boolean = { true }
         ): DrawPlan {
             val opaque = mutableListOf<PlanNode>()
             val transparent = mutableListOf<PlanNode>()
+            var culled = 0
             for (i in 0 until count) {
+                if (!isVisible(i)) {
+                    culled++
+                    continue
+                }
                 val o = VP_FLOATS + i * NODE_STRIDE
                 // Out-of-range table index = corrupt frame; skip the node, never
                 // silently substitute an unrelated builtin for it.
@@ -362,7 +409,167 @@ class SceneGlRenderer(
                 totalIdx += node.sourceIndices
                 planTransparent.add(node)
             }
-            return DrawPlan(planOpaque, planTransparent, totalVerts, totalIdx)
+            return DrawPlan(planOpaque, planTransparent, totalVerts, totalIdx, culled)
+        }
+
+        /**
+         * Local-space AABB (minx, miny, minz, maxx, maxy, maxz) of an xyz
+         * vertex array, computed once at mesh upload (builtins and uploaded
+         * meshes share [SceneGlRenderer.uploadMeshInternal]). Returns null for
+         * degenerate or non-finite input — callers must fail open (never cull)
+         * on null.
+         */
+        internal fun meshAabb(vertices: FloatArray): FloatArray? {
+            if (vertices.size < 3) return null
+            var minX = Float.POSITIVE_INFINITY
+            var minY = Float.POSITIVE_INFINITY
+            var minZ = Float.POSITIVE_INFINITY
+            var maxX = Float.NEGATIVE_INFINITY
+            var maxY = Float.NEGATIVE_INFINITY
+            var maxZ = Float.NEGATIVE_INFINITY
+            var i = 0
+            while (i + 2 < vertices.size) {
+                val x = vertices[i]
+                val y = vertices[i + 1]
+                val z = vertices[i + 2]
+                if (!x.isFinite() || !y.isFinite() || !z.isFinite()) return null
+                if (x < minX) minX = x
+                if (y < minY) minY = y
+                if (z < minZ) minZ = z
+                if (x > maxX) maxX = x
+                if (y > maxY) maxY = y
+                if (z > maxZ) maxZ = z
+                i += 3
+            }
+            if (minX > maxX || minY > maxY || minZ > maxZ) return null
+            return floatArrayOf(minX, minY, minZ, maxX, maxY, maxZ)
+        }
+
+        /**
+         * Gribb-Hartmann frustum extraction from the packed column-major VP:
+         * the six GL clip planes (-w <= x,y,z <= w; GL depth range is
+         * [-1, 1] so near = row2 + row3) as unit-normal (a, b, c, d) tuples
+         * where `ax + by + cz + d >= 0` is the visible half-space.
+         *
+         * Returns null when any coefficient is non-finite or a plane normal
+         * is degenerate (< [CULL_PLANE_EPSILON]): callers must fail open and
+         * skip culling entirely for such a frame.
+         */
+        internal fun extractFrustumPlanes(viewProjection: FloatArray, vpOffset: Int): FloatArray? {
+            if (viewProjection.size < vpOffset + VP_FLOATS) return null
+            val out = FloatArray(6 * 4)
+            // plane = sign * row_r + row3 for (r, sign) in the six pairs below.
+            val rows = intArrayOf(0, 0, 1, 1, 2, 2)
+            val signs = floatArrayOf(1f, -1f, 1f, -1f, 1f, -1f)
+            for (p in 0 until 6) {
+                val row = rows[p]
+                val sign = signs[p]
+                val a = sign * viewProjection[vpOffset + row] + viewProjection[vpOffset + 3]
+                val b = sign * viewProjection[vpOffset + 4 + row] + viewProjection[vpOffset + 7]
+                val c = sign * viewProjection[vpOffset + 8 + row] + viewProjection[vpOffset + 11]
+                val d = sign * viewProjection[vpOffset + 12 + row] + viewProjection[vpOffset + 15]
+                if (!a.isFinite() || !b.isFinite() || !c.isFinite() || !d.isFinite()) return null
+                val len = kotlin.math.sqrt((a * a + b * b + c * c).toDouble()).toFloat()
+                if (!len.isFinite() || len < CULL_PLANE_EPSILON) return null
+                out[p * 4] = a / len
+                out[p * 4 + 1] = b / len
+                out[p * 4 + 2] = c / len
+                out[p * 4 + 3] = d / len
+            }
+            return out
+        }
+
+        /**
+         * Conservative world-space bounding sphere for a mesh local AABB under
+         * an affine [model]: transforms all eight corners (exact for rotation,
+         * non-uniform scale and shear — a rotated world-AABB would inflate,
+         * while a sphere stays tight under rotation) and returns the
+         * circumradius about the transformed center, which is written to
+         * `outCenter[0..2]`.
+         *
+         * Returns -1 (fail-open sentinel) when the AABB, the model, or any
+         * derived value is non-finite — callers must then keep the node.
+         */
+        internal fun transformAabbToSphere(
+            aabb: FloatArray,
+            model: FloatArray,
+            modelOffset: Int,
+            outCenter: FloatArray
+        ): Float {
+            if (aabb.size < 6 || model.size < modelOffset + VP_FLOATS || outCenter.size < 3) return -1f
+            for (i in 0 until 6) if (!aabb[i].isFinite()) return -1f
+            for (i in 0 until VP_FLOATS) if (!model[modelOffset + i].isFinite()) return -1f
+            val minX = aabb[0]
+            val minY = aabb[1]
+            val minZ = aabb[2]
+            val maxX = aabb[3]
+            val maxY = aabb[4]
+            val maxZ = aabb[5]
+            if (minX > maxX || minY > maxY || minZ > maxZ) return -1f
+            val m = modelOffset
+            // Transformed center of the local AABB.
+            val lx = (minX + maxX) * 0.5f
+            val ly = (minY + maxY) * 0.5f
+            val lz = (minZ + maxZ) * 0.5f
+            val ccx = model[m] * lx + model[m + 4] * ly + model[m + 8] * lz + model[m + 12]
+            val ccy = model[m + 1] * lx + model[m + 5] * ly + model[m + 9] * lz + model[m + 13]
+            val ccz = model[m + 2] * lx + model[m + 6] * ly + model[m + 10] * lz + model[m + 14]
+            if (!ccx.isFinite() || !ccy.isFinite() || !ccz.isFinite()) return -1f
+            var maxR2 = 0f
+            for (corner in 0 until 8) {
+                val px = if (corner and 1 == 0) minX else maxX
+                val py = if (corner and 2 == 0) minY else maxY
+                val pz = if (corner and 4 == 0) minZ else maxZ
+                val wx = model[m] * px + model[m + 4] * py + model[m + 8] * pz + model[m + 12]
+                val wy = model[m + 1] * px + model[m + 5] * py + model[m + 9] * pz + model[m + 13]
+                val wz = model[m + 2] * px + model[m + 6] * py + model[m + 10] * pz + model[m + 14]
+                if (!wx.isFinite() || !wy.isFinite() || !wz.isFinite()) return -1f
+                val dx = wx - ccx
+                val dy = wy - ccy
+                val dz = wz - ccz
+                val r2 = dx * dx + dy * dy + dz * dz
+                if (!r2.isFinite()) return -1f
+                if (r2 > maxR2) maxR2 = r2
+            }
+            val radius = kotlin.math.sqrt(maxR2.toDouble()).toFloat()
+            if (!radius.isFinite()) return -1f
+            outCenter[0] = ccx
+            outCenter[1] = ccy
+            outCenter[2] = ccz
+            return radius
+        }
+
+        /**
+         * Sphere-vs-frustum test over the six unit-normal planes from
+         * [extractFrustumPlanes]: the node is visible unless the sphere lies
+         * strictly beyond some plane by more than its radius plus
+         * [CULL_PLANE_SLACK] (conservative slack absorbs plane-normalization
+         * float error — we would rather draw an off-screen node than clip a
+         * visible one). Unusable inputs (wrong size, negative/non-finite
+         * radius or center, non-finite plane) fail open and return true.
+         */
+        internal fun sphereVisible(
+            planes: FloatArray,
+            cx: Float,
+            cy: Float,
+            cz: Float,
+            radius: Float
+        ): Boolean {
+            if (planes.size < 6 * 4) return true
+            if (radius < 0f || !radius.isFinite()) return true
+            if (!cx.isFinite() || !cy.isFinite() || !cz.isFinite()) return true
+            for (p in 0 until 6) {
+                val o = p * 4
+                val a = planes[o]
+                val b = planes[o + 1]
+                val c = planes[o + 2]
+                val d = planes[o + 3]
+                if (!a.isFinite() || !b.isFinite() || !c.isFinite() || !d.isFinite()) return true
+                val dist = a * cx + b * cy + c * cz + d
+                if (!dist.isFinite()) return true
+                if (dist < -(radius + CULL_PLANE_SLACK)) return false
+            }
+            return true
         }
     }
 
@@ -383,6 +590,12 @@ class SceneGlRenderer(
     private val frameRef = AtomicReference<PackedFrame?>(null)
     private val glTasks = ConcurrentLinkedQueue<Runnable>()
     private val meshCache = LinkedHashMap<String, GpuMesh>(16, 0.75f, true)
+
+    // Render statistics for the plugin's additive "status" fields; the render
+    // thread is the only writer, the platform thread only reads snapshots.
+    private val statsRef = AtomicReference(SceneGlFrameStats())
+    // Culling scratch for the planDraw predicate (render thread only).
+    private val sphereCenter = FloatArray(3)
 
     // Pre-allocated (no per-frame allocation). Dart owns every other matrix.
     private val mvpMatrix = FloatArray(16)
@@ -434,6 +647,31 @@ class SceneGlRenderer(
         return true
     }
 
+    /** Immutable stats snapshot consumed by the plugin's "status" reply. */
+    internal fun frameStats(): SceneGlFrameStats = statsRef.get()
+
+    /** Publishes full per-frame stats (draw + cache occupancy). Render thread only. */
+    private fun publishFrameStats(plan: DrawPlan, nodes: Int) {
+        statsRef.set(
+            SceneGlFrameStats(
+                drawnOpaque = plan.opaque.size,
+                drawnTransparent = plan.transparent.size,
+                culled = plan.culled,
+                drawVertices = plan.totalDrawVertices,
+                drawIndices = plan.totalSourceIndices,
+                frameNodes = nodes,
+                meshCache = meshCache.size,
+                textureCache = textureCache.size
+            )
+        )
+    }
+
+    /** Refreshes only the cache-occupancy fields after uploads/unloads. */
+    private fun publishCacheStats() {
+        val prev = statsRef.get()
+        statsRef.set(prev.copy(meshCache = meshCache.size, textureCache = textureCache.size))
+    }
+
     /** Returns null when queued, or an explicit rejection reason. */
     fun queueMeshUpload(meshId: String, vertices: FloatArray, indices: ShortArray): String? {
         val error = validateMeshUpload(vertices, indices)
@@ -456,6 +694,7 @@ class SceneGlRenderer(
                     it.remove()
                 }
             }
+            publishCacheStats()
         })
     }
 
@@ -676,11 +915,38 @@ class SceneGlRenderer(
         val data = frame.data
         val nodeTextures = nodeTexturesRef.get()
 
-        // Resolve, classify and budget the whole frame in one pure pass
-        // (SceneGlRendererTransparencyTest locks the rules).
-        val plan = planDraw(data, frame.count, frame.meshes) { id ->
-            meshCache[id]?.let { SceneGlMeshBudget(it.vertexCount, it.indexCount) }
+        // Frustum planes from this frame's Dart-owned VP. Null (non-finite or
+        // degenerate VP) means fail-open: the predicate below keeps everything.
+        val planes = extractFrustumPlanes(data, 0)
+        val isVisible: (Int) -> Boolean = if (planes == null) {
+            { true }
+        } else {
+            { i ->
+                val o = VP_FLOATS + i * NODE_STRIDE
+                // Missing/out-of-range mesh or absent AABB => never cull;
+                // planDraw's own skip rules still apply downstream.
+                val aabb = frame.meshes.getOrNull(data[o + MESH_OFFSET].toInt())
+                    ?.let { meshCache[it] }?.aabb
+                if (aabb == null) {
+                    true
+                } else {
+                    val radius = transformAabbToSphere(aabb, data, o, sphereCenter)
+                    if (radius < 0f) {
+                        true // fail-open: non-finite transform inputs
+                    } else {
+                        sphereVisible(
+                            planes, sphereCenter[0], sphereCenter[1], sphereCenter[2], radius
+                        )
+                    }
+                }
+            }
         }
+
+        // Resolve, cull, classify and budget the whole frame in one pure pass
+        // (SceneGlRendererTransparencyTest + SceneGlRendererCullingTest).
+        val plan = planDraw(data, frame.count, frame.meshes, { id ->
+            meshCache[id]?.let { SceneGlMeshBudget(it.vertexCount, it.indexCount) }
+        }, isVisible)
 
         // Opaque pass: depth test on, depth write ON, blend OFF (state forced
         // at frame start). Frame order — the depth test resolves visibility.
@@ -705,6 +971,8 @@ class SceneGlRenderer(
             GLES20.glDepthMask(true)
             GLES20.glDisable(GLES20.GL_BLEND)
         }
+
+        publishFrameStats(plan, frame.count)
 
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
@@ -798,6 +1066,7 @@ class SceneGlRenderer(
                     it.remove()
                 }
             }
+            publishCacheStats()
         })
     }
 
@@ -822,6 +1091,7 @@ class SceneGlRenderer(
         GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, width, height, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
         textureCache[texId] = ids[0]
+        publishCacheStats()
     }
 
     private fun uploadMeshInternal(meshId: String, vertices: FloatArray, indices: ShortArray) {
@@ -887,8 +1157,12 @@ class SceneGlRenderer(
         meshCache[meshId] = GpuMesh(
             ids[0],
             vertexCount = budget.drawVertices,
-            indexCount = budget.sourceIndices
+            indexCount = budget.sourceIndices,
+            // Local AABB for frustum culling; null (non-finite input, which
+            // validateMeshUpload already rejects) fails open downstream.
+            aabb = meshAabb(vertices)
         )
+        publishCacheStats()
     }
 
     private fun uploadBuiltinMeshes() {
@@ -944,6 +1218,7 @@ class SceneGlRenderer(
         meshCache.clear()
         textureCache.values.forEach { GLES20.glDeleteTextures(1, intArrayOf(it), 0) }
         textureCache.clear()
+        statsRef.set(SceneGlFrameStats()) // caches are gone; frame counts are stale
         if (program != 0) {
             GLES20.glDeleteProgram(program)
             program = 0
