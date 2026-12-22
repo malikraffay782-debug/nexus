@@ -7,6 +7,9 @@ const String kBundleChannelName = 'com.nexus/export';
 const String kMethodExportBundle = 'exportBundle';
 const String kMethodImportBundle = 'importBundle';
 
+/// Phase 4 dry run: validates a bundle without publishing anything.
+const String kMethodInspectBundle = 'inspectBundle';
+
 const String kArgOk = 'ok';
 const String kArgIssues = 'issues';
 const String kArgCode = 'code';
@@ -64,6 +67,9 @@ class BundleOperationResult {
     this.outputPath,
     this.projectId,
     this.filesCount,
+    this.entryPoint,
+    this.language,
+    this.packageCount,
     this.skippedSymlinks = 0,
     this.conflict,
   });
@@ -73,6 +79,13 @@ class BundleOperationResult {
   final String? outputPath;
   final String? projectId;
   final int? filesCount;
+
+  /// Manifest summary fields for the import preview — null when the reply
+  /// carried no manifest (old native builds, or validation failed early).
+  final String? entryPoint;
+  final String? language;
+  final int? packageCount;
+
   final int skippedSymlinks;
 
   /// Which conflict policy acted, when one did — `skip`, `overwrite`, or
@@ -139,6 +152,11 @@ class ImportBundleRequest {
 abstract class BundleService {
   Future<BundleOperationResult> exportBundle(ExportBundleRequest request);
   Future<BundleOperationResult> importBundle(ImportBundleRequest request);
+
+  /// Dry-run validation of a bundle: same reply shape as [importBundle]
+  /// (manifest summary included), but nothing is written to disk and no
+  /// conflict policy acts. Used by the import sheet's preview.
+  Future<BundleOperationResult> inspectBundle(ImportBundleRequest request);
 }
 
 /// Default [BundleService] backed by the `com.nexus/export` [MethodChannel].
@@ -158,6 +176,15 @@ class MethodChannelBundleService implements BundleService {
   @override
   Future<BundleOperationResult> importBundle(ImportBundleRequest request) =>
       _invoke(kMethodImportBundle, request.toArguments());
+
+  /// The dry-run handler reads only `zipPath`/`projectsRoot`; a conflict
+  /// policy would be meaningless (nothing is published), so it is not sent.
+  @override
+  Future<BundleOperationResult> inspectBundle(ImportBundleRequest request) =>
+      _invoke(kMethodInspectBundle, <String, Object?>{
+        kArgZipPath: request.zipPath,
+        kArgProjectsRoot: request.projectsRoot,
+      });
 
   Future<BundleOperationResult> _invoke(
     String method,
@@ -219,6 +246,17 @@ class MethodChannelBundleService implements BundleService {
     final skipped = _skippedCount(response[kArgSkippedSymlinks]);
     final conflict =
         BundleConflictPolicy.tryParse(_asString(response[kArgConflict]));
+    // Preview extras live only under the Phase-4 manifest; absent manifest
+    // (or old native) leaves every one of them null.
+    final entryPoint =
+        manifest == null ? null : _asString(manifest[kArgEntryPoint]);
+    final language =
+        manifest == null ? null : _asString(manifest[kArgLanguage]);
+    final packageCount = manifest == null
+        ? null
+        : (manifest[kArgPackages] is List
+            ? (manifest[kArgPackages] as List).length
+            : null);
 
     return BundleOperationResult(
       ok: rawOk,
@@ -226,6 +264,9 @@ class MethodChannelBundleService implements BundleService {
       outputPath: outputPath,
       projectId: projectId,
       filesCount: filesCount,
+      entryPoint: entryPoint,
+      language: language,
+      packageCount: packageCount,
       skippedSymlinks: skipped,
       conflict: conflict,
     );
