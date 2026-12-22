@@ -24,6 +24,8 @@ object BundleImporter {
         limits: BundleLimits = BundleLimits(),
         stagingNameGenerator: (() -> String)? = null,
         onWriteChunk: ((String, Long) -> Unit)? = null,
+        onConflict: BundleConflictPolicy = BundleConflictPolicy.FAIL,
+        dryRun: Boolean = false,
     ): BundleResult {
         return try {
             BufferedInputStream(FileInputStream(zipFile)).use { input ->
@@ -33,6 +35,8 @@ object BundleImporter {
                     limits = limits,
                     stagingNameGenerator = stagingNameGenerator,
                     onWriteChunk = onWriteChunk,
+                    onConflict = onConflict,
+                    dryRun = dryRun,
                 )
             }
         } catch (e: IOException) {
@@ -48,6 +52,8 @@ object BundleImporter {
         limits: BundleLimits = BundleLimits(),
         stagingNameGenerator: (() -> String)? = null,
         onWriteChunk: ((String, Long) -> Unit)? = null,
+        onConflict: BundleConflictPolicy = BundleConflictPolicy.FAIL,
+        dryRun: Boolean = false,
     ): BundleResult {
         val issues = mutableListOf<BundleIssue>()
         var stagingDir: File? = null
@@ -131,13 +137,27 @@ object BundleImporter {
                         manifest = manifest,
                     )
                 }
-                if (Files.exists(destination.toPath(), LinkOption.NOFOLLOW_LINKS) ||
-                    Files.isSymbolicLink(destination.toPath())
-                ) {
-                    return BundleResult.sorted(
-                        listOf(BundleIssue(BundleIssueCode.destinationExists, projectId, "Destination project already exists")),
-                        manifest = manifest,
-                    )
+                // Phase 4: policy-aware conflict handling. FAIL keeps the
+                // historical early return; SKIP reports success without ever
+                // touching the existing project (and without staging); the
+                // OVERWRITE/RENAME decisions are deferred to publish time so
+                // an invalid zip can never destroy or claim an existing dir.
+                // dryRun (inspect) never consults the destination at all.
+                if (!dryRun && destinationExistsOnDisk(destination)) {
+                    when (onConflict) {
+                        BundleConflictPolicy.FAIL -> return BundleResult.sorted(
+                            listOf(BundleIssue(BundleIssueCode.destinationExists, projectId, "Destination project already exists")),
+                            manifest = manifest,
+                        )
+                        BundleConflictPolicy.SKIP -> return BundleResult.sorted(
+                            emptyList(),
+                            manifest = manifest,
+                            outputPath = null,
+                            conflict = "skipped",
+                        )
+                        BundleConflictPolicy.OVERWRITE,
+                        BundleConflictPolicy.RENAME -> Unit
+                    }
                 }
 
                 val manifestFilesByLower = mutableMapOf<String, BundleFile>()
@@ -308,15 +328,66 @@ object BundleImporter {
                 }
             }
 
-            val projectId = manifest!!.projectId
-            val destination = File(rootReal, projectId)
-            if (Files.exists(destination.toPath(), LinkOption.NOFOLLOW_LINKS) ||
-                Files.isSymbolicLink(destination.toPath())
-            ) {
+            val manifestNow = manifest!!
+            if (dryRun) {
+                // Inspect: the whole zip has been validated (paths, sizes,
+                // SHA-256) into staging; nothing is published and the finally
+                // block discards staging because published stays false.
                 return BundleResult.sorted(
-                    listOf(BundleIssue(BundleIssueCode.destinationExists, projectId, "Destination project already exists")),
-                    manifest = manifest,
+                    emptyList(),
+                    manifest = manifestNow,
+                    outputPath = null,
                 )
+            }
+
+            var finalId = manifestNow.projectId
+            var finalManifest = manifestNow
+            if (onConflict == BundleConflictPolicy.RENAME &&
+                destinationExistsOnDisk(File(rootReal, finalId))
+            ) {
+                val freeId = findFreeProjectId(rootReal, finalId)
+                    ?: return BundleResult.sorted(
+                        listOf(BundleIssue(BundleIssueCode.publishFailed, finalId, "No free project id available for rename")),
+                        manifest = manifestNow,
+                    )
+                finalId = freeId
+                finalManifest = manifestNow.copy(projectId = finalId)
+            }
+            if (finalId != manifestNow.projectId) {
+                // Keep the directory-name == manifest.projectId invariant:
+                // rewrite the staged manifest with the renamed id before publish.
+                val stagedManifestFile = File(stagingDir!!, BundleLimits.MANIFEST_FILE_NAME)
+                FileOutputStream(stagedManifestFile).use { fos ->
+                    fos.write(BundleManifestCodec.writeCanonicalBytes(finalManifest))
+                    fos.fd.sync()
+                }
+            }
+
+            val destination = File(rootReal, finalId)
+            var replacedExisting = false
+            if (destinationExistsOnDisk(destination)) {
+                when (onConflict) {
+                    BundleConflictPolicy.OVERWRITE -> {
+                        if (Files.isSymbolicLink(destination.toPath())) {
+                            // Never delete through or replace a link we did not create.
+                            return BundleResult.sorted(
+                                listOf(BundleIssue(BundleIssueCode.destinationExists, finalId, "Destination project already exists")),
+                                manifest = finalManifest,
+                            )
+                        }
+                        if (!destination.deleteRecursively() || destinationExistsOnDisk(destination)) {
+                            return BundleResult.sorted(
+                                listOf(BundleIssue(BundleIssueCode.publishFailed, finalId, "Could not replace existing project")),
+                                manifest = finalManifest,
+                            )
+                        }
+                        replacedExisting = true
+                    }
+                    else -> return BundleResult.sorted(
+                        listOf(BundleIssue(BundleIssueCode.destinationExists, finalId, "Destination project already exists")),
+                        manifest = finalManifest,
+                    )
+                }
             }
 
             if (!stagingDir!!.renameTo(destination)) {
@@ -326,15 +397,21 @@ object BundleImporter {
                     BundleIssueCode.publishFailed
                 }
                 return BundleResult.sorted(
-                    listOf(BundleIssue(code, projectId, "Could not publish staged project")),
-                    manifest = manifest,
+                    listOf(BundleIssue(code, finalId, "Could not publish staged project")),
+                    manifest = finalManifest,
                 )
             }
             published = true
+            val conflict = when {
+                replacedExisting -> "overwritten"
+                finalId != manifestNow.projectId -> "renamed"
+                else -> null
+            }
             return BundleResult.sorted(
                 issues = emptyList(),
-                manifest = manifest,
+                manifest = finalManifest,
                 outputPath = destination.absolutePath,
+                conflict = conflict,
             )
         } catch (e: ZipException) {
             issues.add(BundleIssue(BundleIssueCode.ioError, "", e.message ?: "Invalid or corrupt zip archive"))
@@ -360,6 +437,30 @@ object BundleImporter {
                 }
             }
         }
+    }
+
+    private fun destinationExistsOnDisk(destination: File): Boolean =
+        Files.exists(destination.toPath(), LinkOption.NOFOLLOW_LINKS) ||
+            Files.isSymbolicLink(destination.toPath())
+
+    /**
+     * First free `original-N` project id (N = 1..999) that still satisfies
+     * [BundlePathRules.isValidProjectId]; the base is truncated when the
+     * 64-char cap would be exceeded. Null when no candidate is free/valid.
+     */
+    private fun findFreeProjectId(root: File, original: String): String? {
+        for (n in 1..999) {
+            val suffix = "-$n"
+            val base = if (original.length + suffix.length > 64) {
+                original.take(64 - suffix.length)
+            } else {
+                original
+            }
+            val candidate = base + suffix
+            if (!BundlePathRules.isValidProjectId(candidate)) continue
+            if (!destinationExistsOnDisk(File(root, candidate))) return candidate
+        }
+        return null
     }
 
     private fun defaultStagingName(): String {

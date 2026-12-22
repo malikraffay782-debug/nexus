@@ -25,11 +25,30 @@ data class BundleIssue(
     val message: String,
 )
 
+/**
+ * What to do when the destination project directory already exists.
+ * [FAIL] is the pre-Phase-4 default and preserves the historical behaviour
+ * exactly (a `destinationExists` issue, nothing written).
+ */
+enum class BundleConflictPolicy {
+    FAIL,
+    SKIP,
+    OVERWRITE,
+    RENAME,
+}
+
 data class BundleResult(
     val issues: List<BundleIssue>,
     val manifest: BundleManifest? = null,
     val outputPath: String? = null,
     val skippedSymlinks: List<String> = emptyList(),
+    /**
+     * Additive Phase-4 field: which conflict policy acted, if any —
+     * "skipped" (existing kept, nothing imported), "overwritten"
+     * (existing replaced after full validation), or "renamed" (imported
+     * under a fresh project id). Null on plain imports and failures.
+     */
+    val conflict: String? = null,
 ) {
     val ok: Boolean get() = issues.isEmpty()
 
@@ -39,6 +58,7 @@ data class BundleResult(
             manifest: BundleManifest? = null,
             outputPath: String? = null,
             skippedSymlinks: List<String> = emptyList(),
+            conflict: String? = null,
         ): BundleResult {
             val sortedIssues = issues.sortedWith(
                 compareBy<BundleIssue>({ it.code.name }, { it.path }, { it.message })
@@ -48,6 +68,7 @@ data class BundleResult(
                 manifest = manifest,
                 outputPath = outputPath,
                 skippedSymlinks = skippedSymlinks.sorted(),
+                conflict = conflict,
             )
         }
     }
