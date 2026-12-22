@@ -9,6 +9,7 @@ import '../files/workspace_file_service.dart';
 import '../scene/scene_code_bridge.dart';
 import '../scene/scene_edit_controller.dart';
 import '../scene/scene_gl_controller.dart';
+import '../scene/scene_gl_stats.dart';
 import '../scene/scene_gl_sync_scheduler.dart';
 import '../scene/scene_mesh_cache.dart';
 import '../scene/scene_mesh_gpu.dart';
@@ -75,6 +76,10 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
 
   /// Native GLES preview — default OFF for 2 GB phones.
   bool _gpuEnabled = false;
+
+  /// Native draw-stats snapshot for the mode-chip tooltip (null on CPU
+  /// modes or when the native build reports no stats). Read-only debug.
+  GlDrawStats? _gpuStats;
   SceneGlController? _gl;
   int? _gpuTextureId;
   int _gpuGen = 0;
@@ -340,6 +345,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     _gl = null;
     _gpuEnabled = false;
     _gpuTextureId = null;
+    _gpuStats = null;
     _lastGpuContentKey = 0;
     _gpuForceNextSync = true;
   }
@@ -469,6 +475,15 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       // instead of leaving a blank texture over the working CPU preview.
       final err = await gl.startupError();
       if (err != null && identical(_gl, gl)) _gpuFailed(err);
+      if (err == null && identical(_gl, gl)) {
+        // Debug-only snapshot for the stage-mode tooltip. drawStats() never
+        // throws; a null (old native build / channel error) keeps the
+        // tooltip exactly as it was.
+        final stats = await gl.drawStats();
+        if (identical(_gl, gl) && mounted) {
+          setState(() => _gpuStats = stats);
+        }
+      }
     } catch (e) {
       gl.dispose();
       if (gen == _gpuGen) {
@@ -1167,6 +1182,7 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       resolveNode: _edit.resolveNode,
       gpuEnabled: _gpuEnabled,
       gpuTextureId: _gpuTextureId,
+      gpuStats: _gpuStats,
       canUndo: _edit.canUndo,
       canRedo: _edit.canRedo,
       onUndo: _edit.undo,
