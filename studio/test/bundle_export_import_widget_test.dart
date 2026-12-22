@@ -26,6 +26,10 @@ class FakeBundleService implements BundleService {
   int exportCalls = 0;
   int importCalls = 0;
 
+  /// Consumed FIFO before [importResult] — lets a test fail the first
+  /// attempt (destination conflict) and succeed on the retry.
+  final List<BundleOperationResult> importQueue = [];
+
   void completeExport(BundleOperationResult r) => pendingExport?.complete(r);
   void completeImport(BundleOperationResult r) => pendingImport?.complete(r);
 
@@ -44,6 +48,9 @@ class FakeBundleService implements BundleService {
     importCalls++;
     importArgs.add(request);
     if (pendingImport != null) return pendingImport!.future;
+    if (importQueue.isNotEmpty) {
+      return Future.value(importQueue.removeAt(0));
+    }
     return Future.value(
       importResult ?? const BundleOperationResult(ok: true, issues: []),
     );
@@ -326,6 +333,182 @@ void main() {
     expect(find.text('Bundle exported'), findsOneWidget);
     expect(find.textContaining('/root/my-bundle.zip'), findsWidgets);
     expect(find.text('No code was run automatically.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  const destinationConflict = BundleOperationResult(
+    ok: false,
+    issues: [
+      BundleImportIssue(
+        code: BundleImportIssueCode.destinationExists,
+        path: 'demo_app',
+        message: 'Destination project already exists',
+      ),
+    ],
+  );
+
+  Future<void> submitImport(WidgetTester tester) async {
+    await tester.enterText(
+      find.byType(TextFormField),
+      '${tempDir.path}/bundle.zip',
+    );
+    await tester.tap(find.byKey(const Key('bundle-import-action')));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('destination conflict offers keep / replace / copy choices',
+      (tester) async {
+    final bundle = FakeBundleService(importResult: destinationConflict);
+    final projects = FakeProjectsController();
+
+    await tester.pumpWidget(_host(
+      child: const BundleImportSheet(),
+      bundle: bundle,
+      projects: projects,
+      root: tempDir.path,
+    ));
+    await submitImport(tester);
+
+    expect(find.text('Import failed'), findsOneWidget);
+    expect(find.byKey(const Key('bundle-conflict-keep')), findsOneWidget);
+    expect(find.byKey(const Key('bundle-conflict-replace')), findsOneWidget);
+    expect(find.byKey(const Key('bundle-conflict-copy')), findsOneWidget);
+    expect(find.text('Keep existing'), findsOneWidget);
+    expect(find.text('Replace existing'), findsOneWidget);
+    expect(find.text('Import as a copy'), findsOneWidget);
+    // No choice for failures that are not destination conflicts.
+    expect(projects.refreshed, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('generic failure does not offer conflict choices',
+      (tester) async {
+    final bundle = FakeBundleService(
+      importResult: const BundleOperationResult(
+        ok: false,
+        issues: [
+          BundleImportIssue(
+            code: BundleImportIssueCode.manifestMissing,
+            path: 'bundle.manifest.json',
+            message: 'Manifest is missing from the archive',
+          ),
+        ],
+      ),
+    );
+    final projects = FakeProjectsController();
+
+    await tester.pumpWidget(_host(
+      child: const BundleImportSheet(),
+      bundle: bundle,
+      projects: projects,
+      root: tempDir.path,
+    ));
+    await submitImport(tester);
+
+    expect(find.text('Import failed'), findsOneWidget);
+    expect(find.byKey(const Key('bundle-conflict-keep')), findsNothing);
+    expect(find.byKey(const Key('bundle-conflict-replace')), findsNothing);
+    expect(find.byKey(const Key('bundle-conflict-copy')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('import-as-a-copy retry sends rename and shows the new id',
+      (tester) async {
+    final bundle = FakeBundleService(importResult: destinationConflict);
+    final projects = FakeProjectsController();
+
+    await tester.pumpWidget(_host(
+      child: const BundleImportSheet(),
+      bundle: bundle,
+      projects: projects,
+      root: tempDir.path,
+    ));
+    await submitImport(tester);
+    expect(bundle.importCalls, 1);
+    expect(bundle.importArgs.last.onConflict, BundleConflictPolicy.fail);
+    bundle.importQueue.add(const BundleOperationResult(
+      ok: true,
+      issues: [],
+      outputPath: '/root/demo_app-1',
+      projectId: 'demo_app-1',
+      conflict: BundleConflictPolicy.rename,
+    ));
+
+    await tester.tap(find.byKey(const Key('bundle-conflict-copy')));
+    await tester.pumpAndSettle();
+
+    expect(bundle.importCalls, 2);
+    expect(bundle.importArgs.last.onConflict, BundleConflictPolicy.rename);
+    expect(projects.refreshed, isTrue);
+    expect(find.text('Bundle imported as a copy'), findsOneWidget);
+    expect(find.text('Project: demo_app-1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('keep-existing retry reports the untouched project',
+      (tester) async {
+    final bundle = FakeBundleService(importResult: destinationConflict);
+    final projects = FakeProjectsController();
+
+    await tester.pumpWidget(_host(
+      child: const BundleImportSheet(),
+      bundle: bundle,
+      projects: projects,
+      root: tempDir.path,
+    ));
+    await submitImport(tester);
+    bundle.importQueue.add(const BundleOperationResult(
+      ok: true,
+      issues: [],
+      projectId: 'demo_app',
+      conflict: BundleConflictPolicy.skip,
+    ));
+
+    await tester.tap(find.byKey(const Key('bundle-conflict-keep')));
+    await tester.pumpAndSettle();
+
+    expect(bundle.importCalls, 2);
+    expect(bundle.importArgs.last.onConflict, BundleConflictPolicy.skip);
+    expect(find.text('Existing project kept'), findsOneWidget);
+    expect(
+      find.text(
+        'Nothing was imported — the existing project was left untouched.',
+      ),
+      findsOneWidget,
+    );
+    // The skip note replaces the import-specific notes.
+    expect(
+        find.text('No packages were installed automatically.'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('replace retry reports the replacement', (tester) async {
+    final bundle = FakeBundleService(importResult: destinationConflict);
+    final projects = FakeProjectsController();
+
+    await tester.pumpWidget(_host(
+      child: const BundleImportSheet(),
+      bundle: bundle,
+      projects: projects,
+      root: tempDir.path,
+    ));
+    await submitImport(tester);
+    bundle.importQueue.add(const BundleOperationResult(
+      ok: true,
+      issues: [],
+      outputPath: '/root/demo_app',
+      projectId: 'demo_app',
+      conflict: BundleConflictPolicy.overwrite,
+    ));
+
+    await tester.tap(find.byKey(const Key('bundle-conflict-replace')));
+    await tester.pumpAndSettle();
+
+    expect(bundle.importCalls, 2);
+    expect(bundle.importArgs.last.onConflict, BundleConflictPolicy.overwrite);
+    expect(find.text('Existing project replaced'), findsOneWidget);
+    expect(find.text('The previous project was replaced.'), findsOneWidget);
+    expect(find.text('Project: demo_app'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -23,10 +23,35 @@ const String kArgLanguage = 'language';
 const String kArgPackages = 'packages';
 const String kArgZipPath = 'zipPath';
 const String kArgProjectsRoot = 'projectsRoot';
+const String kArgOnConflict = 'onConflict';
+const String kArgConflict = 'conflict';
+const String kArgManifest = 'manifest';
+const String kArgFileCount = 'fileCount';
 
 /// Hard ceiling on parsed issues so a malformed/hostile payload can never
-/// make the UI allocate unbounded memory.
+/// make the UI allocate unbounded native or parsed memory.
 const int kMaxBundleIssues = 256;
+
+/// What `importBundle` does when the destination project already exists.
+///
+/// The [name] doubles as the channel wire value, so the native
+/// `ProjectExportPlugin` sees exactly `fail` / `skip` / `overwrite` /
+/// `rename`. [fail] is the historical default: absent or `fail` keeps the
+/// pre-Phase-4 behaviour byte-for-byte.
+enum BundleConflictPolicy {
+  fail,
+  skip,
+  overwrite,
+  rename;
+
+  /// Parses a wire value; unknown strings become null (never throw).
+  static BundleConflictPolicy? tryParse(String? raw) {
+    for (final value in BundleConflictPolicy.values) {
+      if (value.name == raw) return value;
+    }
+    return null;
+  }
+}
 
 /// Structured result of a native bundle export or import operation.
 ///
@@ -40,6 +65,7 @@ class BundleOperationResult {
     this.projectId,
     this.filesCount,
     this.skippedSymlinks = 0,
+    this.conflict,
   });
 
   final bool ok;
@@ -48,6 +74,11 @@ class BundleOperationResult {
   final String? projectId;
   final int? filesCount;
   final int skippedSymlinks;
+
+  /// Which conflict policy acted, when one did — `skip`, `overwrite`, or
+  /// `rename` (native reports it additively; null on plain imports, on
+  /// failures, and on native builds that predate the key).
+  final BundleConflictPolicy? conflict;
 
   int get totalIssues => issues.length;
 }
@@ -88,14 +119,20 @@ class ImportBundleRequest {
   const ImportBundleRequest({
     required this.zipPath,
     required this.projectsRoot,
+    this.onConflict = BundleConflictPolicy.fail,
   });
 
   final String zipPath;
   final String projectsRoot;
 
+  /// Always sent (native treats an absent key as `fail`, so both spellings
+  /// are backward-compatible with older native builds).
+  final BundleConflictPolicy onConflict;
+
   Map<String, Object?> toArguments() => <String, Object?>{
         kArgZipPath: zipPath,
         kArgProjectsRoot: projectsRoot,
+        kArgOnConflict: onConflict.name,
       };
 }
 
@@ -170,9 +207,18 @@ class MethodChannelBundleService implements BundleService {
     }
 
     final outputPath = _asString(response[kArgOutputPath]);
-    final projectId = _asString(response[kArgProjectId]);
-    final filesCount = _asInt(response[kArgFilesCount]);
+    final manifest = response[kArgManifest] is Map<Object?, Object?>
+        ? response[kArgManifest] as Map<Object?, Object?>
+        : null;
+    // Native nests identity under `manifest` (Phase 4); older replies never
+    // carried it at all, so every fallback is a graceful null.
+    final projectId = _asString(response[kArgProjectId]) ??
+        (manifest == null ? null : _asString(manifest[kArgProjectId]));
+    final filesCount = _asInt(response[kArgFilesCount]) ??
+        (manifest == null ? null : _asInt(manifest[kArgFileCount]));
     final skipped = _skippedCount(response[kArgSkippedSymlinks]);
+    final conflict =
+        BundleConflictPolicy.tryParse(_asString(response[kArgConflict]));
 
     return BundleOperationResult(
       ok: rawOk,
@@ -181,6 +227,7 @@ class MethodChannelBundleService implements BundleService {
       projectId: projectId,
       filesCount: filesCount,
       skippedSymlinks: skipped,
+      conflict: conflict,
     );
   }
 
