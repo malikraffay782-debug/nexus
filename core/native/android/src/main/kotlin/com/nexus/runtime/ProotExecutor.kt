@@ -2,7 +2,10 @@ package com.nexus.runtime
 
 import android.content.Context
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Paths
+import java.nio.file.StandardOpenOption
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -205,7 +208,20 @@ class ProotExecutor(
             val resolv = File(prefix, "etc/resolv.conf")
             resolv.parentFile?.mkdirs()
             if (!resolv.isFile || resolv.length() < 8L) {
-                resolv.writeText("nameserver 8.8.8.8\nnameserver 1.1.1.1\n")
+                // The rootfs is guest-writable (same UID): a hostile package or
+                // script could plant a symlink at etc/resolv.conf pointing at an
+                // app-private host path that no bind exposes (shared_prefs,
+                // databases, …). NOFOLLOW makes the open fail (ELOOP) instead of
+                // writing the DNS text through the link; also closes the
+                // check-then-write race on the isFile test above.
+                Files.write(
+                    resolv.toPath(),
+                    "nameserver 8.8.8.8\nnameserver 1.1.1.1\n".toByteArray(),
+                    StandardOpenOption.CREATE,
+                    StandardOpenOption.WRITE,
+                    StandardOpenOption.TRUNCATE_EXISTING,
+                    LinkOption.NOFOLLOW_LINKS
+                )
             }
         } catch (e: Exception) {
             RuntimeLogger.w("Could not write resolv.conf: ${e.message}")
