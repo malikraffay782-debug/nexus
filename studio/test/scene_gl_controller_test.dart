@@ -616,4 +616,85 @@ void main() {
       return call.method == 'create' ? 7 : null;
     });
   });
+
+  group('captureFrame', () {
+    test('returns the native PNG path and issues one captureFrame call',
+        () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        if (call.method == 'create') return 7;
+        if (call.method == 'captureFrame') {
+          return '/data/user/0/app/cache/scene_captures/scene_1_1.png';
+        }
+        return null;
+      });
+
+      final controller = SceneGlController();
+      await controller.initialize();
+      final path = await controller.captureFrame();
+
+      expect(path, '/data/user/0/app/cache/scene_captures/scene_1_1.png');
+      expect(
+        calls.where((c) => c.method == 'captureFrame').length,
+        1,
+        reason: 'exactly one channel round-trip per screenshot',
+      );
+      controller.dispose();
+    });
+
+    test('propagates PlatformException so callers can describeError it',
+        () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        if (call.method == 'create') return 7;
+        throw PlatformException(code: 'CAPTURE', message: 'Screenshot failed');
+      });
+
+      final controller = SceneGlController();
+      await controller.initialize();
+      await expectLater(
+        controller.captureFrame(),
+        throwsA(
+          isA<PlatformException>()
+              .having((e) => e.code, 'code', 'CAPTURE')
+              .having((e) => e.message, 'message', 'Screenshot failed'),
+        ),
+      );
+      expect(
+          SceneGlController.describeError(
+            PlatformException(code: 'CAPTURE', message: 'Screenshot failed'),
+          ),
+          'Screenshot failed');
+      controller.dispose();
+    });
+
+    test('fails fast with StateError when no scene is active', () async {
+      final controller = SceneGlController();
+      await expectLater(
+        controller.captureFrame(),
+        throwsA(isA<StateError>()),
+      );
+      controller.dispose();
+    });
+
+    test('treats an empty native reply as a failure, not a blank path',
+        () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        if (call.method == 'create') return 7;
+        return call.method == 'captureFrame' ? '' : null;
+      });
+
+      final controller = SceneGlController();
+      await controller.initialize();
+      await expectLater(
+        controller.captureFrame(),
+        throwsA(isA<StateError>()),
+      );
+      controller.dispose();
+    });
+  });
 }

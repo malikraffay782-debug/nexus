@@ -32,6 +32,7 @@ class SceneStageToolbar extends StatelessWidget {
     this.canRedo = false,
     this.onUndo,
     this.onRedo,
+    this.onCapture,
   });
 
   final SceneDoc doc;
@@ -61,6 +62,10 @@ class SceneStageToolbar extends StatelessWidget {
   final bool canRedo;
   final VoidCallback? onUndo;
   final VoidCallback? onRedo;
+
+  /// Saves a screenshot of the active GPU preview. Null hides the button
+  /// (CPU modes / no native renderer) instead of showing a dead control.
+  final VoidCallback? onCapture;
 
   /// The mode the stage is showing: GPU wins, then the CPU projection.
   SceneStageMode get mode {
@@ -227,6 +232,14 @@ class SceneStageToolbar extends StatelessWidget {
         onPressed:
             (playing || current == SceneStageMode.gpu) ? null : onToggleGrid,
       ),
+      if (onCapture != null)
+        IconButton(
+          key: const ValueKey('scene-stage-capture'),
+          tooltip: 'Save screenshot',
+          icon: const Icon(Icons.photo_camera, size: 18),
+          visualDensity: VisualDensity.compact,
+          onPressed: playing ? null : onCapture,
+        ),
     ];
 
     return Padding(

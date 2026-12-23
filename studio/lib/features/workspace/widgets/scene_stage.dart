@@ -49,6 +49,7 @@ class SceneStage extends StatelessWidget {
     this.canRedo = false,
     this.onUndo,
     this.onRedo,
+    this.onCapture,
   });
 
   final SceneDoc doc;
@@ -83,6 +84,11 @@ class SceneStage extends StatelessWidget {
   final bool canRedo;
   final VoidCallback? onUndo;
   final VoidCallback? onRedo;
+
+  /// Screenshot of the GPU preview; forwarded to the toolbar (null hides
+  /// the button).
+  final VoidCallback? onCapture;
+
   final ValueChanged<String> onSelect;
   final void Function(String id, double x, double y) onMove;
   final void Function(
@@ -119,6 +125,7 @@ class SceneStage extends StatelessWidget {
       canRedo: canRedo,
       onUndo: onUndo,
       onRedo: onRedo,
+      onCapture: onCapture,
     );
 
     return Column(
