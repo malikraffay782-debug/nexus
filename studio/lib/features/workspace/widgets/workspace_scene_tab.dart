@@ -428,6 +428,29 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     );
   }
 
+  /// Screenshot of the active GPU preview: native draws one fresh frame,
+  /// writes a PNG into the app cache, and replies with its absolute path.
+  /// Both outcomes are one snackbar — saved path or failure reason.
+  Future<void> _captureScreenshot() async {
+    final gl = _gl;
+    if (gl == null) return;
+    try {
+      final path = await gl.captureFrame();
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text('Screenshot saved: $path')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content:
+              Text('Screenshot failed: ${SceneGlController.describeError(e)}'),
+        ),
+      );
+    }
+  }
+
   /// Soft / NDC / GPU pick from the stage toolbar.
   ///
   /// Soft and NDC are CPU paths: they drop a running GPU preview first so the
@@ -1187,6 +1210,9 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       canRedo: _edit.canRedo,
       onUndo: _edit.undo,
       onRedo: _edit.redo,
+      // Hidden entirely without a live renderer: a capture in CPU mode
+      // could only ever fail with NO_GL.
+      onCapture: _gpuTextureId != null ? _captureScreenshot : null,
     );
   }
 }

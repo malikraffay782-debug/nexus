@@ -29,8 +29,10 @@ void main() {
     double width = 360,
     bool canUndo = false,
     bool canRedo = false,
+    bool playing = false,
     VoidCallback? onUndo,
     VoidCallback? onRedo,
+    VoidCallback? onCapture,
     required ValueChanged<SceneStageMode> onSelectMode,
     VoidCallback? onToggleGrid,
   }) {
@@ -42,7 +44,7 @@ void main() {
             child: SceneStageToolbar(
               doc: doc(showGrid: showGrid),
               dirty: false,
-              playing: false,
+              playing: playing,
               projectMode: projectMode,
               scheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
               onTogglePlay: () {},
@@ -53,6 +55,7 @@ void main() {
               canRedo: canRedo,
               onUndo: onUndo,
               onRedo: onRedo,
+              onCapture: onCapture,
             ),
           ),
         ),
@@ -190,5 +193,44 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byKey(const ValueKey('scene-undo')), findsOneWidget);
     expect(find.byKey(const ValueKey('scene-redo')), findsOneWidget);
+  });
+
+  testWidgets('capture button appears and fires when onCapture is provided',
+      (tester) async {
+    var captures = 0;
+    await tester.pumpWidget(host(
+      gpuEnabled: true,
+      onSelectMode: (_) {},
+      onCapture: () => captures++,
+    ));
+
+    final button = find.byKey(const ValueKey('scene-stage-capture'));
+    expect(button, findsOneWidget);
+    await tester.tap(button);
+    expect(captures, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('capture button is hidden without a live renderer',
+      (tester) async {
+    await tester.pumpWidget(host(onSelectMode: (_) {}));
+
+    expect(find.byKey(const ValueKey('scene-stage-capture')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('capture button is disabled while playing', (tester) async {
+    var captures = 0;
+    await tester.pumpWidget(host(
+      playing: true,
+      onSelectMode: (_) {},
+      onCapture: () => captures++,
+    ));
+
+    final button = tester.widget<IconButton>(
+      find.byKey(const ValueKey('scene-stage-capture')),
+    );
+    expect(button.onPressed, isNull);
+    expect(captures, 0);
   });
 }
