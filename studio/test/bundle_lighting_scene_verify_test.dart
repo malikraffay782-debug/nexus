@@ -1,30 +1,13 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nexus_studio/features/projects/data/bundle_staged_importer.dart';
 import 'package:nexus_studio/features/projects/domain/bundle_importer.dart';
 import 'package:nexus_studio/features/projects/domain/bundle_sha256.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_model.dart';
-import 'package:path/path.dart' as p;
 
 void main() {
-  late Directory tempRoot;
-
-  setUp(() async {
-    tempRoot =
-        await Directory.systemTemp.createTemp('nexus_bundle_lighting_test_');
-  });
-
-  tearDown(() async {
-    if (await tempRoot.exists()) {
-      await tempRoot.delete(recursive: true);
-    }
-  });
-
-  test(
-      'lighting + gameplayRole scene survives bundle verify and staged import '
-      'byte-identically', () async {
+  test('lighting + gameplayRole scene survives bundle verify byte-identically',
+      () async {
     const doc = SceneDoc(
       name: 'lit',
       lightX: 0.9,
@@ -76,39 +59,14 @@ void main() {
       InMemoryBundleArchiveEntry(path: 'scene/main.json', bytes: sceneBytes),
     ]);
 
+    // What goes on the wire is byte-identical to the source scene and the
+    // verifier accepts it with the pinned digest. The staged-publish half
+    // of this test retired with BundleStagedImporter — publishing is the
+    // native importer's job (covered by the Kotlin round-trip tests), and
+    // the launch-gate OrphanStagingCleanup owns its leftovers.
     final verification = await BundleImportVerifier.verify(source);
     expect(verification.ok, isTrue);
     expect(verification.manifest!.files.single.sha256, digest);
     expect(verification.manifest!.files.single.size, sceneBytes.length);
-
-    final importer = BundleStagedImporter(
-      stagingNameGenerator: () => '.import-staging-lighting-1',
-    );
-    final result = await importer.importBundle(
-      projectsRoot: tempRoot.path,
-      source: source,
-    );
-    expect(result.ok, isTrue);
-    expect(result.destinationPath, isNotNull);
-
-    final stagedFile =
-        File(p.join(result.destinationPath!, 'scene', 'main.json'));
-    expect(await stagedFile.exists(), isTrue);
-    final stagedBytes = await stagedFile.readAsBytes();
-    expect(Sha256Sink.hex(stagedBytes), digest);
-
-    final stagedDoc = SceneDoc.decode(utf8.decode(stagedBytes));
-    expect(stagedDoc.toJson(), doc.toJson());
-    expect(stagedDoc.lightX, 0.9);
-    expect(stagedDoc.lightY, 0.1);
-    expect(stagedDoc.lightZ, 0.8);
-    expect(stagedDoc.ambient, 0.05);
-    expect(stagedDoc.nodes.single.gameplayRole, SceneGameplayRole.player);
-    final leftovers = Directory(tempRoot.path)
-        .listSync(followLinks: false)
-        .map((e) => p.basename(e.path))
-        .where((name) => name.startsWith('.import-staging-'))
-        .toList();
-    expect(leftovers, isEmpty);
   });
 }
