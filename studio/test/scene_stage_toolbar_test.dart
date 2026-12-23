@@ -33,6 +33,7 @@ void main() {
     VoidCallback? onUndo,
     VoidCallback? onRedo,
     VoidCallback? onCapture,
+    VoidCallback? onCaptureTransparent,
     required ValueChanged<SceneStageMode> onSelectMode,
     VoidCallback? onToggleGrid,
   }) {
@@ -56,6 +57,7 @@ void main() {
               onUndo: onUndo,
               onRedo: onRedo,
               onCapture: onCapture,
+              onCaptureTransparent: onCaptureTransparent,
             ),
           ),
         ),
@@ -232,5 +234,38 @@ void main() {
     );
     expect(button.onPressed, isNull);
     expect(captures, 0);
+  });
+
+  testWidgets('long-press captures a transparent background', (tester) async {
+    var captures = 0;
+    var transparentCaptures = 0;
+    await tester.pumpWidget(host(
+      gpuEnabled: true,
+      onSelectMode: (_) {},
+      onCapture: () => captures++,
+      onCaptureTransparent: () => transparentCaptures++,
+    ));
+
+    await tester.longPress(find.byKey(const ValueKey('scene-stage-capture')));
+    await tester.pumpAndSettle();
+
+    expect(transparentCaptures, 1);
+    expect(captures, 0, reason: 'long-press must not also fire the tap');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('without a transparent handler the long-press does nothing',
+      (tester) async {
+    var captures = 0;
+    await tester.pumpWidget(host(
+      onSelectMode: (_) {},
+      onCapture: () => captures++,
+    ));
+
+    await tester.longPress(find.byKey(const ValueKey('scene-stage-capture')));
+    await tester.pumpAndSettle();
+
+    expect(captures, 0);
+    expect(tester.takeException(), isNull);
   });
 }

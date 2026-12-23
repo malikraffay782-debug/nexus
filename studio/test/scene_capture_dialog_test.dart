@@ -7,6 +7,7 @@ void main() {
     WidgetTester tester, {
     Future<void> Function()? onShare,
     Future<void> Function()? onSave,
+    bool transparent = false,
   }) async {
     var shared = 0;
     var saved = 0;
@@ -18,6 +19,7 @@ void main() {
             onPressed: () => showCaptureResultDialog(
               tester.element(find.byKey(const ValueKey('open'))),
               fileName: 'scene_1_1.png',
+              transparent: transparent,
               onShare: onShare ?? () async => shared++,
               onSave: onSave ?? () async => saved++,
             ),
@@ -64,6 +66,14 @@ void main() {
 
     expect(saved, 1);
     expect(find.text('Screenshot saved'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('transparent captures are labelled in the dialog',
+      (tester) async {
+    await openDialog(tester, transparent: true);
+
+    expect(find.text('scene_1_1.png (transparent background)'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
