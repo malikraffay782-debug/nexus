@@ -1,5 +1,6 @@
 package com.nexus.studio.gl
 
+import android.graphics.Bitmap
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
@@ -7,6 +8,8 @@ import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
 import android.opengl.GLES20
 import android.view.Surface
+import java.io.File
+import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -98,6 +101,101 @@ internal data class SceneGlFrameStats(
     val meshCache: Int = 0,
     val textureCache: Int = 0,
 )
+
+/**
+ * One queued screenshot: the destination file and the single callback that
+ * reports the outcome (exactly one of path/error is non-null). Enqueued on
+ * the platform thread, executed and completed on the render thread.
+ */
+internal class CaptureRequest(
+    val file: File,
+    val onFinished: (path: String?, error: String?) -> Unit,
+)
+
+/**
+ * FIFO of screenshot jobs, drained on the render thread between `drawFrame`
+ * and `eglSwapBuffers` so the readback sees the frame that was just drawn.
+ * A stopped render loop must [failAll] instead of leaving callers awaiting
+ * a reply that can never arrive.
+ */
+internal class CaptureScheduler {
+    private val pending = ConcurrentLinkedQueue<CaptureRequest>()
+
+    fun enqueue(request: CaptureRequest) {
+        pending.add(request)
+    }
+
+    fun poll(): CaptureRequest? = pending.poll()
+
+    fun hasPending(): Boolean = pending.isNotEmpty()
+
+    /** Fails every queued job — used on every render-loop exit path. */
+    fun failAll(message: String) {
+        while (true) {
+            val request = pending.poll() ?: break
+            request.onFinished(null, message)
+        }
+    }
+}
+
+/**
+ * Reorders a raw `glReadPixels` RGBA buffer from GL's bottom-up row order
+ * to the top-down order bitmaps expect. Rows keep every byte; only their
+ * vertical order changes.
+ */
+internal fun flipRgbaRows(src: ByteArray, width: Int, height: Int): ByteArray {
+    if (width <= 0 || height <= 0 || src.size != width * height * 4) {
+        throw IllegalArgumentException(
+            "RGBA buffer ${src.size} does not match ${width}x${height}"
+        )
+    }
+    val dst = ByteArray(src.size)
+    val stride = width * 4
+    for (y in 0 until height) {
+        System.arraycopy(src, y * stride, dst, (height - 1 - y) * stride, stride)
+    }
+    return dst
+}
+
+/** Packs RGBA bytes into Android's ARGB_8888 int pixels (a<<24|r<<16|g<<8|b). */
+internal fun rgbaToArgbPixels(rgba: ByteArray): IntArray {
+    val count = rgba.size / 4
+    val out = IntArray(count)
+    for (i in 0 until count) {
+        val o = i * 4
+        val r = rgba[o].toInt() and 0xFF
+        val g = rgba[o + 1].toInt() and 0xFF
+        val b = rgba[o + 2].toInt() and 0xFF
+        val a = rgba[o + 3].toInt() and 0xFF
+        out[i] = (a shl 24) or (r shl 16) or (g shl 8) or b
+    }
+    return out
+}
+
+/**
+ * Flips, packs, and writes [rgba] to [file] as PNG via [encoder]; returns
+ * the absolute path on success and null on any failure (bad sizes, encoder
+ * refusal, IO errors — never throws, so the render loop cannot die on a
+ * screenshot). [encoder] is a parameter so tests can run the whole pipeline
+ * without Android's Bitmap (unmockable in plain JVM unit tests).
+ */
+internal fun encodeCapture(
+    rgba: ByteArray,
+    width: Int,
+    height: Int,
+    file: File,
+    encoder: (pixels: IntArray, width: Int, height: Int, file: File) -> Boolean,
+): String? {
+    try {
+        if (width <= 0 || height <= 0 || rgba.size != width * height * 4) return null
+        val pixels = rgbaToArgbPixels(flipRgbaRows(rgba, width, height))
+        file.parentFile?.mkdirs()
+        if (!encoder(pixels, width, height, file)) return null
+        return file.absolutePath
+    } catch (t: Throwable) {
+        return null
+    }
+}
 
 class SceneGlRenderer(
     private val surface: Surface,
@@ -589,6 +687,7 @@ class SceneGlRenderer(
         get() = lifecycle.isTerminated
     private val frameRef = AtomicReference<PackedFrame?>(null)
     private val glTasks = ConcurrentLinkedQueue<Runnable>()
+    private val captureScheduler = CaptureScheduler()
     private val meshCache = LinkedHashMap<String, GpuMesh>(16, 0.75f, true)
 
     // Render statistics for the plugin's additive "status" fields; the render
@@ -681,6 +780,67 @@ class SceneGlRenderer(
         return null
     }
 
+    /**
+     * Queues a screenshot: the render loop draws one frame, reads the back
+     * buffer, encodes the PNG, and completes [request] — all on the render
+     * thread, before that frame is swapped away. Returns null when queued,
+     * or an explicit rejection reason (same guard as [queueMeshUpload]).
+     */
+    internal fun queueCapture(request: CaptureRequest): String? {
+        if (!running.get() || lifecycle.isTerminated) return "Scene renderer is not running"
+        captureScheduler.enqueue(request)
+        return null
+    }
+
+    /** Render thread only: between drawFrame and eglSwapBuffers. */
+    private fun serviceCaptures() {
+        while (true) {
+            val request = captureScheduler.poll() ?: break
+            performCapture(request)
+        }
+    }
+
+    /** Render thread only: GL readback of the just-drawn frame + encode. */
+    private fun performCapture(request: CaptureRequest) {
+        val path = try {
+            val bytes = width * height * 4
+            val buffer = ByteBuffer.allocateDirect(bytes)
+            GLES20.glReadPixels(
+                0, 0, width, height,
+                GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buffer
+            )
+            buffer.rewind()
+            val rgba = ByteArray(bytes)
+            buffer.get(rgba)
+            encodeCapture(rgba, width, height, request.file, ::bitmapPngEncoder)
+        } catch (t: Throwable) {
+            null
+        }
+        if (path != null) {
+            request.onFinished(path, null)
+        } else {
+            request.onFinished(null, "Screenshot capture failed")
+        }
+    }
+
+    /** PNG encoder for [encodeCapture]; runs on the render thread. */
+    private fun bitmapPngEncoder(
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+        file: File,
+    ): Boolean {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        try {
+            bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+            return FileOutputStream(file).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     fun queueUnloadUnused(activeMeshIds: Set<String>) {
         // Same guard as queueMeshUpload: after stop/failure the render thread
         // never drains glTasks again, so enqueueing only retains the closure.
@@ -715,6 +875,8 @@ class SceneGlRenderer(
         renderThread?.interrupt()
         if (renderThread == null) {
             // No render thread can be drawing, so native owners may release.
+            // Nothing will ever drain the queue, so fail any queued capture.
+            captureScheduler.failAll("Scene renderer stopped")
             lifecycle.complete()
             return
         }
@@ -747,7 +909,9 @@ class SceneGlRenderer(
                     task.run()
                 }
 
-                if (paused.get()) {
+                // Paused means "don't burn frames", not "never draw again":
+                // a queued screenshot draws exactly one fresh frame on demand.
+                if (paused.get() && !captureScheduler.hasPending()) {
                     try {
                         Thread.sleep(200)
                     } catch (_: InterruptedException) {
@@ -759,6 +923,9 @@ class SceneGlRenderer(
 
                 val startMs = System.currentTimeMillis()
                 drawFrame()
+                // Screenshots must read the back buffer after this draw and
+                // before the swap discards it.
+                serviceCaptures()
                 if (!EGL14.eglSwapBuffers(eglDisplay, eglSurface)) {
                     val error = EGL14.eglGetError()
                     lifecycle.fail("eglSwapBuffers failed (0x${Integer.toHexString(error)})")
@@ -780,6 +947,10 @@ class SceneGlRenderer(
             // A later upload/draw/swap failure must not leave status ready=true.
             lifecycle.fail(t.message ?: t.javaClass.simpleName)
         } finally {
+            // Every exit path (init failure, loop break, crash) must release
+            // queued screenshot callers instead of leaving them awaiting a
+            // reply that can never arrive.
+            captureScheduler.failAll("Scene renderer stopped")
             lifecycle.requestStop()
             try {
                 releaseGl() // partial EGL state (display/context) must not leak
