@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../files/workspace_paths.dart';
 import '../files/workspace_file_service.dart';
+import '../scene/scene_capture_actions.dart';
+import '../scene/scene_capture_dialog.dart';
 import '../scene/scene_code_bridge.dart';
 import '../scene/scene_edit_controller.dart';
 import '../scene/scene_gl_controller.dart';
@@ -437,8 +439,11 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     try {
       final path = await gl.captureFrame();
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('Screenshot saved: $path')),
+      await showCaptureResultDialog(
+        context,
+        fileName: path.split('/').last,
+        onShare: () => _shareCapture(path),
+        onSave: () => _saveCaptureToGallery(path),
       );
     } catch (e) {
       if (!mounted) return;
@@ -446,6 +451,40 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
         SnackBar(
           content:
               Text('Screenshot failed: ${SceneGlController.describeError(e)}'),
+        ),
+      );
+    }
+  }
+
+  /// Share sheet for a finished screenshot; errors get their own snackbar
+  /// because the chooser itself is the success feedback.
+  Future<void> _shareCapture(String path) async {
+    try {
+      await SceneCaptureActions.shareCapture(path);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text('Share failed: ${SceneGlController.describeError(e)}'),
+        ),
+      );
+    }
+  }
+
+  /// Direct gallery write (MediaStore, Android 10+); the snackbar reports
+  /// the outcome either way.
+  Future<void> _saveCaptureToGallery(String path) async {
+    try {
+      await SceneCaptureActions.saveCaptureToGallery(path);
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(content: Text('Saved to gallery')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text('Save failed: ${SceneGlController.describeError(e)}'),
         ),
       );
     }

@@ -1,10 +1,14 @@
 package com.nexus.studio.export
 
 import android.app.Activity
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
@@ -12,6 +16,7 @@ import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.IOException
 
 /**
  * Zips a project and opens the Android share sheet with the result.
@@ -65,6 +70,8 @@ class ProjectExportPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
             "importBundle" -> handleImportBundle(call, result)
             "inspectBundle" -> handleInspectBundle(call, result)
             "exportAndShare" -> handleExportAndShare(call, result)
+            "shareCapture" -> handleShareCapture(call, result)
+            "saveCaptureToGallery" -> handleSaveCaptureToGallery(call, result)
             else -> result.notImplemented()
         }
     }
@@ -230,5 +237,93 @@ class ProjectExportPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
                 main.post { result.error("EXPORT_FAILED", e.message ?: "Export failed", null) }
             }
         }, "project-export").start()
+    }
+
+    /** The SceneGlPlugin writes screenshots here; only these may be shared. */
+    private fun sceneCapturesDir(ctx: Context): File =
+        File(ctx.cacheDir, "scene_captures")
+
+    /**
+     * Opens the Android share sheet for a scene screenshot (image/png).
+     * The path must resolve inside the app's scene_captures cache dir —
+     * [isSceneCaptureFile] rejects traversal and sibling lookalikes.
+     */
+    private fun handleShareCapture(call: MethodCall, result: MethodChannel.Result) {
+        val path = call.argument<String>("path")
+        val ctx = appContext ?: return result.error("NO_CONTEXT", "Plugin not attached", null)
+        val act = activity ?: return result.error("NO_ACTIVITY", "Open the app to share", null)
+        if (!isSceneCaptureFile(path, sceneCapturesDir(ctx))) {
+            return result.error("BAD_ARGS", "Not a scene capture", null)
+        }
+        val file = File(path!!)
+        Thread(Runnable {
+            try {
+                val uri = FileProvider.getUriForFile(ctx, ctx.packageName + AUTHORITY_SUFFIX, file)
+                main.post {
+                    try {
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "image/png"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        act.startActivity(Intent.createChooser(send, "Share screenshot"))
+                        result.success(null)
+                    } catch (e: Exception) {
+                        result.error("SHARE_FAILED", e.message ?: "Could not open share sheet", null)
+                    }
+                }
+            } catch (e: Exception) {
+                main.post {
+                    result.error("SHARE_FAILED", e.message ?: "Could not open share sheet", null)
+                }
+            }
+        }, "scene-capture-share").start()
+    }
+
+    /**
+     * Writes a scene screenshot into the system gallery via MediaStore.
+     * Own-app inserts need no permission on Android 10+ (scoped storage);
+     * older devices get a clear UNSUPPORTED error pointing at Share.
+     */
+    private fun handleSaveCaptureToGallery(call: MethodCall, result: MethodChannel.Result) {
+        val path = call.argument<String>("path")
+        val ctx = appContext ?: return result.error("NO_CONTEXT", "Plugin not attached", null)
+        if (!isSceneCaptureFile(path, sceneCapturesDir(ctx))) {
+            return result.error("BAD_ARGS", "Not a scene capture", null)
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return result.error(
+                "UNSUPPORTED",
+                "Saving to the gallery needs Android 10 or newer — use Share instead",
+                null
+            )
+        }
+        val file = File(path!!)
+        Thread(Runnable {
+            try {
+                val resolver = ctx.contentResolver
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, file.name)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES)
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IOException("Could not create a gallery entry")
+                val out = resolver.openOutputStream(uri)
+                    ?: throw IOException("Could not open the gallery stream")
+                out.use { stream ->
+                    file.inputStream().use { input -> input.copyTo(stream) }
+                }
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                main.post { result.success(uri.toString()) }
+            } catch (e: Exception) {
+                main.post {
+                    result.error("SAVE_FAILED", e.message ?: "Could not save to gallery", null)
+                }
+            }
+        }, "scene-capture-save").start()
     }
 }
