@@ -433,15 +433,16 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
   /// Screenshot of the active GPU preview: native draws one fresh frame,
   /// writes a PNG into the app cache, and replies with its absolute path.
   /// Both outcomes are one snackbar — saved path or failure reason.
-  Future<void> _captureScreenshot() async {
+  Future<void> _captureScreenshot({bool transparent = false}) async {
     final gl = _gl;
     if (gl == null) return;
     try {
-      final path = await gl.captureFrame();
+      final path = await gl.captureFrame(transparent: transparent);
       if (!mounted) return;
       await showCaptureResultDialog(
         context,
         fileName: path.split('/').last,
+        transparent: transparent,
         onShare: () => _shareCapture(path),
         onSave: () => _saveCaptureToGallery(path),
       );
@@ -1252,6 +1253,9 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
       // Hidden entirely without a live renderer: a capture in CPU mode
       // could only ever fail with NO_GL.
       onCapture: _gpuTextureId != null ? _captureScreenshot : null,
+      onCaptureTransparent: _gpuTextureId != null
+          ? () => _captureScreenshot(transparent: true)
+          : null,
     );
   }
 }

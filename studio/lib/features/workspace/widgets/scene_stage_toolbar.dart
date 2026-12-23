@@ -33,6 +33,7 @@ class SceneStageToolbar extends StatelessWidget {
     this.onUndo,
     this.onRedo,
     this.onCapture,
+    this.onCaptureTransparent,
   });
 
   final SceneDoc doc;
@@ -66,6 +67,10 @@ class SceneStageToolbar extends StatelessWidget {
   /// Saves a screenshot of the active GPU preview. Null hides the button
   /// (CPU modes / no native renderer) instead of showing a dead control.
   final VoidCallback? onCapture;
+
+  /// Long-press variant: same screenshot with a transparent background.
+  /// Null disables the long-press (the button still captures normally).
+  final VoidCallback? onCaptureTransparent;
 
   /// The mode the stage is showing: GPU wins, then the CPU projection.
   SceneStageMode get mode {
@@ -235,10 +240,13 @@ class SceneStageToolbar extends StatelessWidget {
       if (onCapture != null)
         IconButton(
           key: const ValueKey('scene-stage-capture'),
-          tooltip: 'Save screenshot',
+          tooltip: onCaptureTransparent != null
+              ? 'Save screenshot (long-press: transparent background)'
+              : 'Save screenshot',
           icon: const Icon(Icons.photo_camera, size: 18),
           visualDensity: VisualDensity.compact,
           onPressed: playing ? null : onCapture,
+          onLongPress: playing ? null : onCaptureTransparent,
         ),
     ];
 

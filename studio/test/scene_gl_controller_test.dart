@@ -640,6 +640,35 @@ void main() {
         1,
         reason: 'exactly one channel round-trip per screenshot',
       );
+      final capture = calls.singleWhere((c) => c.method == 'captureFrame');
+      expect(
+        (capture.arguments as Map<Object?, Object?>)['transparent'],
+        isFalse,
+        reason: 'default captures keep the opaque background',
+      );
+      controller.dispose();
+    });
+
+    test('transparent flag reaches the channel verbatim', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        if (call.method == 'create') return 7;
+        if (call.method == 'captureFrame') {
+          return '/data/user/0/app/cache/scene_captures/scene_2_1.png';
+        }
+        return null;
+      });
+
+      final controller = SceneGlController();
+      await controller.initialize();
+      await controller.captureFrame(transparent: true);
+
+      final capture = calls.singleWhere((c) => c.method == 'captureFrame');
+      expect(
+        (capture.arguments as Map<Object?, Object?>)['transparent'],
+        isTrue,
+      );
       controller.dispose();
     });
 

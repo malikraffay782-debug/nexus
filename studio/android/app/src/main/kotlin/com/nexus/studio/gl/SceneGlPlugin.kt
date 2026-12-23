@@ -175,15 +175,20 @@ class SceneGlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     dir,
                     "scene_${System.currentTimeMillis()}_${captureSeq.incrementAndGet()}.png"
                 )
-                val request = CaptureRequest(file) { path, error ->
-                    handler.post {
-                        if (path != null) {
-                            result.success(path)
-                        } else {
-                            result.error("CAPTURE", error ?: "Screenshot capture failed", null)
+                val transparent = call.argument<Boolean>("transparent") ?: false
+                val request = CaptureRequest(
+                    file = file,
+                    onFinished = { path, error ->
+                        handler.post {
+                            if (path != null) {
+                                result.success(path)
+                            } else {
+                                result.error("CAPTURE", error ?: "Screenshot capture failed", null)
+                            }
                         }
-                    }
-                }
+                    },
+                    transparent = transparent,
+                )
                 val rejection = current.queueCapture(request)
                 if (rejection != null) {
                     return result.error("NO_GL", rejection, null)

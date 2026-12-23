@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 Future<void> showCaptureResultDialog(
   BuildContext context, {
   required String fileName,
+  bool transparent = false,
   required Future<void> Function() onShare,
   required Future<void> Function() onSave,
 }) {
@@ -14,7 +15,8 @@ Future<void> showCaptureResultDialog(
     context: context,
     builder: (dialogContext) => AlertDialog(
       title: const Text('Screenshot saved'),
-      content: Text(fileName),
+      content:
+          Text(transparent ? '$fileName (transparent background)' : fileName),
       actions: [
         TextButton(
           key: const ValueKey('capture-share'),

@@ -50,6 +50,7 @@ class SceneStage extends StatelessWidget {
     this.onUndo,
     this.onRedo,
     this.onCapture,
+    this.onCaptureTransparent,
   });
 
   final SceneDoc doc;
@@ -89,6 +90,10 @@ class SceneStage extends StatelessWidget {
   /// the button).
   final VoidCallback? onCapture;
 
+  /// Long-press screenshot with a transparent background; forwarded to the
+  /// toolbar (null disables the long-press).
+  final VoidCallback? onCaptureTransparent;
+
   final ValueChanged<String> onSelect;
   final void Function(String id, double x, double y) onMove;
   final void Function(
@@ -126,6 +131,7 @@ class SceneStage extends StatelessWidget {
       onUndo: onUndo,
       onRedo: onRedo,
       onCapture: onCapture,
+      onCaptureTransparent: onCaptureTransparent,
     );
 
     return Column(

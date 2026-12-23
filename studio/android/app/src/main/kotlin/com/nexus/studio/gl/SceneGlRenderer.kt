@@ -110,6 +110,8 @@ internal data class SceneGlFrameStats(
 internal class CaptureRequest(
     val file: File,
     val onFinished: (path: String?, error: String?) -> Unit,
+    /** Redraw the capture frame with an alpha-0 clear (transparent PNG). */
+    val transparent: Boolean = false,
 )
 
 /**
@@ -802,19 +804,29 @@ class SceneGlRenderer(
 
     /** Render thread only: GL readback of the just-drawn frame + encode. */
     private fun performCapture(request: CaptureRequest) {
-        val path = try {
-            val bytes = width * height * 4
-            val buffer = ByteBuffer.allocateDirect(bytes)
-            GLES20.glReadPixels(
-                0, 0, width, height,
-                GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buffer
-            )
-            buffer.rewind()
-            val rgba = ByteArray(bytes)
-            buffer.get(rgba)
-            encodeCapture(rgba, width, height, request.file, ::bitmapPngEncoder)
+        var path: String? = null
+        try {
+            // Transparent capture: redraw the scene with an alpha-0 clear so
+            // the readback keeps background alpha, then restore the opaque
+            // frame — the swap after this method always shows the normal
+            // preview, so the on-screen texture never flickers.
+            if (request.transparent) drawFrame(transparent = true)
+            try {
+                val bytes = width * height * 4
+                val buffer = ByteBuffer.allocateDirect(bytes)
+                GLES20.glReadPixels(
+                    0, 0, width, height,
+                    GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buffer
+                )
+                buffer.rewind()
+                val rgba = ByteArray(bytes)
+                buffer.get(rgba)
+                path = encodeCapture(rgba, width, height, request.file, ::bitmapPngEncoder)
+            } finally {
+                if (request.transparent) drawFrame()
+            }
         } catch (t: Throwable) {
-            null
+            path = null
         }
         if (path != null) {
             request.onFinished(path, null)
@@ -1061,13 +1073,19 @@ class SceneGlRenderer(
         return shader
     }
 
-    private fun drawFrame() {
+    private fun drawFrame(transparent: Boolean = false) {
         // A previous frame's transparent pass must never leak depth-write-off
         // into this frame's clear (glClear honours the depth write mask) or
         // blend state into the opaque pass.
         GLES20.glDepthMask(true)
         GLES20.glDisable(GLES20.GL_BLEND)
-        GLES20.glClearColor(0.11f, 0.14f, 0.21f, 1f)
+        if (transparent) {
+            // Alpha-0 clear: undrawn background keeps a=0 for a transparent
+            // PNG; the opaque pass writes a=1 where sprites land.
+            GLES20.glClearColor(0f, 0f, 0f, 0f)
+        } else {
+            GLES20.glClearColor(0.11f, 0.14f, 0.21f, 1f)
+        }
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glUseProgram(program)
         GLES20.glEnableVertexAttribArray(aPosLoc)
