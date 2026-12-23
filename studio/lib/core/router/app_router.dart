@@ -1,8 +1,6 @@
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../features/gl_spike/gl_spike_screen.dart';
 import '../../features/projects/presentation/create_project_screen.dart';
 import '../../features/projects/presentation/projects_screen.dart';
 import '../../features/runtime_debug/runtime_debug_screen.dart';
@@ -59,14 +57,6 @@ final GoRouter appRouter = GoRouter(
       parentNavigatorKey: _rootKey,
       builder: (_, __) => const LanguageManagerScreen(),
     ),
-    // The native plugin is registered only for BuildConfig.DEBUG. Do not
-    // leave a release route that could invoke com.nexus/gl_spike.
-    if (kDebugMode)
-      GoRoute(
-        path: '/gl-spike',
-        parentNavigatorKey: _rootKey,
-        builder: (_, __) => const GlSpikeScreen(),
-      ),
     GoRoute(
       path: '/workspace/:id',
       parentNavigatorKey: _rootKey,
