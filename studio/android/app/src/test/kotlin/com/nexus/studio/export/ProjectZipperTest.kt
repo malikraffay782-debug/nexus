@@ -10,6 +10,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.file.Files
+import java.security.MessageDigest
 import java.util.Collections
 import java.util.zip.ZipFile
 
@@ -27,6 +28,24 @@ class ProjectZipperTest {
 
     private fun names(zip: File): List<String> =
         ZipFile(zip).use { zf -> Collections.list(zf.entries()).map { it.name }.sorted() }
+
+    private fun sha256(file: File): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(file.readBytes())
+            .joinToString("") { "%02x".format(it) }
+
+    @Test
+    fun sameProjectZipsByteIdentically() {
+        val src = project()
+        val first = File(tmp.root, "out/first.zip")
+        val second = File(tmp.root, "out/second.zip")
+        ProjectZipper.zip(src, first)
+        // Fresh mtimes between the two exports must not leak into the bytes.
+        File(src, "project.json").writeText("{}")
+        File(src, "scripts/main.py").writeText("print('hi')")
+        ProjectZipper.zip(src, second)
+        assertEquals(sha256(first), sha256(second))
+    }
 
     @Test
     fun zipsNestedFilesWithRelativeNames() {

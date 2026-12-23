@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Runtime fetch guard (must fail closed without EXPECTED_SHA256)
         run: |
@@ -89,7 +89,7 @@ jobs:
             chmod +x android/gradlew
           fi
           cd android
-          if ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest --no-daemon --console=plain > /tmp/nexus-native.log 2>&1; then
+          if ./gradlew :app:compileDebugKotlin :app:compileReleaseKotlin :app:testDebugUnitTest --no-daemon --console=plain > /tmp/nexus-native.log 2>&1; then
             rc=0
           else
             rc=$?

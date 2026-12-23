@@ -1,5 +1,6 @@
 package com.nexus.studio.export
 
+import com.nexus.studio.export.bundle.BundleLimits
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -43,33 +44,42 @@ object ProjectZipper {
         var files = 0
         var bytes = 0L
         try {
+            // Reproducible output: entries are written in sorted path order
+            // with a pinned entry time (same policy as BundleExporter), so
+            // exporting the same project twice yields byte-identical zips
+            // regardless of filesystem walk order or file mtimes.
+            val entries = root.walkTopDown()
+                .onEnter { dir -> dir == root || !Files.isSymbolicLink(dir.toPath()) }
+                .filter { it != root && it.isFile && !Files.isSymbolicLink(it.toPath()) }
+                .map { it to it.relativeTo(root).invariantSeparatorsPath }
+                .sortedBy { it.second }
+                .toList()
             ZipOutputStream(BufferedOutputStream(FileOutputStream(tmp))).use { zos ->
-                root.walkTopDown()
-                    .onEnter { dir -> dir == root || !Files.isSymbolicLink(dir.toPath()) }
-                    .filter { it != root && it.isFile && !Files.isSymbolicLink(it.toPath()) }
-                    .forEach { file ->
-                        files++
-                        if (files > maxFiles) {
-                            throw ExportLimitException("Project has more than $maxFiles files")
-                        }
-                        if (bytes + file.length() > maxBytes) {
-                            throw ExportLimitException("Project is larger than ${maxBytes / (1024 * 1024)} MB")
-                        }
-                        zos.putNextEntry(ZipEntry(file.relativeTo(root).invariantSeparatorsPath))
-                        openInput(file).use { input ->
-                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                            while (true) {
-                                val read = input.read(buffer)
-                                if (read < 0) break
-                                if (bytes + read > maxBytes) {
-                                    throw ExportLimitException("Project is larger than ${maxBytes / (1024 * 1024)} MB")
-                                }
-                                bytes += read
-                                zos.write(buffer, 0, read)
-                            }
-                        }
-                        zos.closeEntry()
+                for ((file, relativePath) in entries) {
+                    files++
+                    if (files > maxFiles) {
+                        throw ExportLimitException("Project has more than $maxFiles files")
                     }
+                    if (bytes + file.length() > maxBytes) {
+                        throw ExportLimitException("Project is larger than ${maxBytes / (1024 * 1024)} MB")
+                    }
+                    zos.putNextEntry(ZipEntry(relativePath).apply {
+                        time = BundleLimits.FIXED_ENTRY_TIME_MILLIS
+                    })
+                    openInput(file).use { input ->
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            if (bytes + read > maxBytes) {
+                                throw ExportLimitException("Project is larger than ${maxBytes / (1024 * 1024)} MB")
+                            }
+                            bytes += read
+                            zos.write(buffer, 0, read)
+                        }
+                    }
+                    zos.closeEntry()
+                }
             }
             if (dest.exists() && !dest.delete()) throw java.io.IOException("cannot replace ${dest.name}")
             if (!tmp.renameTo(dest)) throw java.io.IOException("cannot finish ${dest.name}")
