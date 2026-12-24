@@ -6,15 +6,24 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../../../core/languages/language_registry.dart';
 import '../domain/project.dart';
 import '../domain/project_settings.dart';
 import '../../workspace/scene/scene_model.dart';
 import '../../../services/embedded_runtime.dart';
 
 class ProjectRepository {
+  ProjectRepository({Future<Directory> Function()? rootOverride})
+      : _rootOverride = rootOverride;
+
+  /// Test seam: bypass the native/platform projects root.
+  final Future<Directory> Function()? _rootOverride;
+
   static const _manifest = 'project.json';
 
   Future<Directory> _root() async {
+    final override = _rootOverride;
+    if (override != null) return override();
     Object? lastError;
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
@@ -178,9 +187,12 @@ class ProjectRepository {
   Future<Project> create({
     required String name,
     required ProjectType type,
+    String language = 'python',
   }) async {
     final nameErr = Project.validateName(name);
     if (nameErr != null) throw ArgumentError(nameErr);
+    final spec = LanguageRegistry.byId(language);
+    if (spec == null) throw ArgumentError('Unknown language: $language');
 
     final root = await _root();
     Directory? dir;
@@ -213,23 +225,43 @@ class ProjectRepository {
       ]) {
         await Directory(p.join(staging.path, sub)).create();
       }
+      // The stage's default scene travels with every game project
+      // regardless of language (scene data, not code).
       if (type == ProjectType.game) {
-        await File(p.join(staging.path, 'src', 'scene_draw.py')).writeAsString(
-          await rootBundle.loadString('assets/runtime/scene_draw.py'),
-        );
-        await File(p.join(staging.path, 'src', 'main.py')).writeAsString(
-          _kGameMainPy,
-        );
         await File(p.join(staging.path, 'scenes', 'main.json')).writeAsString(
           // Same starter as "new scene": ground + crates + camera, grid on.
           SceneDoc.starter('main').encodePretty(),
           flush: true,
         );
-      } else {
-        await File(p.join(staging.path, 'src', 'main.py')).writeAsString(
-          "# Nexus project\n"
-          "print('hello from nexus')\n",
-        );
+      }
+      // Code scaffold follows the chosen language — python games keep the
+      // embedded runner, every other language gets its own default entry.
+      switch (spec.id) {
+        case 'python':
+          if (type == ProjectType.game) {
+            await File(p.join(staging.path, 'src', 'scene_draw.py'))
+                .writeAsString(
+              await rootBundle.loadString('assets/runtime/scene_draw.py'),
+            );
+            await File(p.join(staging.path, 'src', 'main.py')).writeAsString(
+              _kGameMainPy,
+            );
+          } else {
+            await File(p.join(staging.path, 'src', 'main.py')).writeAsString(
+              "# Nexus project\n"
+              "print('hello from nexus')\n",
+            );
+          }
+        case 'nex':
+          await File(p.join(staging.path, 'src', 'main.nex')).writeAsString(
+            _kNexStarter,
+            flush: true,
+          );
+        default:
+          await File(p.join(staging.path, 'src', 'main.cpp')).writeAsString(
+            _kCppStarter,
+            flush: true,
+          );
       }
 
       final project = Project(
@@ -238,6 +270,11 @@ class ProjectRepository {
         type: type,
         createdAt: DateTime.now(),
         path: projectDir.path, // final path after rename
+        settings: ProjectSettings(
+          enabledLanguages: [spec.id],
+          activeLanguage: spec.id,
+          entryPoints: {spec.id: spec.defaultEntry},
+        ),
       );
 
       final manifest = File(p.join(staging.path, _manifest));
@@ -315,6 +352,27 @@ class ProjectRepository {
     return updateProjectSettings(current, settings);
   }
 }
+
+/// Starter `.nex` scene — valid against the nex-lang grammar
+/// (screen/camera/sun/sky heads + primitives), sized small on purpose:
+/// the language targets the lowest-end devices.
+const String _kNexStarter = '''
+screen width 640 height 360
+camera pos(0, 3.2, 6.4) look(0, 0.6, 0) fov 45
+sun dir(-0.5, 0.75, 0.45) color(1.0, 0.88, 0.7) power 3.0
+sky top(0.08, 0.17, 0.45) horizon(0.75, 0.5, 0.38)
+plane at(0, 0, 0) size 12 detail 4 color(0.2, 0.2, 0.18) metal 0 rough 0.6
+sphere at(0, 0.75, 0) size 0.75 detail 16 color(0.85, 0.3, 0.25) metal 0 rough 0.4 spin 0.5
+''';
+
+/// Starter C++17 entry for non-python, non-nex projects.
+const String _kCppStarter = '''// Nexus project (C++17)
+#include <cstdio>
+int main() {
+  std::puts("hello from nexus");
+  return 0;
+}
+''';
 
 /// Default game entry: load scenes/main.json and text-draw nodes.
 const String _kGameMainPy = r'''
