@@ -10,6 +10,57 @@ const String kMethodImportBundle = 'importBundle';
 /// Phase 4 dry run: validates a bundle without publishing anything.
 const String kMethodInspectBundle = 'inspectBundle';
 
+/// P4 open-with: one-shot pull of a pending `.nexusbundle` intake path.
+const String kMethodTakePendingBundleOpen = 'takePendingBundle';
+
+/// P4 open-with: native -> Dart push after a VIEW intent finishes copying.
+const String kEventBundleOpen = 'onBundleOpen';
+
+/// Shared wire for P4 open-with (same channel as the bundle operations).
+const MethodChannel kBundleOpenChannel = MethodChannel(kBundleChannelName);
+
+/// A `.nexusbundle` file staged by the native open-with intake.
+///
+/// Reaching this point NEVER imports or runs anything: the path is only
+/// prefilled into the existing user-confirmed import sheet.
+class BundleOpenPending {
+  const BundleOpenPending({required this.path, this.name});
+
+  final String path;
+  final String? name;
+
+  static BundleOpenPending? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final path = raw['path'];
+    if (path is! String || path.isEmpty) return null;
+    final name = raw['name'];
+    return BundleOpenPending(path: path, name: name is String ? name : null);
+  }
+}
+
+/// Pulls (and consumes) a pending open-with path; null when there is none
+/// or the platform channel is unavailable (e.g. unit tests).
+Future<BundleOpenPending?> takeBundleOpenPending() async {
+  try {
+    final raw = await kBundleOpenChannel
+        .invokeMethod<Object?>(kMethodTakePendingBundleOpen);
+    return BundleOpenPending.tryParse(raw);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Registers the native [kEventBundleOpen] push handler (replaces any
+/// previous handler on this channel — the open-with listener owns it).
+void setBundleOpenHandler(void Function(BundleOpenPending pending) onOpen) {
+  kBundleOpenChannel.setMethodCallHandler((call) async {
+    if (call.method != kEventBundleOpen) return null;
+    final pending = BundleOpenPending.tryParse(call.arguments);
+    if (pending != null) onOpen(pending);
+    return null;
+  });
+}
+
 const String kArgOk = 'ok';
 const String kArgIssues = 'issues';
 const String kArgCode = 'code';
