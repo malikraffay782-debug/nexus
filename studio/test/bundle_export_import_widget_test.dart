@@ -350,6 +350,76 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('export prefills packages from project settings', (tester) async {
+    final bundle = FakeBundleService();
+    final projects = FakeProjectsController();
+    final project = Project(
+      id: 'test1',
+      name: 'Test Project',
+      type: ProjectType.app,
+      createdAt: DateTime(2024, 1, 1),
+      path: '/tmp/test1',
+      settings: const ProjectSettings(packages: ['requests', 'numpy']),
+    );
+
+    await tester.pumpWidget(_host(
+      child: BundleExportSheet(project: project),
+      bundle: bundle,
+      projects: projects,
+      root: tempDir.path,
+    ));
+
+    final seeded = tester
+        .widgetList<TextFormField>(find.byType(TextFormField))
+        .where((f) => f.controller?.text == 'requests, numpy');
+    expect(
+      seeded,
+      hasLength(1),
+      reason: 'the persisted requirement list seeds the export form',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('import offers package install when the bundle requires packages',
+      (tester) async {
+    final bundle = FakeBundleService(
+      importResult: const BundleOperationResult(
+        ok: true,
+        issues: [],
+        projectId: 'imported1',
+        packageCount: 2,
+        language: 'python',
+      ),
+    );
+    final projects = FakeProjectsController();
+
+    await tester.pumpWidget(_host(
+      child: const BundleImportSheet(),
+      bundle: bundle,
+      projects: projects,
+      root: tempDir.path,
+    ));
+
+    await tester.enterText(
+      find.byType(TextFormField),
+      '${tempDir.path}/bundle.zip',
+    );
+    await tester.tap(find.byKey(const Key('bundle-import-action')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('This bundle requires 2 package(s).'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('import-install-packages')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.widgetWithText(FilledButton, 'Install'),
+      findsOneWidget,
+      reason: 'the package installer sheet opens for the import',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   const destinationConflict = BundleOperationResult(
     ok: false,
     issues: [

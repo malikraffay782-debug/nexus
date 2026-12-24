@@ -49,7 +49,11 @@ class _BundleExportSheetState extends ConsumerState<BundleExportSheet> {
         : LanguageRegistry.builtIn.first.id;
     _entryController =
         TextEditingController(text: settings.entryFor(_language));
-    _packagesController = TextEditingController();
+    // Prefill from the persisted per-project list (design §5) — the user
+    // can still edit what this particular export declares.
+    _packagesController = TextEditingController(
+      text: settings.packages.join(', '),
+    );
     _fileNameController =
         TextEditingController(text: '${widget.project.id}-bundle.zip');
   }

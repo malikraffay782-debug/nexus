@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nexus_studio/core/languages/language_registry.dart';
 import 'package:nexus_studio/features/workspace/packages/package_installer_controller.dart';
+import 'package:nexus_studio/features/workspace/widgets/package_installer_sheet.dart';
 import 'package:nexus_studio/services/embedded_runtime.dart';
 
 void main() {
@@ -76,5 +78,33 @@ void main() {
       ),
       'Command stopped by user',
     );
+  });
+
+  testWidgets('sheet reports a successful install through onInstalled',
+      (tester) async {
+    final installed = <String>[];
+    final ctrl = PackageInstallerController(
+      execFn: (cmd, {String? workingDir, int timeoutSec = 60}) async =>
+          CommandResult(exitCode: 0, stdout: 'ok', stderr: '', timedOut: false),
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: PackageInstallerSheet(
+          controller: ctrl,
+          onInstalled: (pkg) async {
+            installed.add(pkg);
+          },
+        ),
+      ),
+    ));
+
+    await tester.enterText(find.byType(TextField).first, 'numpy');
+    await tester.tap(find.widgetWithText(FilledButton, 'Install'));
+    await tester.pumpAndSettle();
+
+    expect(installed, ['numpy']);
+    expect(tester.takeException(), isNull);
+    ctrl.dispose();
   });
 }
