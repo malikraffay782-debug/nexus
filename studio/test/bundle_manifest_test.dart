@@ -279,6 +279,17 @@ void main() {
       );
     });
 
+    test('nex bundles pass language validation (registered scene language)',
+        () {
+      final result = BundleValidator.validateRaw(
+        _raw(requirements: {'language': 'nex'}),
+      );
+      expect(
+        result.issues.map((i) => i.code),
+        isNot(contains(BundleIssueCode.unsupportedLanguage)),
+      );
+    });
+
     test('negative size, non-finite size, and wrong field types do not throw',
         () {
       final negative = BundleManifest(

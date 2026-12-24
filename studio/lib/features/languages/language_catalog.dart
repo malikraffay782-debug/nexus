@@ -13,6 +13,7 @@ enum LanguageId {
   php,
   zig,
   bash,
+  nex,
 }
 
 enum LanguageInstaller { python, cpp }
@@ -66,6 +67,7 @@ const languageCatalog = <LanguageOption>[
   (id: LanguageId.php, name: 'PHP', description: 'Server-side web development'),
   (id: LanguageId.zig, name: 'Zig', description: 'Systems development'),
   (id: LanguageId.bash, name: 'Bash', description: 'Shell scripting option'),
+  (id: LanguageId.nex, name: 'Nex', description: '3D scene language'),
 ];
 
 const languageInstallers = {
