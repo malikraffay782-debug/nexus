@@ -142,6 +142,26 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
 
   bool get _isGame => widget.project.type == ProjectType.game;
 
+  /// Package installer → per-project record (design: runnable-bundle §5).
+  /// Reloads the project first so back-to-back installs never overwrite
+  /// each other's additions; recording is best-effort — the install itself
+  /// has already succeeded when this runs.
+  Future<void> _recordInstalledPackage(String packageName) async {
+    final repo = ref.read(projectRepositoryProvider);
+    try {
+      final fresh = await repo.getById(widget.project.id);
+      if (fresh == null) return;
+      final packages = List<String>.from(fresh.settings.packages);
+      if (!packages.contains(packageName)) packages.add(packageName);
+      await repo.updateProjectSettings(
+        fresh,
+        fresh.settings.copyWith(packages: packages),
+      );
+    } catch (_) {
+      // Best-effort bookkeeping — never surface over a successful install.
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -393,7 +413,9 @@ class _WorkspaceViewState extends ConsumerState<_WorkspaceView> {
                       )
                     else if (t.label == 'Terminal')
                       WorkspaceTerminalTab(
-                          key: ValueKey('term-${project.path}'))
+                        key: ValueKey('term-${project.path}'),
+                        onPackageInstalled: _recordInstalledPackage,
+                      )
                     else if (t.label == 'Scene')
                       WorkspaceSceneTab(
                         key: ValueKey('scene-${project.path}'),

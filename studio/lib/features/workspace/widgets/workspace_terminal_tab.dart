@@ -3,9 +3,15 @@ import 'package:nexus_studio/features/workspace/terminal/terminal_controller.dar
 import 'package:nexus_studio/features/workspace/widgets/package_installer_sheet.dart';
 
 class WorkspaceTerminalTab extends StatefulWidget {
-  const WorkspaceTerminalTab({super.key, this.controller});
+  const WorkspaceTerminalTab(
+      {super.key, this.controller, this.onPackageInstalled});
 
   final TerminalController? controller;
+
+  /// Forwarded to the package installer sheet: called with the package
+  /// name after a successful install so the workspace can record it on
+  /// the current project's settings.
+  final Future<void> Function(String packageName)? onPackageInstalled;
 
   @override
   State<WorkspaceTerminalTab> createState() => _WorkspaceTerminalTabState();
@@ -94,7 +100,10 @@ class _WorkspaceTerminalTabState extends State<WorkspaceTerminalTab> {
                 IconButton(
                   tooltip: 'Package installer',
                   icon: const Icon(Icons.inventory_2_outlined, size: 18),
-                  onPressed: () => showPackageInstallerSheet(context),
+                  onPressed: () => showPackageInstallerSheet(
+                    context,
+                    onInstalled: widget.onPackageInstalled,
+                  ),
                 ),
                 IconButton(
                   tooltip: 'Clear terminal',

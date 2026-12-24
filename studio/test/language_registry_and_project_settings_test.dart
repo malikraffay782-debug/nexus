@@ -49,6 +49,30 @@ void main() {
     expect(fallback.activeLanguage, 'python');
   });
 
+  test('packages list persists, validates, and dedupes', () {
+    const base = ProjectSettings();
+    expect(base.packages, isEmpty);
+
+    final withPkgs = base.copyWith(packages: const ['requests', 'numpy']);
+    expect(withPkgs.packages, ['requests', 'numpy']);
+    expect(
+      ProjectSettings.fromJson(withPkgs.toJson()).packages,
+      ['requests', 'numpy'],
+      reason: 'round-trips through project.json',
+    );
+    expect(
+      withPkgs.withLanguageEnabled('cpp', true).packages,
+      ['requests', 'numpy'],
+      reason: 'language toggles keep the package list',
+    );
+
+    final parsed = ProjectSettings.fromJson(<String, dynamic>{
+      'packages': ['requests', 'bad name!', 'requests', '', 7, null],
+    });
+    expect(parsed.packages, ['requests'],
+        reason: 'invalid names, dupes, and non-strings are dropped');
+  });
+
   test('Project.fromJson stays backward compatible when settings are omitted',
       () {
     final legacy = Project.fromJson(

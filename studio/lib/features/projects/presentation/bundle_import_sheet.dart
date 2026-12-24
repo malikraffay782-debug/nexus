@@ -4,6 +4,7 @@ import 'package:nexus_studio/features/projects/application/projects_providers.da
 import 'package:nexus_studio/features/projects/data/bundle_service.dart';
 import 'package:nexus_studio/features/projects/domain/bundle_importer.dart';
 import 'package:nexus_studio/features/projects/presentation/bundle_issue_list.dart';
+import 'package:nexus_studio/features/workspace/widgets/package_installer_sheet.dart';
 
 /// Opens a bottom sheet to import a runnable bundle from a local `.zip` path.
 ///
@@ -297,6 +298,23 @@ class _BundleImportSheetState extends ConsumerState<BundleImportSheet> {
                       'Skipped ${result.skippedSymlinks} symlink(s).',
                       style: theme.textTheme.bodySmall,
                     ),
+                  if ((result.packageCount ?? 0) > 0) ...[
+                    Text(
+                      'This bundle requires ${result.packageCount} '
+                      'package(s).',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 6),
+                    FilledButton.tonal(
+                      key: const ValueKey('import-install-packages'),
+                      onPressed: () => showPackageInstallerSheet(
+                        context,
+                        initialLanguageId: result.language ?? 'python',
+                      ),
+                      child: const Text('Install required packages'),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
                   const SizedBox(height: 6),
                   Text(
                     'No packages were installed automatically.',

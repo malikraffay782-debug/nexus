@@ -9,6 +9,7 @@ class ProjectSettings {
     this.entryPoints = const {'python': 'src/main.py'},
     this.renderMode = 'soft',
     this.targetFps = 30,
+    this.packages = const [],
   });
 
   final List<String> enabledLanguages;
@@ -16,6 +17,12 @@ class ProjectSettings {
   final Map<String, String> entryPoints;
   final String renderMode;
   final int targetFps;
+
+  /// Package names this project needs (design: runnable-bundle §5). Filled
+  /// by the package installer UI, copied into bundle exports, and restored
+  /// on import because the project folder travels as-is. Invalid names are
+  /// dropped on parse — same regex as the installer's validation.
+  final List<String> packages;
 
   static const Set<String> validRenderModes = {'soft', 'ndc', 'gpu'};
 
@@ -49,6 +56,7 @@ class ProjectSettings {
       entryPoints: Map<String, String>.unmodifiable(entries),
       renderMode: renderMode,
       targetFps: targetFps,
+      packages: packages,
     );
   }
 
@@ -58,6 +66,7 @@ class ProjectSettings {
     Map<String, String>? entryPoints,
     String? renderMode,
     int? targetFps,
+    List<String>? packages,
   }) {
     return ProjectSettings(
       enabledLanguages: enabledLanguages ?? this.enabledLanguages,
@@ -65,6 +74,7 @@ class ProjectSettings {
       entryPoints: entryPoints ?? this.entryPoints,
       renderMode: renderMode ?? this.renderMode,
       targetFps: targetFps ?? this.targetFps,
+      packages: packages ?? this.packages,
     );
   }
 
@@ -74,6 +84,7 @@ class ProjectSettings {
         'entryPoints': entryPoints,
         'renderMode': renderMode,
         'targetFps': targetFps,
+        'packages': packages,
       };
 
   factory ProjectSettings.fromJson(Map<String, dynamic>? json) {
@@ -121,12 +132,27 @@ class ProjectSettings {
     final rawFps = json['targetFps'];
     final fps = (rawFps is int && (rawFps == 30 || rawFps == 60)) ? rawFps : 30;
 
+    final pkgs = <String>[];
+    final rawPkgs = json['packages'];
+    if (rawPkgs is List) {
+      for (final item in rawPkgs) {
+        if (item is! String) continue;
+        final clean = item.trim();
+        if (clean.isNotEmpty &&
+            LanguageRegistry.isValidPackageName(clean) &&
+            !pkgs.contains(clean)) {
+          pkgs.add(clean);
+        }
+      }
+    }
+
     return ProjectSettings(
       enabledLanguages: langs,
       activeLanguage: active,
       entryPoints: Map<String, String>.unmodifiable(entries),
       renderMode: render,
       targetFps: fps,
+      packages: List<String>.unmodifiable(pkgs),
     );
   }
 }

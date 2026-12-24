@@ -5,12 +5,16 @@ import 'package:nexus_studio/features/workspace/packages/package_installer_contr
 Future<void> showPackageInstallerSheet(
   BuildContext context, {
   String initialLanguageId = 'python',
+  Future<void> Function(String packageName)? onInstalled,
 }) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) => PackageInstallerSheet(initialLanguageId: initialLanguageId),
+    builder: (_) => PackageInstallerSheet(
+      initialLanguageId: initialLanguageId,
+      onInstalled: onInstalled,
+    ),
   );
 }
 
@@ -19,10 +23,15 @@ class PackageInstallerSheet extends StatefulWidget {
     super.key,
     this.initialLanguageId = 'python',
     this.controller,
+    this.onInstalled,
   });
 
   final String initialLanguageId;
   final PackageInstallerController? controller;
+
+  /// Called after a successful install with the package name — lets the
+  /// caller record the requirement on the current project (design §5).
+  final Future<void> Function(String packageName)? onInstalled;
 
   @override
   State<PackageInstallerSheet> createState() => _PackageInstallerSheetState();
@@ -52,6 +61,14 @@ class _PackageInstallerSheetState extends State<PackageInstallerSheet> {
 
   void _onChanged() {
     if (mounted) setState(() {});
+  }
+
+  Future<void> _install() async {
+    final name = _pkgInput.text.trim();
+    final ok = await _ctrl.installPackage(name);
+    if (ok && mounted) {
+      await widget.onInstalled?.call(name);
+    }
   }
 
   @override
@@ -114,14 +131,12 @@ class _PackageInstallerSheetState extends State<PackageInstallerSheet> {
                       isDense: true,
                       border: OutlineInputBorder(),
                     ),
-                    onSubmitted: (_) => _ctrl.installPackage(_pkgInput.text),
+                    onSubmitted: (_) => _install(),
                   ),
                 ),
                 const SizedBox(width: 8),
                 FilledButton(
-                  onPressed: _ctrl.busy
-                      ? null
-                      : () => _ctrl.installPackage(_pkgInput.text),
+                  onPressed: _ctrl.busy ? null : _install,
                   child: const Text('Install'),
                 ),
                 const SizedBox(width: 6),
