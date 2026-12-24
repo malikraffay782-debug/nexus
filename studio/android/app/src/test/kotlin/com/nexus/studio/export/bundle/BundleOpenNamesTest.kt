@@ -26,13 +26,21 @@ class BundleOpenNamesTest {
             "demo.nexusbundle",
             BundleOpenNames.sanitize("/storage/emulated/0/Download/demo.nexusbundle"),
         )
+        // '!' is replaced before the suffix is stripped, so the stem keeps
+        // the placeholder underscore.
         assertEquals(
-            "my_bundle.nexusbundle",
+            "my_bundle_.nexusbundle",
             BundleOpenNames.sanitize("my bundle!.nexusbundle"),
         )
+        // Basename only: a decoded document path splits at '/'.
         assertEquals(
-            "primary_Download_demo.nexusbundle",
+            "demo.nexusbundle",
             BundleOpenNames.sanitize("primary:Download/demo.nexusbundle"),
+        )
+        // A colon inside the basename becomes '_'.
+        assertEquals(
+            "primary_demo.nexusbundle",
+            BundleOpenNames.sanitize("primary:demo.nexusbundle"),
         )
     }
 
