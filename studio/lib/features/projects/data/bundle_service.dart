@@ -82,6 +82,13 @@ const String kArgConflict = 'conflict';
 const String kArgManifest = 'manifest';
 const String kArgFileCount = 'fileCount';
 
+/// Top-level package NAME list in native import/inspect replies.
+const String kArgPackageNames = 'packageNames';
+
+/// Mirrors the native `BundleLimits.maxPackages` ceiling so a hostile or
+/// broken reply can never grow the success view without bound.
+const int kMaxPackageNames = 256;
+
 /// Hard ceiling on parsed issues so a malformed/hostile payload can never
 /// make the UI allocate unbounded native or parsed memory.
 const int kMaxBundleIssues = 256;
@@ -121,6 +128,7 @@ class BundleOperationResult {
     this.entryPoint,
     this.language,
     this.packageCount,
+    this.packageNames = const [],
     this.skippedSymlinks = 0,
     this.conflict,
   });
@@ -136,6 +144,11 @@ class BundleOperationResult {
   final String? entryPoint;
   final String? language;
   final int? packageCount;
+
+  /// Package names from the manifest (native reply), in manifest order.
+  /// Empty when the bundle declares none or the reply carried none.
+  /// Never auto-installed — only offered through the manual installer.
+  final List<String> packageNames;
 
   final int skippedSymlinks;
 
@@ -303,11 +316,21 @@ class MethodChannelBundleService implements BundleService {
         manifest == null ? null : _asString(manifest[kArgEntryPoint]);
     final language =
         manifest == null ? null : _asString(manifest[kArgLanguage]);
-    final packageCount = manifest == null
+    // Package names: top-level key first (new native), then the nested
+    // manifest summary (older native). Invalid entries are dropped.
+    final packageNames = _parsePackageNames(response[kArgPackageNames]) ??
+        (manifest == null
+            ? null
+            : _parsePackageNames(manifest[kArgPackages])) ??
+        const <String>[];
+    var packageCount = manifest == null
         ? null
         : (manifest[kArgPackages] is List
             ? (manifest[kArgPackages] as List).length
             : null);
+    if (packageCount == null && packageNames.isNotEmpty) {
+      packageCount = packageNames.length;
+    }
 
     return BundleOperationResult(
       ok: rawOk,
@@ -318,9 +341,26 @@ class MethodChannelBundleService implements BundleService {
       entryPoint: entryPoint,
       language: language,
       packageCount: packageCount,
+      packageNames: packageNames,
       skippedSymlinks: skipped,
       conflict: conflict,
     );
+  }
+
+  /// null = key absent (caller falls back); otherwise a filtered list:
+  /// non-strings, blanks and over-long names are dropped, capped at
+  /// [kMaxPackageNames]. Never throws.
+  List<String>? _parsePackageNames(Object? raw) {
+    if (raw == null || raw is! List) return null;
+    final out = <String>[];
+    for (final entry in raw) {
+      if (entry is! String) continue;
+      final name = entry.trim();
+      if (name.isEmpty || name.length > 128) continue;
+      out.add(name);
+      if (out.length >= kMaxPackageNames) break;
+    }
+    return out;
   }
 
   List<BundleImportIssue> _parseIssues(Object? rawIssues) {
