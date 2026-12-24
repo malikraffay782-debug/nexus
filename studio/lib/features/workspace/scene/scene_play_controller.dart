@@ -2,6 +2,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'scene_budget.dart';
 import 'scene_code_bridge.dart';
 import 'scene_model.dart';
 import 'scene_play_state.dart';
@@ -54,6 +55,15 @@ class ScenePlayController extends ChangeNotifier {
   final TickerProvider _vsync;
 
   final ValueNotifier<double> playTime = ValueNotifier(0.0);
+
+  /// Aggregated per-tick CPU frame time (see [FrameTelemetry]). Zero-cost
+  /// integer bookkeeping on every ticker tick; one small snapshot per paint
+  /// for the toolbar readout.
+  final FrameTelemetry frameTelemetry = FrameTelemetry();
+
+  /// Latest consumed frame window (null until the first paint of a session,
+  /// cleared on stop). Toolbar listens here — no parent rebuild needed.
+  final ValueNotifier<FrameTelemetrySnapshot?> frameStats = ValueNotifier(null);
   final FocusNode focusNode = FocusNode(debugLabel: 'scenePlay');
 
   bool _playing = false;
@@ -288,6 +298,8 @@ class ScenePlayController extends ChangeNotifier {
     _playWon = false;
     _lastElapsed = Duration.zero;
     _accumulator = 0;
+    frameTelemetry.reset();
+    frameStats.value = null;
     if (playTime.value != 0) {
       playTime.value = 0;
     }
@@ -310,6 +322,8 @@ class ScenePlayController extends ChangeNotifier {
     _keys.clear();
     _lastElapsed = Duration.zero;
     _accumulator = 1.0 / 60.0;
+    frameTelemetry.reset();
+    frameStats.value = null;
     _playDoc = doc;
     _playState = ScenePlayState.fromDoc(doc);
     _playState!.gravity = _gravityEnabled ? defaultGravity : 0.0;
@@ -319,6 +333,9 @@ class ScenePlayController extends ChangeNotifier {
     }
     _ticker = _vsync.createTicker((elapsed) {
       if (_disposed || !_playing) return;
+      // Raw (unclamped) ticker spacing — physics clamps dt, telemetry must
+      // see the real hitch. Integer math only, no allocation.
+      frameTelemetry.record(elapsed.inMicroseconds);
       final rawDt = ((elapsed - _lastElapsed).inMicroseconds / 1000000.0)
           .clamp(0.0, 0.05);
       _lastElapsed = elapsed;
@@ -350,6 +367,7 @@ class ScenePlayController extends ChangeNotifier {
       // Trigger edges always notify so enter/exit HUD stays instant.
       if ((t - playTime.value).abs() < 1 / 30 && !hadTrigger) return;
       playTime.value = t;
+      frameStats.value = frameTelemetry.take();
       if (hadTrigger) notifyListeners();
     })
       ..start();
@@ -431,6 +449,7 @@ class ScenePlayController extends ChangeNotifier {
     stop(notify: false);
     focusNode.dispose();
     playTime.dispose();
+    frameStats.dispose();
     super.dispose();
   }
 }

@@ -56,4 +56,115 @@ class SceneBudget {
     }
     return null;
   }
+
+  /// Compact frame-time label for the stage toolbar (pure formatting).
+  static String frameMessage(FrameTelemetrySnapshot s) {
+    final avgMs = s.avgMicros ~/ 1000;
+    // Key off the average first: a lone hitch keeps its own marker even
+    // though the level (color) escalates to soft.
+    if (s.avgMicros >= FrameTelemetry.hardFrameMicros) {
+      return '$avgMs ms · too slow';
+    }
+    if (s.avgMicros >= FrameTelemetry.softFrameMicros) {
+      return '$avgMs ms · slow';
+    }
+    return s.isSpike ? '$avgMs ms · hitch' : '$avgMs ms';
+  }
+}
+
+/// Severity of an aggregated frame-time window against the low-end budgets.
+enum FrameBudgetLevel { ok, soft, hard }
+
+/// One consumed window of [FrameTelemetry]: averages over the ticks fed
+/// since the previous [FrameTelemetry.take].
+class FrameTelemetrySnapshot {
+  const FrameTelemetrySnapshot({
+    required this.frames,
+    required this.avgMicros,
+    required this.maxMicros,
+  });
+
+  /// Ticks in the window (0 = nothing sampled yet).
+  final int frames;
+
+  /// Mean tick interval in microseconds.
+  final int avgMicros;
+
+  /// Slowest single tick in the window, microseconds.
+  final int maxMicros;
+
+  /// One tick at or above [FrameTelemetry.spikeFrameMicros] — a hitch,
+  /// painful even when the average looks healthy.
+  bool get isSpike => maxMicros >= FrameTelemetry.spikeFrameMicros;
+
+  FrameBudgetLevel get level {
+    if (avgMicros >= FrameTelemetry.hardFrameMicros) {
+      return FrameBudgetLevel.hard;
+    }
+    if (avgMicros >= FrameTelemetry.softFrameMicros) {
+      return FrameBudgetLevel.soft;
+    }
+    // A lone hitch still deserves the soft warning.
+    return isSpike ? FrameBudgetLevel.soft : FrameBudgetLevel.ok;
+  }
+}
+
+/// Aggregated frame-time telemetry for the runtime preview loop.
+///
+/// The play ticker feeds [record] every vsync; the paint-throttled UI
+/// consumes with [take]. Steady-state cost per tick is a handful of integer
+/// operations — no allocations, no logging (2 GB phones).
+class FrameTelemetry {
+  /// Average at or above 33.3 ms (~30 fps) → soft warning.
+  static const int softFrameMicros = 33333;
+
+  /// Average at or above 66.7 ms (~15 fps) → hard warning.
+  static const int hardFrameMicros = 66666;
+
+  /// A single tick at or above 100 ms is a spike/hitch.
+  static const int spikeFrameMicros = 100000;
+
+  int _lastMicros = -1;
+  int _frames = 0;
+  int _sumMicros = 0;
+  int _maxMicros = 0;
+
+  /// Records one tick's monotonic timestamp (µs). Returns false until the
+  /// second tick arms the clock — one timestamp alone is not a sample.
+  bool record(int nowMicros) {
+    final last = _lastMicros;
+    _lastMicros = nowMicros;
+    if (last < 0) return false;
+    var dt = nowMicros - last;
+    if (dt < 0) dt = 0; // defensive: never let a clock jump poison the avg
+    _frames += 1;
+    _sumMicros += dt;
+    if (dt > _maxMicros) _maxMicros = dt;
+    return true;
+  }
+
+  /// Returns the current window's aggregates and resets. Read-and-reset
+  /// keeps the steady state allocation-free; the single small snapshot is
+  /// one object per UI read (paint-throttled), never per tick.
+  FrameTelemetrySnapshot take() {
+    final frames = _frames;
+    final sum = _sumMicros;
+    final max = _maxMicros;
+    _frames = 0;
+    _sumMicros = 0;
+    _maxMicros = 0;
+    return FrameTelemetrySnapshot(
+      frames: frames,
+      avgMicros: frames == 0 ? 0 : sum ~/ frames,
+      maxMicros: max,
+    );
+  }
+
+  /// Re-arms the clock (fresh play session / new time base).
+  void reset() {
+    _lastMicros = -1;
+    _frames = 0;
+    _sumMicros = 0;
+    _maxMicros = 0;
+  }
 }

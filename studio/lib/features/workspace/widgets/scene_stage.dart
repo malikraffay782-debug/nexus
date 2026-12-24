@@ -126,6 +126,7 @@ class SceneStage extends StatelessWidget {
       onToggleGrid: onToggleGrid,
       gpuEnabled: gpuEnabled,
       gpuStats: gpuStats,
+      frameStats: play.frameStats,
       canUndo: canUndo,
       canRedo: canRedo,
       onUndo: onUndo,
