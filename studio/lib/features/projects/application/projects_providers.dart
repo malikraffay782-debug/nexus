@@ -36,9 +36,11 @@ class ProjectsController extends AsyncNotifier<List<Project>> {
   Future<Project> create({
     required String name,
     required ProjectType type,
+    String language = 'python',
   }) {
     return _serialized(() async {
-      final project = await _repo.create(name: name, type: type);
+      final project =
+          await _repo.create(name: name, type: type, language: language);
       state = AsyncData(await _repo.list());
       return project;
     });

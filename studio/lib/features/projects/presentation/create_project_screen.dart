@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/languages/language_registry.dart';
 import '../application/projects_providers.dart';
 import '../domain/project.dart';
 
@@ -17,6 +18,7 @@ class _CreateProjectScreenState extends ConsumerState<CreateProjectScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameCtrl = TextEditingController();
   ProjectType _type = ProjectType.game;
+  String _language = 'python';
   bool _busy = false;
 
   @override
@@ -29,9 +31,11 @@ class _CreateProjectScreenState extends ConsumerState<CreateProjectScreen> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _busy = true);
     try {
-      final project = await ref
-          .read(projectsProvider.notifier)
-          .create(name: _nameCtrl.text, type: _type);
+      final project = await ref.read(projectsProvider.notifier).create(
+            name: _nameCtrl.text,
+            type: _type,
+            language: _language,
+          );
       if (!mounted) return;
       // Confirm project is readable before opening workspace
       final verified =
@@ -95,6 +99,22 @@ class _CreateProjectScreenState extends ConsumerState<CreateProjectScreen> {
                   ],
                   selected: {_type},
                   onSelectionChanged: (s) => setState(() => _type = s.first),
+                ),
+                const SizedBox(height: 16),
+                Text('Language', style: Theme.of(context).textTheme.labelLarge),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: _language,
+                  items: [
+                    for (final spec in LanguageRegistry.builtIn)
+                      DropdownMenuItem(
+                        value: spec.id,
+                        child: Text(spec.displayName),
+                      ),
+                  ],
+                  onChanged: _busy
+                      ? null
+                      : (v) => setState(() => _language = v ?? 'python'),
                 ),
                 const SizedBox(height: 24),
                 FilledButton.icon(
