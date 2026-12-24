@@ -437,7 +437,10 @@ class _WorkspaceSceneTabState extends State<WorkspaceSceneTab>
     final gl = _gl;
     if (gl == null) return;
     try {
-      final path = await gl.captureFrame(transparent: transparent);
+      // 2× offscreen pbuffer for a crisper export; native falls back to 1×
+      // (plain file name) when the device cannot, so the dialog label only
+      // claims 2× when the path really carries `@2x`.
+      final path = await gl.captureFrame(transparent: transparent, scale: 2);
       if (!mounted) return;
       await showCaptureResultDialog(
         context,

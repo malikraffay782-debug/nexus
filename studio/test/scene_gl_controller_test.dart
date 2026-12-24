@@ -641,10 +641,48 @@ void main() {
         reason: 'exactly one channel round-trip per screenshot',
       );
       final capture = calls.singleWhere((c) => c.method == 'captureFrame');
+      final args = capture.arguments as Map<Object?, Object?>;
       expect(
-        (capture.arguments as Map<Object?, Object?>)['transparent'],
+        args['transparent'],
         isFalse,
         reason: 'default captures keep the opaque background',
+      );
+      expect(args['scale'], 1, reason: 'default stays on the screen buffer');
+      controller.dispose();
+    });
+
+    test('scale 2 reaches the channel and invalid scales are rejected',
+        () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        if (call.method == 'create') return 7;
+        if (call.method == 'captureFrame') {
+          return '/data/user/0/app/cache/scene_captures/scene_2_1@2x.png';
+        }
+        return null;
+      });
+
+      final controller = SceneGlController();
+      await controller.initialize();
+      final path = await controller.captureFrame(scale: 2);
+
+      expect(path, contains('@2x'));
+      final capture = calls.singleWhere((c) => c.method == 'captureFrame');
+      expect((capture.arguments as Map<Object?, Object?>)['scale'], 2);
+
+      await expectLater(
+        controller.captureFrame(scale: 3),
+        throwsA(isA<ArgumentError>()),
+      );
+      await expectLater(
+        controller.captureFrame(scale: 0),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        calls.where((c) => c.method == 'captureFrame').length,
+        1,
+        reason: 'rejected scales must never reach the channel',
       );
       controller.dispose();
     });

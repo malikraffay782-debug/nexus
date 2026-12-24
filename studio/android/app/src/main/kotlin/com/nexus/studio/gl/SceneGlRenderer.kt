@@ -112,6 +112,22 @@ internal class CaptureRequest(
     val onFinished: (path: String?, error: String?) -> Unit,
     /** Redraw the capture frame with an alpha-0 clear (transparent PNG). */
     val transparent: Boolean = false,
+    /** 1 = on-screen framebuffer; 2 = offscreen pbuffer at 2× (with a
+     *  graceful fall-back to 1× — the returned path only carries `@2x`
+     *  when the readback really was 2×). */
+    val scale: Int = 1,
+)
+
+/** Sibling file for a successful 2× capture: `scene_1_2.png` →
+ *  `scene_1_2@2x.png`. Pure so the JVM harness can pin the naming. */
+internal fun highResCaptureFile(base: File): File =
+    File(base.parentFile, "${base.nameWithoutExtension}@2x.${base.extension}")
+
+/** EGL pbuffer attribute list for a `width`×`height` offscreen target. */
+internal fun pbufferAttribs(width: Int, height: Int): IntArray = intArrayOf(
+    EGL14.EGL_WIDTH, width,
+    EGL14.EGL_HEIGHT, height,
+    EGL14.EGL_NONE,
 )
 
 /**
@@ -705,6 +721,11 @@ class SceneGlRenderer(
     private var eglDisplay: EGLDisplay = EGL14.EGL_NO_DISPLAY
     private var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
     private var eglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
+    /** Chosen at init; kept so a 2× capture can build a pbuffer from it. */
+    private var eglConfig: EGLConfig? = null
+    private var eglPbuffer: EGLSurface = EGL14.EGL_NO_SURFACE
+    private var pbufferWidth = 0
+    private var pbufferHeight = 0
     private var program = 0
     private var uMvpLoc = -1
     private var uNormalMatrixLoc = -1
@@ -803,27 +824,98 @@ class SceneGlRenderer(
     }
 
     /** Render thread only: GL readback of the just-drawn frame + encode. */
+    /** Reads the current framebuffer (`w`×`h`, RGBA) and encodes it into
+     *  [file]. Returns the path or null on failure. */
+    private fun readbackEncode(w: Int, h: Int, file: File): String? {
+        val bytes = w * h * 4
+        val buffer = ByteBuffer.allocateDirect(bytes)
+        GLES20.glReadPixels(
+            0, 0, w, h,
+            GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buffer
+        )
+        buffer.rewind()
+        val rgba = ByteArray(bytes)
+        buffer.get(rgba)
+        return encodeCapture(rgba, w, h, file, ::bitmapPngEncoder)
+    }
+
+    /** Creates (or reuses) the 2× pbuffer and makes it current. Returns
+     *  false on any EGL failure — the previous current surface is then
+     *  unchanged per spec, so the on-screen path keeps working. */
+    private fun bindHighResSurface(): Boolean {
+        val display = eglDisplay
+        val config = eglConfig ?: return false
+        if (display == EGL14.EGL_NO_DISPLAY) return false
+        val pw = width * 2
+        val ph = height * 2
+        var pbuffer = eglPbuffer
+        if (pbuffer == EGL14.EGL_NO_SURFACE || pbufferWidth != pw || pbufferHeight != ph) {
+            if (pbuffer != EGL14.EGL_NO_SURFACE) {
+                EGL14.eglDestroySurface(display, pbuffer)
+                pbuffer = EGL14.EGL_NO_SURFACE
+            }
+            pbuffer = EGL14.eglCreatePbufferSurface(display, config, pbufferAttribs(pw, ph), 0)
+            if (pbuffer == EGL14.EGL_NO_SURFACE) {
+                eglPbuffer = EGL14.EGL_NO_SURFACE
+                pbufferWidth = 0
+                pbufferHeight = 0
+                return false
+            }
+            eglPbuffer = pbuffer
+            pbufferWidth = pw
+            pbufferHeight = ph
+        }
+        if (!EGL14.eglMakeCurrent(display, pbuffer, pbuffer, eglContext)) return false
+        return true
+    }
+
+    /** Back to the on-screen surface; the viewport was set once at init, so
+     *  restore it explicitly (GL viewport is per-context state). */
+    private fun endHighResDraw() {
+        if (eglDisplay == EGL14.EGL_NO_DISPLAY) return
+        EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)
+        GLES20.glViewport(0, 0, width, height)
+    }
+
+    /** 2× capture through the pbuffer. Any failure returns null so the
+     *  caller falls back to the on-screen 1× path — the file only gets the
+     *  `@2x` name when the readback really was 2× (no silent claim). */
+    private fun tryHighResCapture(request: CaptureRequest): String? {
+        var bound = false
+        return try {
+            if (!bindHighResSurface()) {
+                null
+            } else {
+                bound = true
+                GLES20.glViewport(0, 0, width * 2, height * 2)
+                drawFrame(transparent = request.transparent)
+                readbackEncode(width * 2, height * 2, highResCaptureFile(request.file))
+            }
+        } catch (t: Throwable) {
+            null
+        } finally {
+            if (bound) endHighResDraw()
+        }
+    }
+
     private fun performCapture(request: CaptureRequest) {
         var path: String? = null
         try {
-            // Transparent capture: redraw the scene with an alpha-0 clear so
-            // the readback keeps background alpha, then restore the opaque
-            // frame — the swap after this method always shows the normal
-            // preview, so the on-screen texture never flickers.
-            if (request.transparent) drawFrame(transparent = true)
-            try {
-                val bytes = width * height * 4
-                val buffer = ByteBuffer.allocateDirect(bytes)
-                GLES20.glReadPixels(
-                    0, 0, width, height,
-                    GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buffer
-                )
-                buffer.rewind()
-                val rgba = ByteArray(bytes)
-                buffer.get(rgba)
-                path = encodeCapture(rgba, width, height, request.file, ::bitmapPngEncoder)
-            } finally {
-                if (request.transparent) drawFrame()
+            if (request.scale >= 2) {
+                path = tryHighResCapture(request)
+            }
+            if (path == null) {
+                // Transparent capture: redraw the scene with an alpha-0 clear
+                // so the readback keeps background alpha, then restore the
+                // opaque frame — the swap after this method always shows the
+                // normal preview, so the on-screen texture never flickers.
+                // (The 2× path never touches the on-screen surface.)
+                if (request.transparent) drawFrame(transparent = true)
+                try {
+                    path = readbackEncode(width, height, request.file)
+                } finally {
+                    if (request.transparent) drawFrame()
+                }
             }
         } catch (t: Throwable) {
             path = null
@@ -984,6 +1076,9 @@ class SceneGlRenderer(
 
         val configAttribs = intArrayOf(
             EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+            // Window (on-screen) + pbuffer (2× offscreen capture) surfaces.
+            EGL14.EGL_SURFACE_TYPE,
+            EGL14.EGL_WINDOW_BIT or EGL14.EGL_PBUFFER_BIT,
             EGL14.EGL_RED_SIZE, 8,
             EGL14.EGL_GREEN_SIZE, 8,
             EGL14.EGL_BLUE_SIZE, 8,
@@ -997,6 +1092,7 @@ class SceneGlRenderer(
             return false
         }
         val config = configs[0] ?: return false
+        eglConfig = config
 
         val ctxAttribs = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE)
         eglContext = EGL14.eglCreateContext(eglDisplay, config, EGL14.EGL_NO_CONTEXT, ctxAttribs, 0)
@@ -1414,6 +1510,7 @@ class SceneGlRenderer(
         }
         if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
             EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+            if (eglPbuffer != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(eglDisplay, eglPbuffer)
             if (eglSurface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(eglDisplay, eglSurface)
             if (eglContext != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(eglDisplay, eglContext)
             EGL14.eglTerminate(eglDisplay)

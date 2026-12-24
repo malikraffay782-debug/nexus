@@ -316,16 +316,25 @@ class SceneGlController extends ChangeNotifier {
   /// the app cache. Resolves with that absolute path. With [transparent],
   /// that frame is drawn with an alpha-0 clear so the PNG keeps a
   /// transparent background (the on-screen preview is restored before the
-  /// swap and never flickers). Throws [PlatformException]
+  /// swap and never flickers). [scale] 2 renders through an offscreen
+  /// pbuffer at twice the on-screen size for a crisper export — when the
+  /// device cannot, native falls back to 1× and the returned path carries
+  /// `@2x` only if the readback really was 2× (check the name, don't
+  /// assume). Throws [PlatformException]
   /// (`NO_GL` / `NO_CONTEXT` / `CAPTURE`) or [StateError] when no scene is
-  /// active — callers surface [describeError] text.
-  Future<String> captureFrame({bool transparent = false}) async {
+  /// active — callers surface [describeError] text; [ArgumentError] for an
+  /// unsupported [scale].
+  Future<String> captureFrame({bool transparent = false, int scale = 1}) async {
+    if (scale != 1 && scale != 2) {
+      throw ArgumentError.value(scale, 'scale', 'only 1× and 2× are supported');
+    }
     if (_disposed || _textureId == null) {
       throw StateError('The GPU scene is not active');
     }
     final path =
         await _channel.invokeMethod<String>('captureFrame', <String, Object?>{
       'transparent': transparent,
+      'scale': scale,
     });
     if (path == null || path.isEmpty) {
       throw StateError('Screenshot capture returned no path');
