@@ -296,6 +296,126 @@ void main() {
       expect(result.outputPath, '/root/demo_app-1');
     });
 
+    test('top-level packageNames round-trip into the result', () async {
+      responseForImport = <String, Object?>{
+        'ok': true,
+        'issues': <Object?>[],
+        'outputPath': '/root/demo_app',
+        'packageNames': <Object?>['requests', 'numpy'],
+        'manifest': <String, Object?>{
+          'projectId': 'demo_app',
+          'language': 'python',
+          'packages': <Object?>['requests', 'numpy'],
+          'fileCount': 3,
+        },
+      };
+      final result =
+          await const MethodChannelBundleService().importBundle(importRequest);
+
+      expect(result.ok, isTrue);
+      expect(result.packageNames, const ['requests', 'numpy']);
+      expect(result.packageCount, 2);
+    });
+
+    test('older native without top-level key falls back to manifest.packages',
+        () async {
+      responseForImport = <String, Object?>{
+        'ok': true,
+        'issues': <Object?>[],
+        'manifest': <String, Object?>{
+          'projectId': 'demo_app',
+          'packages': <Object?>['requests'],
+        },
+      };
+      final result =
+          await const MethodChannelBundleService().importBundle(importRequest);
+
+      expect(result.packageNames, const ['requests']);
+      expect(result.packageCount, 1);
+    });
+
+    test('invalid package-name entries are dropped, valid ones kept', () async {
+      responseForImport = <String, Object?>{
+        'ok': true,
+        'issues': <Object?>[],
+        'packageNames': <Object?>[
+          7,
+          null,
+          '  numpy  ',
+          '',
+          '   ',
+          'x' * 200,
+          'requests',
+        ],
+        'manifest': <String, Object?>{'projectId': 'demo_app'},
+      };
+      final result =
+          await const MethodChannelBundleService().importBundle(importRequest);
+
+      // Non-strings, blanks and over-long names never reach the UI.
+      expect(result.packageNames, const ['numpy', 'requests']);
+      // Count comes from the manifest when present (empty here -> null),
+      // then falls back to the filtered names.
+      expect(result.packageCount, 2);
+    });
+
+    test('non-list packageNames falls back to the manifest list', () async {
+      responseForImport = <String, Object?>{
+        'ok': true,
+        'issues': <Object?>[],
+        'packageNames': 'not-a-list',
+        'manifest': <String, Object?>{
+          'projectId': 'demo_app',
+          'packages': <Object?>['requests'],
+        },
+      };
+      final result =
+          await const MethodChannelBundleService().importBundle(importRequest);
+
+      expect(result.packageNames, const ['requests']);
+      expect(result.packageCount, 1);
+    });
+
+    test('no names anywhere -> empty list and null count', () async {
+      responseForImport = <String, Object?>{
+        'ok': true,
+        'issues': <Object?>[],
+        'manifest': <String, Object?>{'projectId': 'demo_app'},
+      };
+      final result =
+          await const MethodChannelBundleService().importBundle(importRequest);
+
+      expect(result.packageNames, isEmpty);
+      expect(result.packageCount, isNull);
+    });
+
+    test('names without a manifest still yield a count', () async {
+      responseForImport = <String, Object?>{
+        'ok': true,
+        'issues': <Object?>[],
+        'packageNames': <Object?>['requests', 'numpy'],
+      };
+      final result =
+          await const MethodChannelBundleService().importBundle(importRequest);
+
+      expect(result.packageNames, const ['requests', 'numpy']);
+      expect(result.packageCount, 2);
+    });
+
+    test('packageNames list is capped at kMaxPackageNames', () async {
+      responseForImport = <String, Object?>{
+        'ok': true,
+        'issues': <Object?>[],
+        'packageNames': [for (var i = 0; i < 300; i++) 'pkg$i'],
+      };
+      final result =
+          await const MethodChannelBundleService().importBundle(importRequest);
+
+      expect(result.packageNames, hasLength(kMaxPackageNames));
+      expect(result.packageNames.first, 'pkg0');
+      expect(result.packageNames.last, 'pkg${kMaxPackageNames - 1}');
+    });
+
     test('skip outcome parses without an output path', () async {
       responseForImport = <String, Object?>{
         'ok': true,

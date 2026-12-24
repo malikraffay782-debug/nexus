@@ -5,6 +5,7 @@ import 'package:nexus_studio/features/workspace/packages/package_installer_contr
 Future<void> showPackageInstallerSheet(
   BuildContext context, {
   String initialLanguageId = 'python',
+  List<String> initialPackages = const [],
   Future<void> Function(String packageName)? onInstalled,
 }) {
   return showModalBottomSheet<void>(
@@ -13,6 +14,7 @@ Future<void> showPackageInstallerSheet(
     useSafeArea: true,
     builder: (_) => PackageInstallerSheet(
       initialLanguageId: initialLanguageId,
+      initialPackages: initialPackages,
       onInstalled: onInstalled,
     ),
   );
@@ -22,11 +24,16 @@ class PackageInstallerSheet extends StatefulWidget {
   const PackageInstallerSheet({
     super.key,
     this.initialLanguageId = 'python',
+    this.initialPackages = const [],
     this.controller,
     this.onInstalled,
   });
 
   final String initialLanguageId;
+
+  /// Package names declared by an imported bundle: shown above the input
+  /// and the first one prefills it. Installing stays strictly manual.
+  final List<String> initialPackages;
   final PackageInstallerController? controller;
 
   /// Called after a successful install with the package name — lets the
@@ -49,6 +56,9 @@ class _PackageInstallerSheetState extends State<PackageInstallerSheet> {
     _ctrl = widget.controller ??
         PackageInstallerController(initialLanguageId: widget.initialLanguageId);
     _ctrl.addListener(_onChanged);
+    if (widget.initialPackages.isNotEmpty) {
+      _pkgInput.text = widget.initialPackages.first;
+    }
   }
 
   @override
@@ -119,6 +129,14 @@ class _PackageInstallerSheetState extends State<PackageInstallerSheet> {
                   ),
               ],
             ),
+            if (widget.initialPackages.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                'This bundle requires: ${widget.initialPackages.join(', ')}',
+                key: const ValueKey('installer-required-packages'),
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
             const SizedBox(height: 12),
             Row(
               children: [

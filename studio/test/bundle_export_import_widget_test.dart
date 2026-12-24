@@ -420,6 +420,55 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+      'success view lists package names and prefills the installer '
+      '(still manual)', (tester) async {
+    final bundle = FakeBundleService(
+      importResult: const BundleOperationResult(
+        ok: true,
+        issues: [],
+        projectId: 'imported1',
+        packageCount: 2,
+        packageNames: ['numpy', 'requests'],
+        language: 'python',
+      ),
+    );
+    final projects = FakeProjectsController();
+
+    await tester.pumpWidget(_host(
+      child: const BundleImportSheet(),
+      bundle: bundle,
+      projects: projects,
+      root: tempDir.path,
+    ));
+
+    await tester.enterText(
+      find.byType(TextFormField),
+      '${tempDir.path}/bundle.zip',
+    );
+    await tester.tap(find.byKey(const Key('bundle-import-action')));
+    await tester.pumpAndSettle();
+
+    // Names from the manifest are shown, not just the count.
+    expect(find.text('This bundle requires 2 package(s).'), findsOneWidget);
+    expect(find.text('Required: numpy, requests'), findsOneWidget);
+
+    // Wire-up: the installer opens with the FIRST required package prefilled
+    // and the full list displayed. Installing stays strictly manual — no
+    // controller install happens until the user taps Install.
+    await tester.tap(find.byKey(const ValueKey('import-install-packages')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('installer-required-packages')),
+      findsOneWidget,
+      reason: 'the sheet shows the manifest package list',
+    );
+    final input = tester.widget<TextField>(find.byType(TextField).last);
+    expect((input.controller?.text ?? ''), 'numpy');
+    expect(tester.takeException(), isNull);
+  });
+
   const destinationConflict = BundleOperationResult(
     ok: false,
     issues: [

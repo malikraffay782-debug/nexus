@@ -318,12 +318,20 @@ class _BundleImportSheetState extends ConsumerState<BundleImportSheet> {
                       'package(s).',
                       style: theme.textTheme.bodySmall,
                     ),
+                    if (result.packageNames.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Required: ${result.packageNames.join(', ')}',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
                     const SizedBox(height: 6),
                     FilledButton.tonal(
                       key: const ValueKey('import-install-packages'),
                       onPressed: () => showPackageInstallerSheet(
                         context,
                         initialLanguageId: result.language ?? 'python',
+                        initialPackages: result.packageNames,
                       ),
                       child: const Text('Install required packages'),
                     ),

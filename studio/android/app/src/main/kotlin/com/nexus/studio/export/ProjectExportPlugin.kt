@@ -286,6 +286,10 @@ class ProjectExportPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
         // manifest was parsed. The manifest is a summary (the full per-file
         // list can reach 10k entries and stays internal).
         "conflict" to res.conflict,
+        // P4 follow-up: package NAMES round-trip to Dart so the success view
+        // can offer them directly (additive; old readers ignore the key).
+        "packageNames" to (res.manifest?.runtimeRequirements?.packages
+            ?: emptyList<String>()),
         "manifest" to res.manifest?.let { m ->
             mapOf<String, Any?>(
                 "formatVersion" to m.formatVersion,
