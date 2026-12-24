@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nexus_studio/features/workspace/scene/scene_budget.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_model.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_project.dart';
 import 'package:nexus_studio/features/workspace/widgets/scene_stage_toolbar.dart';
@@ -36,6 +37,7 @@ void main() {
     VoidCallback? onCaptureTransparent,
     required ValueChanged<SceneStageMode> onSelectMode,
     VoidCallback? onToggleGrid,
+    ValueNotifier<FrameTelemetrySnapshot?>? frameStats,
   }) {
     return MaterialApp(
       home: Scaffold(
@@ -52,6 +54,7 @@ void main() {
               onSelectMode: onSelectMode,
               onToggleGrid: onToggleGrid ?? () {},
               gpuEnabled: gpuEnabled,
+              frameStats: frameStats,
               canUndo: canUndo,
               canRedo: canRedo,
               onUndo: onUndo,
@@ -234,6 +237,47 @@ void main() {
     );
     expect(button.onPressed, isNull);
     expect(captures, 0);
+  });
+
+  testWidgets('frame telemetry line renders live and stays hidden without it',
+      (tester) async {
+    void noop(SceneStageMode mode) {}
+    final notifier = ValueNotifier<FrameTelemetrySnapshot?>(null);
+
+    // No notifier at all (editor default): no frame line.
+    await tester.pumpWidget(host(onSelectMode: noop));
+    expect(find.textContaining(' ms'), findsNothing);
+
+    // Notifier present but no window consumed yet: still no line.
+    await tester.pumpWidget(host(onSelectMode: noop, frameStats: notifier));
+    expect(find.textContaining(' ms'), findsNothing);
+
+    // A slow window appears with the error color; a healthy one is plain.
+    notifier.value = const FrameTelemetrySnapshot(
+      frames: 2,
+      avgMicros: 40000,
+      maxMicros: 45000,
+    );
+    await tester.pump();
+    final slow = find.textContaining('40 ms · slow');
+    expect(slow, findsOneWidget);
+    expect(
+      tester.widget<Text>(slow).style?.color,
+      ColorScheme.fromSeed(seedColor: Colors.indigo).error,
+      reason: 'slow frames share the budget warning color',
+    );
+
+    notifier.value = const FrameTelemetrySnapshot(
+      frames: 2,
+      avgMicros: 14000,
+      maxMicros: 16000,
+    );
+    await tester.pump();
+    expect(find.textContaining('14 ms'), findsOneWidget);
+    expect(find.textContaining('slow'), findsNothing);
+
+    notifier.dispose();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('long-press captures a transparent background', (tester) async {

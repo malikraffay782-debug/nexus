@@ -28,6 +28,7 @@ class SceneStageToolbar extends StatelessWidget {
     required this.onToggleGrid,
     this.gpuEnabled = false,
     this.gpuStats,
+    this.frameStats,
     this.canUndo = false,
     this.canRedo = false,
     this.onUndo,
@@ -55,6 +56,10 @@ class SceneStageToolbar extends StatelessWidget {
   /// the mode chip's tooltip only (no layout change). Null on CPU modes or
   /// when the native build reports no stats.
   final GlDrawStats? gpuStats;
+
+  /// Live frame-time window from the play loop. Null hides the readout —
+  /// the editor never shows it (event-driven repaints are not frames).
+  final ValueNotifier<FrameTelemetrySnapshot?>? frameStats;
 
   /// History availability comes from the edit controller. Optional defaults
   /// keep existing toolbar callers source-compatible; unavailable history is
@@ -102,17 +107,33 @@ class SceneStageToolbar extends StatelessWidget {
   Widget build(BuildContext context) {
     final drawN = SceneBudget.drawableCount(doc);
     final budgetWarn = SceneBudget.warningMessage(doc);
-    final labelColor = budgetWarn != null ? scheme.error : scheme.outline;
     final current = mode;
-    final title = Text(
-      '${doc.name}  ·  ${doc.width}×${doc.height}  ·  $drawN'
-      '${dirty ? '  ·  unsaved' : ''}'
-      '${budgetWarn != null ? '  ·  budget' : ''}',
-      overflow: TextOverflow.ellipsis,
-      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-            color: labelColor,
-          ),
-    );
+    final baseTitle = '${doc.name}  ·  ${doc.width}×${doc.height}  ·  $drawN'
+        '${dirty ? '  ·  unsaved' : ''}'
+        '${budgetWarn != null ? '  ·  budget' : ''}';
+    Text titleOf(String extra, Color color) => Text(
+          baseTitle + extra,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: color,
+              ),
+        );
+    final slowColor = budgetWarn != null ? scheme.error : scheme.outline;
+    // Frame readout updates straight from the play loop's notifier — the
+    // toolbar does not depend on a parent rebuild to stay live.
+    final title = frameStats == null
+        ? titleOf('', slowColor)
+        : ValueListenableBuilder<FrameTelemetrySnapshot?>(
+            valueListenable: frameStats!,
+            builder: (context, frame, _) {
+              if (frame == null) return titleOf('', slowColor);
+              final slow = frame.level != FrameBudgetLevel.ok;
+              return titleOf(
+                '  ·  ${SceneBudget.frameMessage(frame)}',
+                slow ? scheme.error : scheme.outline,
+              );
+            },
+          );
     final warning = budgetWarn == null
         ? null
         : Tooltip(
