@@ -127,5 +127,5 @@ Each phase is a separate PR with CI (`flutter-check`, `native-check`).
 1. **Confirm no runtime in the bundle** (§2). Recommended: yes.
 2. **Packages on import:** ask every time, or remember a per-user choice?
    Recommended: ask every time.
-3. **Extension:** `.nexusbundle` (recommended) or plain `.zip`?
+3. **Extension:** `.nexusbundle` (recommended) or plain `.zip`? — **decided in code:** export defaults to `.nexusbundle`; import accepts both.
 4. **Bundle from other apps (P4):** wanted in v1, or later?

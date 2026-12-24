@@ -380,6 +380,72 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('export defaults to a .nexusbundle output name', (tester) async {
+    final bundle = FakeBundleService();
+    final projects = FakeProjectsController();
+
+    await tester.pumpWidget(_host(
+      child: BundleExportSheet(project: _project()),
+      bundle: bundle,
+      projects: projects,
+      root: tempDir.path,
+    ));
+
+    // material_ui's TextFormField exposes `controller` but not `decoration`,
+    // so target the field by its visible label.
+    final nameField = find.ancestor(
+      of: find.text('Output file name'),
+      matching: find.byType(TextFormField),
+    );
+    expect(
+      tester.widget<TextFormField>(nameField).controller?.text,
+      'test1-bundle.nexusbundle',
+      reason: 'the aligned extension is the default so open-with can route it',
+    );
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Export bundle'));
+    await tester.pumpAndSettle();
+
+    expect(bundle.exportCalls, 1);
+    final out = bundle.exportArgs.single.outputPath;
+    expect(out, endsWith('.nexusbundle'));
+    expect(out, startsWith(tempDir.path));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('export filename accepts .nexusbundle and .zip, rejects others',
+      (tester) async {
+    final bundle = FakeBundleService();
+    final projects = FakeProjectsController();
+
+    await tester.pumpWidget(_host(
+      child: BundleExportSheet(project: _project()),
+      bundle: bundle,
+      projects: projects,
+      root: tempDir.path,
+    ));
+
+    // material_ui's TextFormField exposes `controller` but not `decoration`,
+    // so target the field by its visible label.
+    final nameField = find.ancestor(
+      of: find.text('Output file name'),
+      matching: find.byType(TextFormField),
+    );
+
+    await tester.enterText(nameField, 'bundle.txt');
+    await tester.tap(find.widgetWithText(FilledButton, 'Export bundle'));
+    await tester.pump();
+    expect(find.text('Use a .nexusbundle or .zip file name'), findsOneWidget);
+    expect(bundle.exportCalls, 0, reason: 'invalid extension must not export');
+
+    await tester.enterText(nameField, 'bundle.zip');
+    await tester.tap(find.widgetWithText(FilledButton, 'Export bundle'));
+    await tester.pumpAndSettle();
+    expect(bundle.exportCalls, 1, reason: 'legacy .zip names keep working');
+    expect(bundle.exportArgs.single.outputPath, endsWith('bundle.zip'));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('import offers package install when the bundle requires packages',
       (tester) async {
     final bundle = FakeBundleService(

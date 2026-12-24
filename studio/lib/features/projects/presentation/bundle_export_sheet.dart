@@ -54,8 +54,12 @@ class _BundleExportSheetState extends ConsumerState<BundleExportSheet> {
     _packagesController = TextEditingController(
       text: settings.packages.join(', '),
     );
-    _fileNameController =
-        TextEditingController(text: '${widget.project.id}-bundle.zip');
+    // Default to the aligned extension: open-with (P4) only routes
+    // `.nexusbundle`, so a `.zip` default would never reach the import sheet
+    // on a receiving device. `.zip` stays accepted for compatibility.
+    _fileNameController = TextEditingController(
+      text: '${widget.project.id}-bundle.nexusbundle',
+    );
   }
 
   @override
@@ -78,6 +82,12 @@ class _BundleExportSheetState extends ConsumerState<BundleExportSheet> {
     if (v.isEmpty) return 'Output file name is required';
     if (v.contains('/') || v.contains('\\')) {
       return 'Use a file name only, not a path';
+    }
+    // Both extensions produce a valid bundle archive; `.nexusbundle` is the
+    // aligned default (open-with + spec), `.zip` keeps older flows working.
+    final lower = v.toLowerCase();
+    if (!lower.endsWith('.nexusbundle') && !lower.endsWith('.zip')) {
+      return 'Use a .nexusbundle or .zip file name';
     }
     return null;
   }
@@ -206,7 +216,7 @@ class _BundleExportSheetState extends ConsumerState<BundleExportSheet> {
             enabled: !_busy,
             decoration: const InputDecoration(
               labelText: 'Output file name',
-              hintText: 'my-project-bundle.zip',
+              hintText: 'my-project-bundle.nexusbundle',
               isDense: true,
               border: OutlineInputBorder(),
             ),
