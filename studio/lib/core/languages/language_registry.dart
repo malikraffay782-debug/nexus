@@ -91,9 +91,25 @@ class LanguageRegistry {
     isCompiled: true,
   );
 
+  /// Nex — the 3D scene language (nex-lang). The run/probe contract targets
+  /// a future `nex` CLI (`nex {entry}` mirroring `python3 {entry}`); until
+  /// that ships on-device the probe fails and the UI honestly shows the
+  /// language as not ready. Registered here so nex projects, default
+  /// entries and `.nexusbundle` manifests with `run.language: nex` all
+  /// resolve.
+  static const nex = LanguageSpec(
+    id: 'nex',
+    displayName: 'Nex',
+    extensions: ['.nex'],
+    defaultEntry: 'src/main.nex',
+    probeCommand: 'nex --version',
+    runTemplate: 'nex {entry}',
+  );
+
   static const List<LanguageSpec> builtIn = [
     python,
     cpp,
+    nex,
   ];
 
   static LanguageSpec? byId(String id) {

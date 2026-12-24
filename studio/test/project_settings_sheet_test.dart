@@ -33,19 +33,25 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
 
-    // Enable C++17 (second SwitchListTile)
-    await tester.tap(find.byType(SwitchListTile).last);
+    // Enable C++17 (name-based: the sheet lists every built-in language)
+    await tester.tap(find.widgetWithText(SwitchListTile, 'C++17'));
     await tester.pumpAndSettle();
 
     // Pick C++17 as active run target
     await tester.tap(find.widgetWithText(ChoiceChip, 'C++17'));
     await tester.pumpAndSettle();
 
-    // Pick GPU and 60 FPS
+    // Pick GPU and 60 FPS — the sheet scrolls, and the extra built-in
+    // language row pushes these below the 800×600 test fold.
+    await tester.ensureVisible(find.text('60 FPS'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('GPU'));
     await tester.tap(find.text('60 FPS'));
     await tester.pumpAndSettle();
 
+    // Save lives in the header row at the top — scroll back to it.
+    await tester.ensureVisible(find.text('Save'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 

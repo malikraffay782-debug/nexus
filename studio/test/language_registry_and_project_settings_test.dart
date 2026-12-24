@@ -15,6 +15,18 @@ void main() {
     );
   });
 
+  test('Nex is a registered language slot end to end', () {
+    expect(LanguageRegistry.builtIn.map((s) => s.id), contains('nex'));
+    expect(LanguageRegistry.byId('nex')?.displayName, 'Nex');
+    expect(LanguageRegistry.byId('nex')?.defaultEntry, 'src/main.nex');
+    expect(LanguageRegistry.forExtension('scenes/demo.nex')?.id, 'nex');
+    expect(LanguageRegistry.defaultEntryFor('nex'), 'src/main.nex');
+    expect(
+      LanguageRegistry.nex.buildRunCommand('src/main.nex'),
+      'nex src/main.nex',
+    );
+  });
+
   test('ProjectSettings manages multiple languages and round-trips JSON', () {
     const base = ProjectSettings();
     final multi = base
