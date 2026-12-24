@@ -24,6 +24,17 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- P4: open a .nexusbundle from a file manager / share sheet.
+                 Routes into the import sheet only — never auto-installs
+                 packages and never runs code. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="content" android:mimeType="application/octet-stream" android:pathPattern=".*\.nexusbundle"/>
+                <data android:scheme="content" android:mimeType="application/zip" android:pathPattern=".*\.nexusbundle"/>
+                <data android:scheme="content" android:mimeType="application/x-zip-compressed" android:pathPattern=".*\.nexusbundle"/>
+                <data android:scheme="file" android:pathPattern=".*\.nexusbundle"/>
+            </intent-filter>
         </activity>
 
         <provider

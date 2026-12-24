@@ -11,17 +11,24 @@ import 'package:nexus_studio/features/workspace/widgets/package_installer_sheet.
 /// There is no platform file picker in this build, so the user supplies the
 /// absolute path of the bundle zip via a validated text field. Import is always
 /// user-triggered; it never auto-runs and never auto-installs packages.
-Future<void> showBundleImportSheet(BuildContext context) async {
+Future<void> showBundleImportSheet(
+  BuildContext context, {
+  String? initialPath,
+}) async {
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) => const BundleImportSheet(),
+    builder: (_) => BundleImportSheet(initialPath: initialPath),
   );
 }
 
 class BundleImportSheet extends ConsumerStatefulWidget {
-  const BundleImportSheet({super.key});
+  const BundleImportSheet({super.key, this.initialPath});
+
+  /// Prefill for the P4 open-with route: the path a VIEW intent delivered.
+  /// Prefill only — import still requires the user to press Import.
+  final String? initialPath;
 
   @override
   ConsumerState<BundleImportSheet> createState() => _BundleImportSheetState();
@@ -42,6 +49,10 @@ class _BundleImportSheetState extends ConsumerState<BundleImportSheet> {
   void initState() {
     super.initState();
     _pathController.addListener(_onPathChanged);
+    final initial = widget.initialPath;
+    if (initial != null && initial.isNotEmpty) {
+      _pathController.text = initial;
+    }
   }
 
   @override
@@ -60,7 +71,10 @@ class _BundleImportSheetState extends ConsumerState<BundleImportSheet> {
   String? _validatePath(String? value) {
     final v = value?.trim() ?? '';
     if (v.isEmpty) return 'Enter the bundle zip path';
-    if (!v.toLowerCase().endsWith('.zip')) return 'Path must point to a .zip';
+    final lower = v.toLowerCase();
+    if (!lower.endsWith('.zip') && !lower.endsWith('.nexusbundle')) {
+      return 'Path must point to a .zip or .nexusbundle';
+    }
     return null;
   }
 
@@ -196,7 +210,7 @@ class _BundleImportSheetState extends ConsumerState<BundleImportSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Enter the absolute path to a previously exported .zip bundle.',
+            'Enter the absolute path to an exported .zip or .nexusbundle bundle.',
             style: theme.textTheme.bodySmall,
           ),
           const SizedBox(height: 12),

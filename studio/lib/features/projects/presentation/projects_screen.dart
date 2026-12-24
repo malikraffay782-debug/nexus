@@ -2,15 +2,63 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:flutter/scheduler.dart';
+
 import '../application/projects_providers.dart';
+import '../data/bundle_service.dart';
 import '../domain/project.dart';
 import 'bundle_import_sheet.dart';
 
-class ProjectsScreen extends ConsumerWidget {
+class ProjectsScreen extends ConsumerStatefulWidget {
   const ProjectsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ProjectsScreen> createState() => _ProjectsScreenState();
+}
+
+class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
+  /// True while the import sheet opened by an open-with intent is up, so a
+  /// take + push double delivery can never stack two sheets.
+  bool _sheetShowing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // P4: a .nexusbundle VIEW intent is delivered here (push) or pulled on
+    // first frame (cold start). Either way it only PREFILLS the import
+    // sheet — never imports, never installs, never runs.
+    setBundleOpenHandler(_onBundleOpen);
+    SchedulerBinding.instance.addPostFrameCallback((_) => _pullPending());
+  }
+
+  @override
+  void dispose() {
+    kBundleOpenChannel.setMethodCallHandler(null);
+    super.dispose();
+  }
+
+  Future<void> _pullPending() async {
+    final pending = await takeBundleOpenPending();
+    if (pending == null || !mounted) return;
+    await _openImportSheet(pending.path);
+  }
+
+  void _onBundleOpen(BundleOpenPending pending) {
+    _openImportSheet(pending.path);
+  }
+
+  Future<void> _openImportSheet(String path) async {
+    if (_sheetShowing || !mounted) return;
+    _sheetShowing = true;
+    try {
+      await showBundleImportSheet(context, initialPath: path);
+    } finally {
+      _sheetShowing = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final projects = ref.watch(projectsProvider);
 
     return Scaffold(

@@ -28,12 +28,21 @@ class ProjectExportPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
         const val CHANNEL = "com.nexus/export"
         private const val AUTHORITY_SUFFIX = ".exportprovider"
         private val FILE_NAME = Regex("^[A-Za-z0-9._-]{1,80}\\.zip$")
+
+        // P4 open-with: one-shot pending path pull + push event.
+        const val METHOD_TAKE_PENDING_BUNDLE_OPEN = "takePendingBundle"
+        const val EVENT_BUNDLE_OPEN = "onBundleOpen"
+        private const val OPEN_CACHE_DIR = "bundle_open"
     }
 
     private var channel: MethodChannel? = null
     private var appContext: Context? = null
     private var activity: Activity? = null
     private val main = Handler(Looper.getMainLooper())
+
+    /// Absolute path of a .nexusbundle copied for open-with, awaiting Dart.
+    /// Exactly-once delivery: both take and push clear it.
+    private var pendingOpenPath: String? = null
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         appContext = binding.applicationContext
@@ -50,6 +59,10 @@ class ProjectExportPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
         activity = binding.activity
+        // P4: intake VIEW intents (cold start via activity.intent, warm via
+        // onNewIntent). No MainActivity changes needed.
+        binding.addOnNewIntentListener { intent -> handleOpenIntent(intent) }
+        handleOpenIntent(binding.activity.intent)
     }
 
     override fun onDetachedFromActivityForConfigChanges() {
@@ -72,8 +85,90 @@ class ProjectExportPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
             "exportAndShare" -> handleExportAndShare(call, result)
             "shareCapture" -> handleShareCapture(call, result)
             "saveCaptureToGallery" -> handleSaveCaptureToGallery(call, result)
+            METHOD_TAKE_PENDING_BUNDLE_OPEN -> handleTakePendingBundleOpen(result)
             else -> result.notImplemented()
         }
+    }
+
+    /** P4: one-shot consume of a pending open-with path (null = none). */
+    private fun handleTakePendingBundleOpen(result: MethodChannel.Result) {
+        val path = pendingOpenPath
+        pendingOpenPath = null
+        result.success(path?.let { mapOf("path" to it) })
+    }
+
+    /**
+     * P4 open-with intake: ACTION_VIEW + content/file + `.nexusbundle`
+     * only. Copies the stream into cache (bounded by BundleLimits) on a
+     * worker thread, then stores it as pending and pushes [EVENT_BUNDLE_OPEN].
+     * Nothing is ever imported or run from here — Dart routes the path into
+     * the existing user-confirmed import sheet.
+     */
+    private fun handleOpenIntent(intent: android.content.Intent?) {
+        if (intent == null || intent.action != android.content.Intent.ACTION_VIEW) return
+        val uri = intent.data ?: return
+        val scheme = uri.scheme
+        if (scheme != "content" && scheme != "file") return
+        val context = appContext ?: return
+        Thread(Runnable {
+            try {
+                val name = displayNameFor(uri) ?: return@Runnable
+                if (!com.nexus.studio.export.bundle.BundleOpenNames.accepts(name)) return@Runnable
+                val safe =
+                    com.nexus.studio.export.bundle.BundleOpenNames.sanitize(name)
+                val dir = java.io.File(context.cacheDir, OPEN_CACHE_DIR)
+                dir.mkdirs()
+                val dest = java.io.File(dir, safe)
+                val input = context.contentResolver.openInputStream(uri)
+                    ?: return@Runnable
+                var copied = 0L
+                input.use { ins ->
+                    java.io.FileOutputStream(dest).use { out ->
+                        val buf =
+                            ByteArray(com.nexus.studio.export.bundle.BundleLimits.BUFFER_SIZE)
+                        while (true) {
+                            val n = ins.read(buf)
+                            if (n < 0) break
+                            copied += n
+                            if (copied > com.nexus.studio.export.bundle.BundleLimits.DEFAULT_MAX_BYTES) {
+                                throw java.io.IOException("bundle exceeds size limit")
+                            }
+                            out.write(buf, 0, n)
+                        }
+                    }
+                }
+                main.post {
+                    pendingOpenPath = dest.absolutePath
+                    channel?.invokeMethod(
+                        EVENT_BUNDLE_OPEN,
+                        mapOf("path" to dest.absolutePath, "name" to safe)
+                    )
+                }
+            } catch (e: Throwable) {
+                main.post {
+                    android.util.Log.w("BundleOpen", "open-with intake failed: $e")
+                }
+            }
+        }, "bundle-open-intake").start()
+    }
+
+    private fun displayNameFor(uri: android.net.Uri): String? {
+        if (uri.scheme == "file") return uri.lastPathSegment
+        val resolver = appContext?.contentResolver ?: return null
+        try {
+            resolver.query(
+                uri,
+                arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                null, null, null
+            )?.use { cursor ->
+                if (cursor.moveToFirst() && !cursor.isNull(0)) {
+                    return cursor.getString(0)
+                }
+            }
+        } catch (_: Throwable) {
+            // fall through to lastPathSegment
+        }
+        return uri.lastPathSegment
     }
 
     private fun handleExportBundle(call: MethodCall, result: MethodChannel.Result) {
