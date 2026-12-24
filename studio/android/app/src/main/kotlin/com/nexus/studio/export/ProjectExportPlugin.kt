@@ -61,7 +61,10 @@ class ProjectExportPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
         activity = binding.activity
         // P4: intake VIEW intents (cold start via activity.intent, warm via
         // onNewIntent). No MainActivity changes needed.
-        binding.addOnNewIntentListener { intent -> handleOpenIntent(intent) }
+        binding.addOnNewIntentListener { intent ->
+            handleOpenIntent(intent)
+            true
+        }
         handleOpenIntent(binding.activity.intent)
     }
 
