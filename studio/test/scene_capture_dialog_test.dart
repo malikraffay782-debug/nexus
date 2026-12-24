@@ -8,6 +8,7 @@ void main() {
     Future<void> Function()? onShare,
     Future<void> Function()? onSave,
     bool transparent = false,
+    String fileName = 'scene_1_1.png',
   }) async {
     var shared = 0;
     var saved = 0;
@@ -18,7 +19,7 @@ void main() {
             key: const ValueKey('open'),
             onPressed: () => showCaptureResultDialog(
               tester.element(find.byKey(const ValueKey('open'))),
-              fileName: 'scene_1_1.png',
+              fileName: fileName,
               transparent: transparent,
               onShare: onShare ?? () async => shared++,
               onSave: onSave ?? () async => saved++,
@@ -74,6 +75,27 @@ void main() {
     await openDialog(tester, transparent: true);
 
     expect(find.text('scene_1_1.png (transparent background)'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('2× captures carry the @2x tag in the dialog', (tester) async {
+    await openDialog(tester, fileName: 'scene_1_1@2x.png');
+
+    expect(find.text('scene_1_1@2x.png (2×)'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('2× transparent captures list both tags', (tester) async {
+    await openDialog(
+      tester,
+      fileName: 'scene_1_1@2x.png',
+      transparent: true,
+    );
+
+    expect(
+      find.text('scene_1_1@2x.png (transparent background, 2×)'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 

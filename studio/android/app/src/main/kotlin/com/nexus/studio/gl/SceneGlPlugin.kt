@@ -176,6 +176,7 @@ class SceneGlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     "scene_${System.currentTimeMillis()}_${captureSeq.incrementAndGet()}.png"
                 )
                 val transparent = call.argument<Boolean>("transparent") ?: false
+                val scale = call.argument<Int>("scale") ?: 1
                 val request = CaptureRequest(
                     file = file,
                     onFinished = { path, error ->
@@ -188,6 +189,7 @@ class SceneGlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                         }
                     },
                     transparent = transparent,
+                    scale = scale,
                 )
                 val rejection = current.queueCapture(request)
                 if (rejection != null) {

@@ -1,5 +1,6 @@
 package com.nexus.studio.gl
 
+import android.opengl.EGL14
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,6 +19,23 @@ import java.io.File
  * are covered by the compile + on-device path instead.
  */
 class SceneGlCaptureTest {
+
+    @Test
+    fun `highResCaptureFile inserts @2x before the extension`() {
+        val out = highResCaptureFile(File("/data/app/cache/scene_captures/scene_1700000000000_3.png"))
+        assertEquals("scene_1700000000000_3@2x.png", out.name)
+        assertEquals("/data/app/cache/scene_captures", out.parent)
+    }
+
+    @Test
+    fun `pbufferAttribs pins EGL width height none order`() {
+        val attribs = pbufferAttribs(2160, 1200)
+        assertArrayEquals(
+            intArrayOf(EGL14.EGL_WIDTH, 2160, EGL14.EGL_HEIGHT, 1200, EGL14.EGL_NONE),
+            attribs,
+        )
+    }
+
 
     // --- flipRgbaRows ----------------------------------------------------
 
