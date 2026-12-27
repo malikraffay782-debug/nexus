@@ -393,11 +393,17 @@ class SceneStageCanvas extends StatelessWidget {
                     }
                     if (events.isNotEmpty) {
                       final e = events.last;
-                      final enter = e.kind == SceneTriggerKind.enter;
-                      chips.add(_triggerChip(
-                        enter ? 'Enter ${e.name}' : 'Exit ${e.name}',
-                        enter ? Colors.teal : Colors.blueGrey,
-                      ));
+                      final label = switch (e.kind) {
+                        SceneTriggerKind.enter => 'Enter ${e.name}',
+                        SceneTriggerKind.stay => 'Stay ${e.name}',
+                        _ => 'Exit ${e.name}',
+                      };
+                      final color = switch (e.kind) {
+                        SceneTriggerKind.enter => Colors.teal,
+                        SceneTriggerKind.stay => Colors.amber,
+                        _ => Colors.blueGrey,
+                      };
+                      chips.add(_triggerChip(label, color));
                     }
                     if (chips.isEmpty) {
                       return const SizedBox.shrink();
