@@ -508,4 +508,45 @@ void main() {
     state.restoreCheckpoint();
     expect(state.positionOf('p1'), const Offset(220, 330));
   });
-}
+
+  test('stay edges are emitted while a trigger volume stays overlapped', () {
+    final doc = SceneDoc(
+      name: 'stay',
+      width: 720,
+      height: 1280,
+      nodes: const [
+        SceneNode(
+          id: 'p1',
+          type: SceneNodeTypes.sprite,
+          name: 'Player',
+          x: 60,
+          y: 200,
+          w: 32,
+          h: 32,
+          gameplayRole: SceneGameplayRole.player,
+        ),
+        SceneNode(
+          id: 'zone',
+          type: SceneNodeTypes.sprite,
+          name: 'Sensor',
+          x: 50,
+          y: 200,
+          w: 32,
+          h: 32,
+          gameplayRole: SceneGameplayRole.trigger,
+        ),
+      ],
+    );
+    final state = ScenePlayState.fromDoc(doc);
+    state.update(0.1, Offset.zero, 0, doc);
+    state.update(0.1, Offset.zero, 0, doc);
+    final edges = state.drainTriggerEdges();
+    final kinds = edges.map((e) => e.kind).toList();
+    expect(kinds, contains(SceneTriggerKind.enter));
+    expect(kinds, contains(SceneTriggerKind.stay));
+    final snap = state.toBridgeSnapshot(doc);
+    final triggerEdges = (snap['triggerEdges'] as List).cast<Map>();
+    expect(triggerEdges, isNotEmpty);
+    expect(triggerEdges.first['id'], 'zone');
+    expect(triggerEdges.first['kind'], 'enter');
+  });
