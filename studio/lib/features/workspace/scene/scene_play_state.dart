@@ -19,8 +19,8 @@ class PlayCheckpoint {
   final double z;
 }
 
-/// One enter/exit of a Trigger* volume during play.
-enum SceneTriggerKind { enter, exit }
+/// One enter/stay/exit of a Trigger* volume during play.
+enum SceneTriggerKind { enter, stay, exit }
 
 class SceneTriggerEvent {
   const SceneTriggerEvent({
@@ -292,6 +292,22 @@ class ScenePlayState {
     }
   }
 
+  /// Generic trigger event contract, keyed by stable node id.
+  List<Map<String, Object?>> triggerEdgeContract() {
+    final out = <Map<String, Object?>>[];
+    for (final e in _pendingTriggerEdges) {
+      final item = <String, Object?>{
+        'id': e.nodeId,
+        'kind': e.kind.name,
+        'x': e.playerPosition.dx,
+        'y': e.playerPosition.dy,
+        'z': e.playerZ,
+      };
+      out.add(item);
+    }
+    return out;
+  }
+
   Map<String, Object?> toBridgeSnapshot(SceneDoc doc) {
     final id = playerId;
     final pos = id != null ? positionOf(id) : Offset.zero;
@@ -304,6 +320,7 @@ class ScenePlayState {
       'hasCheckpoint': hasCheckpoint,
       'insideTriggers': _insideTriggers.toList(),
       'collectedIds': _collectedIds.toList(),
+      'triggerEdges': triggerEdgeContract(),
       'player': id == null
           ? null
           : {'id': id, 'x': pos.dx, 'y': pos.dy, 'z': _playerZ},
@@ -575,6 +592,13 @@ class ScenePlayState {
         _enteredTriggers.add(id);
         _pendingTriggerEdges.add((
           kind: SceneTriggerKind.enter,
+          nodeId: id,
+          playerPosition: Offset(px, py),
+          playerZ: pz,
+        ));
+      } else {
+        _pendingTriggerEdges.add((
+          kind: SceneTriggerKind.stay,
           nodeId: id,
           playerPosition: Offset(px, py),
           playerZ: pz,
