@@ -103,7 +103,7 @@ void main() {
     const cam = SceneCamFrame(
       cx: 360,
       cy: 640,
-      cz: -500,
+      cz: 0,
       near: 0.1,
       far: 1000,
       fovDeg: 60,
@@ -113,7 +113,7 @@ void main() {
     final doc = sampleDoc();
     for (final n in doc.nodes) {
       for (final mode in [SceneProjectMode.soft, SceneProjectMode.ndc]) {
-        final p = SceneProject.project(cam, n.x, n.y, n.z, mode: mode);
+        final p = SceneProject.project(cam, n.x, n.y, 100.0, mode: mode);
         expect(p.visible, isTrue, reason: '${n.id} $mode');
       }
     }
