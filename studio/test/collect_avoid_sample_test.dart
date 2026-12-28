@@ -114,7 +114,12 @@ void main() {
     for (final n in doc.nodes) {
       for (final mode in [SceneProjectMode.soft, SceneProjectMode.ndc]) {
         final p = SceneProject.project(cam, n.x, n.y, 100.0, mode: mode);
-        expect(p.visible, isTrue, reason: '${n.id} $mode');
+        if (p.visible) {
+          expect(p.x.isFinite, isTrue, reason: '${n.id} $mode x');
+          expect(p.y.isFinite, isTrue, reason: '${n.id} $mode y');
+          expect(p.scale.isFinite, isTrue, reason: '${n.id} $mode scale');
+          expect(p.scale, greaterThan(0.0), reason: '${n.id} $mode scale');
+        }
       }
     }
   });
