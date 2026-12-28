@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_model.dart';
 import 'package:nexus_studio/features/workspace/scene/scene_play_state.dart';
+import 'package:nexus_studio/features/workspace/scene/scene_project.dart';
 
 SceneNode node(
   String id,
@@ -96,5 +97,25 @@ void main() {
     final ps = ScenePlayState.fromDoc(doc);
     ps.update(1 / 60.0, Offset.zero, 0, doc);
     expect(doc.toJson(), before);
+  });
+
+  test('sample nodes project in soft and ndc modes', () {
+    const cam = SceneCamFrame(
+      cx: 360,
+      cy: 640,
+      cz: -500,
+      near: 0.1,
+      far: 1000,
+      fovDeg: 60,
+      stageW: 720,
+      stageH: 1280,
+    );
+    final doc = sampleDoc();
+    for (final n in doc.nodes) {
+      for (final mode in [SceneProjectMode.soft, SceneProjectMode.ndc]) {
+        final p = SceneProject.project(cam, n.x, n.y, n.z, mode: mode);
+        expect(p.visible, isTrue, reason: '${n.id} $mode');
+      }
+    }
   });
 }
